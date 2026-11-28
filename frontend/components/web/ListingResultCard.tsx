@@ -530,8 +530,9 @@ export function ListingResultCard({
           </Text>
           <ListingAvailabilityBadge availability={listing.availability} />
           <Text style={styles.meta} numberOfLines={1}>
-            {subtitle}
-            {listing.landmark ? ` · ${typeBadge}` : ""}
+            {[subtitle, typeBadge, ...highlights.map((pill) => pill.label)]
+              .filter(Boolean)
+              .join(" · ")}
           </Text>
 
           {proximity ? (
@@ -546,14 +547,9 @@ export function ListingResultCard({
           <View style={styles.divider} />
 
           {renderListBadges ? (
-            renderListBadges(customized ? orderedPills : [...highlights, ...amenities])
-          ) : customized ? (
-            <PillRow pills={orderedPills} highlight={false} mixedHighlight />
+            renderListBadges(customized ? orderedPills : amenities)
           ) : (
-            <>
-              <PillRow pills={highlights} highlight />
-              <PillRow pills={amenities} />
-            </>
+            <PillRow pills={customized ? orderedPills : amenities} highlight={false} mixedHighlight />
           )}
         </View>
 
@@ -644,11 +640,17 @@ export function ListingResultCard({
   }
 
   // ── Grid (vertical Amber card) ───────────────────────────────────
-  const gridSource = customized ? orderedPills : [...highlights, ...amenities];
+  const gridSource = customized ? orderedPills : amenities;
   const gridPills = badgeLimit === null
     ? gridSource
     : gridSource.slice(0, badgeLimit ?? GRID_TAG_LIMIT);
-  const metaLine = [subtitle, typeBadge].filter(Boolean).join(" · ");
+  const metaLine = [
+    subtitle,
+    typeBadge,
+    ...highlights.map((pill) => pill.label),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const gridBadgeSlot = (
     <View style={[

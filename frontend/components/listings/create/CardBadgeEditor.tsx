@@ -710,7 +710,7 @@ export function WizardBadgeOrder({ listing, onChange, showHeading = true, matchS
     <View testID="card-customization-heading">
       <ListingFormHeading
         title={reviewStep.title}
-        subtitle="Every badge on this listing is on the card. Drag to set the order."
+        subtitle="Drag to set the order renters see your amenities."
         titleStyle={wide ? { fontSize: titleSize, lineHeight: titleSize * 1.16 } : undefined}
       />
     </View>

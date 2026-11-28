@@ -1,24 +1,17 @@
 import {
   AMENITY_OPTIONS,
-  FURNISHING_OPTIONS,
-  PAYMENT_MODALITY_OPTIONS,
-  PROPERTY_TYPE_OPTIONS,
-  SPACE_TYPE_OPTIONS,
   amenityLabel,
   highlightLabel,
 } from "@/constants/listingWizard";
-import { formatFreshUsd } from "@/lib/format";
 import {
   highlightTagIcon,
   type ListingPillIconKey,
 } from "@/lib/listingPillIcons";
-import {
-  formatAvailableFrom,
-  labelLeaseTerm,
-  labelPosterRole,
-} from "@/lib/listingLabels";
 import type { Listing } from "@/types/listing";
-import { completeCardBadgeOrder, normalizeCardBadgeSelection } from "@/lib/cardBadgeSelection";
+import {
+  completeCardBadgeOrder,
+  normalizeCardBadgeSelection,
+} from "@/lib/cardBadgeSelection";
 
 export type ListingAmberPill = {
   key: string;
@@ -30,45 +23,66 @@ export { GRID_TAG_LIMIT } from "@/lib/cardBadgeSelection";
 
 export const CARD_BADGE_MAX = 32;
 
-export type CardBadgeGroupId =
-  | "identity"
-  | "utilities"
-  | "space"
-  | "terms"
-  | "amenities"
-  | "rules";
+export type CardBadgeGroupId = "utilities" | "amenities";
 
 export const CARD_BADGE_GROUPS: { id: CardBadgeGroupId; title: string }[] = [
-  { id: "identity", title: "Who can stay" },
   { id: "utilities", title: "Power & water" },
-  { id: "space", title: "Space" },
-  { id: "terms", title: "Terms" },
   { id: "amenities", title: "Amenities" },
-  { id: "rules", title: "House rules" },
 ];
 
-const HIGHLIGHT_PILL_KEYS = new Set([
-  "girls_foyer",
-  "boys_foyer",
-  "students",
-]);
+const IDENTITY_PILL_KEYS = new Set(["girls_foyer", "boys_foyer", "students"]);
 
 export function isHighlightCardBadge(key: string): boolean {
-  return HIGHLIGHT_PILL_KEYS.has(key) || key.startsWith("hl-");
+  return IDENTITY_PILL_KEYS.has(key) || key.startsWith("hl-");
+}
+
+function normalizeBadgeLabel(label: string): string {
+  return label.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function dedupePills(pills: ListingAmberPill[]): ListingAmberPill[] {
+  const out: ListingAmberPill[] = [];
+  const seenKeys = new Set<string>();
+  const seenLabels = new Set<string>();
+  for (const pill of pills) {
+    const normLabel = normalizeBadgeLabel(pill.label);
+    if (!normLabel || seenKeys.has(pill.key) || seenLabels.has(normLabel)) {
+      continue;
+    }
+    seenKeys.add(pill.key);
+    seenLabels.add(normLabel);
+    out.push(pill);
+  }
+  return out;
 }
 
 /**
- * Map schema fields → Amber-style pill labels.
- * Skips Direct Owner (no `posted_by` field). `anyone` → no gender pill.
+ * Non-draggable audience / gender facts that remain visible on cards and
+ * listing pages, separate from the host-ordered amenities & utilities list.
  */
-export function listingAmberPills(listing: Listing): ListingAmberPill[] {
+export function listingIdentityPills(listing: Listing): ListingAmberPill[] {
   const pills: ListingAmberPill[] = [];
-
   if (listing.genderRestriction === "girls_only") {
     pills.push({ key: "girls_foyer", label: "Girls Foyer", icon: "girls" });
   } else if (listing.genderRestriction === "boys_only") {
     pills.push({ key: "boys_foyer", label: "Boys Foyer", icon: "boys" });
   }
+  if (listing.targetAudience === "students_only") {
+    pills.push({
+      key: "students",
+      label: "Students only",
+      icon: "graduation",
+    });
+  }
+  return pills;
+}
+
+/**
+ * Core utility pills (power, Wi-Fi, water, elevator) derived from schema fields.
+ * Excludes unit facts (audience/gender, rental type, specs, terms, house rules).
+ */
+function listingCoreUtilityPills(listing: Listing): ListingAmberPill[] {
+  const pills: ListingAmberPill[] = [];
 
   if (listing.electricity === "generator_24_7") {
     pills.push({ key: "power_24", label: "24/7 Power", icon: "zap" });
@@ -98,163 +112,27 @@ export function listingAmberPills(listing: Listing): ListingAmberPill[] {
 
   if (listing.elevator24_7) {
     pills.push({ key: "elevator", label: "Elevator 24/7", icon: "elevator" });
-  }
-
-  if (listing.targetAudience === "students_only") {
-    pills.push({ key: "students", label: "Students only", icon: "graduation" });
-  } else if (listing.targetAudience === "students_professionals") {
-    pills.push({
-      key: "students_pro",
-      label: "Students & professionals",
-      icon: "users",
-    });
-  }
-
-  for (const tag of listing.highlightTags ?? []) {
-    pills.push({
-      key: `hl-${tag}`,
-      label: highlightLabel(tag),
-      icon: highlightTagIcon(tag),
-    });
+  } else if (listing.hasElevator) {
+    pills.push({ key: "has_elevator", label: "Elevator", icon: "elevator" });
   }
 
   return pills;
 }
 
-/** Offer/identity pills shown above the second Amber divider. */
-export function listingAmberPillGroups(listing: Listing): {
-  highlights: ListingAmberPill[];
-  amenities: ListingAmberPill[];
-} {
-  const pills = listingAmberPills(listing);
-  return {
-    highlights: pills.filter(
-      (p) => HIGHLIGHT_PILL_KEYS.has(p.key) || p.key.startsWith("hl-"),
-    ),
-    amenities: pills.filter(
-      (p) => !HIGHLIGHT_PILL_KEYS.has(p.key) && !p.key.startsWith("hl-"),
-    ),
-  };
-}
-
-function extraFactPills(listing: Listing): ListingAmberPill[] {
+/**
+ * Additional host-selected utilities, furnishing, and interior amenities.
+ * Unit facts (rental type, property type, beds, baths, occupancy, m², floor,
+ * deposit, lease/payment terms, price, audience/gender, house rules, poster
+ * role) are intentionally excluded so only selectable amenities & utilities
+ * appear in the draggable badge list.
+ */
+function extraAmenityAndUtilityPills(listing: Listing): ListingAmberPill[] {
   const pills: ListingAmberPill[] = [];
 
-  if (listing.furnishingType) {
-    const short: Record<string, string> = {
-      furnished: "Furnished",
-      semi: "Semi-furnished",
-      unfurnished: "Unfurnished",
-    };
-    pills.push({
-      key: "furnishing",
-      label:
-        short[listing.furnishingType] ??
-        FURNISHING_OPTIONS.find((o) => o.value === listing.furnishingType)
-          ?.label ??
-        listing.furnishingType,
-    });
-  }
-
-  if (listing.spaceType) {
-    pills.push({
-      key: "space_type",
-      label:
-        SPACE_TYPE_OPTIONS.find((o) => o.value === listing.spaceType)?.title ??
-        listing.spaceType,
-    });
-  }
-
-  if (listing.propertyType) {
-    pills.push({
-      key: "property_type",
-      label:
-        PROPERTY_TYPE_OPTIONS.find((o) => o.value === listing.propertyType)
-          ?.label ?? listing.propertyType,
-    });
-  }
-
-  if ((listing.beds ?? 0) >= 1) {
-    const n = listing.beds!;
-    pills.push({
-      key: "beds",
-      label: n === 1 ? "1 bed" : `${n} beds`,
-    });
-  }
-
-  if ((listing.bathrooms ?? 0) > 0) {
-    const n = listing.bathrooms!;
-    const text = Number.isInteger(n) ? String(n) : String(n);
-    pills.push({
-      key: "bathrooms",
-      label: n === 1 ? "1 bath" : `${text} baths`,
-      icon: "shower",
-    });
-  }
-
-  if ((listing.maxOccupancy ?? 0) >= 1) {
-    const n = listing.maxOccupancy!;
-    pills.push({
-      key: "occupancy",
-      label: n === 1 ? "1 guest" : `${n} guests`,
-      icon: "users",
-    });
-  }
-
-  if (listing.areaSqm != null && listing.areaSqm > 0) {
-    pills.push({
-      key: "sqm",
-      label: `${listing.areaSqm} m²`,
-    });
-  }
-
-  if (listing.floorNumber != null) {
-    pills.push({
-      key: "floor",
-      label:
-        listing.floorNumber === 0
-          ? "Ground floor"
-          : `Floor ${listing.floorNumber}`,
-    });
-  }
-
-  if ((listing.securityDepositUsd ?? 0) > 0) {
-    pills.push({
-      key: "deposit",
-      label: `Deposit ${formatFreshUsd(listing.securityDepositUsd!)}`,
-      icon: "shield",
-    });
-  }
-
-  if (listing.leaseTerm) {
-    pills.push({
-      key: "lease_term",
-      label: labelLeaseTerm(listing.leaseTerm),
-    });
-  }
-
-  const available = formatAvailableFrom(listing.availableFrom);
-  if (available) {
-    pills.push({
-      key: "available_from",
-      label: `From ${available}`,
-    });
-  }
-
-  if (listing.paymentModality) {
-    const short: Record<string, string> = {
-      monthly: "Monthly",
-      semester: "Per semester",
-      quarterly: "Quarterly",
-    };
-    pills.push({
-      key: "payment",
-      label:
-        short[listing.paymentModality] ??
-        PAYMENT_MODALITY_OPTIONS.find((o) => o.value === listing.paymentModality)
-          ?.label ??
-        listing.paymentModality,
-    });
+  if (listing.furnishingType === "furnished") {
+    pills.push({ key: "furnishing", label: "Furnished" });
+  } else if (listing.furnishingType === "semi") {
+    pills.push({ key: "furnishing", label: "Semi-furnished" });
   }
 
   if (
@@ -270,6 +148,10 @@ function extraFactPills(listing: Listing): ListingAmberPill[] {
 
   if (listing.generatorIncluded) {
     pills.push({ key: "generator", label: "Generator", icon: "zap" });
+  }
+
+  if (listing.hasSolar && listing.electricity !== "solar") {
+    pills.push({ key: "has_solar", label: "Solar", icon: "sun" });
   }
 
   if (listing.cookingGasIncluded) {
@@ -295,12 +177,16 @@ function extraFactPills(listing: Listing): ListingAmberPill[] {
     pills.push({ key: "concierge", label: "Concierge" });
   }
 
-  if (listing.hasElevator && !listing.elevator24_7) {
-    pills.push({ key: "has_elevator", label: "Elevator", icon: "elevator" });
-  }
-
-  if (listing.hasSolar && listing.electricity !== "solar") {
-    pills.push({ key: "has_solar", label: "Solar", icon: "sun" });
+  // Only connectivity-type highlight tags (e.g. fiber) belong with utilities;
+  // `power_24_7` is intentionally excluded because electricity already owns it.
+  for (const tag of listing.highlightTags ?? []) {
+    if (tag === "fiber") {
+      pills.push({
+        key: `hl-${tag}`,
+        label: highlightLabel(tag),
+        icon: highlightTagIcon(tag),
+      });
+    }
   }
 
   for (const slug of listing.amenities ?? []) {
@@ -311,97 +197,45 @@ function extraFactPills(listing: Listing): ListingAmberPill[] {
     });
   }
 
-  if (listing.smokingPolicy === "no") {
-    pills.push({ key: "smoking_no", label: "No smoking" });
-  }
-  if (listing.petsPolicy === "no") {
-    pills.push({ key: "pets_no", label: "No pets" });
-  }
-  if (listing.guestsPolicy === "restricted") {
-    pills.push({
-      key: "guests_restricted",
-      label: "Guests restricted",
-      icon: "users",
-    });
-  } else if (listing.guestsPolicy === "no") {
-    pills.push({ key: "guests_no", label: "No guests" });
-  }
-  if (listing.quietHours) {
-    pills.push({ key: "quiet_hours", label: "Quiet hours", icon: "volumeOff" });
-  }
-
-  if (listing.listingPosterRole) {
-    pills.push({
-      key: "poster",
-      label: labelPosterRole(listing.listingPosterRole),
-    });
-  }
-
   return pills;
+}
+
+/**
+ * Legacy helper preserved for callers: returns identity pills followed by
+ * core utility pills (deduplicated).
+ */
+export function listingAmberPills(listing: Listing): ListingAmberPill[] {
+  return dedupePills([
+    ...listingIdentityPills(listing),
+    ...listingCoreUtilityPills(listing),
+  ]);
+}
+
+/** Identity pills separated from amenities/utilities for card rendering. */
+export function listingAmberPillGroups(listing: Listing): {
+  highlights: ListingAmberPill[];
+  amenities: ListingAmberPill[];
+} {
+  return {
+    highlights: listingIdentityPills(listing),
+    amenities: listingCardCandidates(listing),
+  };
 }
 
 function groupForKey(key: string): CardBadgeGroupId {
-  if (
-    key === "girls_foyer" ||
-    key === "boys_foyer" ||
-    key === "students" ||
-    key === "students_pro" ||
-    key.startsWith("hl-")
-  ) {
-    return "identity";
-  }
-  if (
-    key === "power_24" ||
-    key === "solar" ||
-    key === "cuts" ||
-    key === "ups_wifi" ||
-    key === "wifi" ||
-    key === "water_24" ||
-    key === "tank" ||
-    key === "elevator" ||
-    key === "gen_amps" ||
-    key === "generator" ||
-    key === "has_elevator" ||
-    key === "has_solar" ||
-    key === "water_in_rent" ||
-    key === "fees_in_rent" ||
-    key === "parking_in_rent"
-  ) {
-    return "utilities";
-  }
-  if (key.startsWith("amenity:")) return "amenities";
-  if (
-    key === "smoking_no" ||
-    key === "pets_no" ||
-    key === "guests_restricted" ||
-    key === "guests_no" ||
-    key === "quiet_hours"
-  ) {
-    return "rules";
-  }
-  if (
-    key === "deposit" ||
-    key === "lease_term" ||
-    key === "available_from" ||
-    key === "payment" ||
-    key === "poster"
-  ) {
-    return "terms";
-  }
-  return "space";
+  if (key.startsWith("amenity:") || key === "furnishing") return "amenities";
+  return "utilities";
 }
 
+/**
+ * Canonical, deduplicated list of selectable amenities & utilities for a unit.
+ * Every amenity appears at most once (by both key and normalized label).
+ */
 export function listingCardCandidates(listing: Listing): ListingAmberPill[] {
-  const pills: ListingAmberPill[] = [];
-  const seen = new Set<string>();
-  const push = (pill: ListingAmberPill) => {
-    if (seen.has(pill.key)) return;
-    seen.add(pill.key);
-    pills.push(pill);
-  };
-  for (const pill of listingAmberPills(listing)) push(pill);
-  for (const pill of extraFactPills(listing)) push(pill);
-  return pills;
+  return dedupePills([
+    ...listingCoreUtilityPills(listing),
+    ...extraAmenityAndUtilityPills(listing),
+  ]);
 }
 
 export function listingCardCandidateMap(
@@ -425,18 +259,31 @@ export function listingCardCandidatesByGroup(
   })).filter((group) => group.pills.length > 0);
 }
 
+/** Map legacy alias badge keys onto their canonical utility key. */
+function canonicalizeSavedKey(key: string, candidateMap: Map<string, ListingAmberPill>): string {
+  if (key === "hl-power_24_7" && candidateMap.has("power_24")) {
+    return "power_24";
+  }
+  return key;
+}
+
 export function resolveCardBadges(
   listing: Listing,
   keys: string[],
 ): ListingAmberPill[] {
   const map = listingCardCandidateMap(listing);
   const pills: ListingAmberPill[] = [];
-  const seen = new Set<string>();
-  for (const key of keys) {
-    if (seen.has(key)) continue;
+  const seenKeys = new Set<string>();
+  const seenLabels = new Set<string>();
+  for (const rawKey of keys) {
+    const key = canonicalizeSavedKey(rawKey, map);
+    if (seenKeys.has(key)) continue;
     const pill = map.get(key);
     if (!pill) continue;
-    seen.add(key);
+    const normLabel = normalizeBadgeLabel(pill.label);
+    if (seenLabels.has(normLabel)) continue;
+    seenKeys.add(key);
+    seenLabels.add(normLabel);
     pills.push(pill);
   }
   return pills;
@@ -449,40 +296,50 @@ export function sanitizeCardBadges(
   return resolveCardBadges(listing, keys).map((p) => p.key);
 }
 
-/** Default order matches today’s grid merge: highlights then amenity pills. */
+/** Default order: core utilities first, then furnishing, extra utilities, and interior amenities. */
 export function defaultCardBadgeKeys(listing: Listing): string[] {
-  const { highlights, amenities } = listingAmberPillGroups(listing);
-  return [...highlights, ...amenities].map((p) => p.key);
+  return listingCardCandidates(listing).map((p) => p.key);
 }
 
 /**
  * Stored selection for publish and live edit.
- * null means defaults; [] stays empty. Capped at the schema max, and missing
- * eligible badges are not appended — the edit picker still adds at most six.
+ * null means defaults; [] stays empty. Drops removed non-amenity keys while
+ * preserving the host's saved order for remaining amenities & utilities.
  */
 export function draftCardBadgeKeys(listing: Listing): string[] {
+  const candidates = listingCardCandidates(listing);
+  const map = new Map(candidates.map((p) => [p.key, p]));
+  const normalizedSaved = listing.cardBadges?.map((k) => canonicalizeSavedKey(k, map)) ?? null;
   return normalizeCardBadgeSelection(
-    listing.cardBadges,
+    normalizedSaved,
     defaultCardBadgeKeys(listing),
-    listingCardCandidates(listing).map((pill) => pill.key),
+    candidates.map((pill) => pill.key),
   );
 }
 
-/** Create wizard: every eligible badge, saved order first, schema cap only. */
+/** Create wizard: every eligible amenity/utility badge, saved order first (dropping removed items), schema cap only. */
 export function wizardCardBadgeKeys(listing: Listing): string[] {
+  const candidates = listingCardCandidates(listing);
+  const map = new Map(candidates.map((p) => [p.key, p]));
+  const normalizedSaved = listing.cardBadges?.map((k) => canonicalizeSavedKey(k, map)) ?? null;
   return completeCardBadgeOrder(
-    listing.cardBadges,
+    normalizedSaved,
     defaultCardBadgeKeys(listing),
-    listingCardCandidates(listing).map((pill) => pill.key),
+    candidates.map((pill) => pill.key),
     CARD_BADGE_MAX,
   );
 }
 
 export function listingCardPills(listing: Listing): ListingAmberPill[] {
   if (listing.cardBadges != null) {
-    return resolveCardBadges(listing, listing.cardBadges);
+    const resolved = resolveCardBadges(listing, listing.cardBadges);
+    if (resolved.length > 0 || listing.cardBadges.length === 0) {
+      return resolved;
+    }
+    // Existing saved order contained only removed unit-fact keys; fall back to defaults.
+    return listingCardCandidates(listing);
   }
-  return listingAmberPills(listing);
+  return listingCardCandidates(listing);
 }
 
 const ELECTRICITY_BADGE_KEYS = new Set(["solar", "power_24", "cuts"]);
@@ -492,15 +349,16 @@ export function resolvedElectricityCardBadge(
   listing: Listing,
 ): ListingAmberPill | null {
   return (
-    listingAmberPills(listing).find((pill) =>
+    listingCoreUtilityPills(listing).find((pill) =>
       ELECTRICITY_BADGE_KEYS.has(pill.key),
     ) ?? null
   );
 }
 
 /**
- * Public card badges always lead with effective electricity, even when a host's
- * saved custom selection predates an override or a reset to the place value.
+ * Public card badges follow the host's saved amenity/utility order. If a
+ * legacy saved selection predates an electricity override and omits the
+ * effective electricity pill altogether, prepend it so power status stays clear.
  */
 export function listingDisplayCardPills(listing: Listing): ListingAmberPill[] {
   const selected = listingCardPills(listing);
@@ -514,4 +372,48 @@ export function listingDisplayCardPills(listing: Listing): ListingAmberPill[] {
 export function sameBadgeKeys(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
   return a.every((key, i) => key === b[i]);
+}
+
+/**
+ * Order a listing's interior amenity slugs to match the host's saved cardBadges
+ * order (falling back to their original order for any unranked slugs).
+ */
+export function orderedListingAmenitySlugs(
+  listing: Pick<Listing, "amenities" | "cardBadges">,
+): string[] {
+  const slugs = [...new Set((listing.amenities ?? []).filter(Boolean))];
+  const saved = listing.cardBadges;
+  if (!saved || saved.length === 0) return slugs;
+  const rank = new Map<string, number>();
+  saved.forEach((key, idx) => {
+    if (key.startsWith("amenity:")) {
+      const slug = key.slice("amenity:".length);
+      if (!rank.has(slug)) rank.set(slug, idx);
+    }
+  });
+  if (rank.size === 0) return slugs;
+  return [...slugs].sort((a, b) => {
+    const ra = rank.get(a);
+    const rb = rank.get(b);
+    if (ra != null && rb != null) return ra - rb;
+    if (ra != null) return -1;
+    if (rb != null) return 1;
+    return 0;
+  });
+}
+
+export function listingAmenityLabels(
+  listing: Pick<Listing, "amenities" | "cardBadges">,
+): string[] {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const slug of orderedListingAmenitySlugs(listing)) {
+    const label = amenityLabel(slug).trim();
+    if (!label) continue;
+    const norm = label.toLowerCase();
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    labels.push(label);
+  }
+  return labels;
 }

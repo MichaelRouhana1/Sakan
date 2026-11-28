@@ -7,9 +7,14 @@ import {
   listingDetailChrome as chrome,
   type ListingDetailVariant,
 } from "@/components/listings/detail/listingDetailChrome";
-import { amenityLabel } from "@/constants/listingWizard";
 import { Studently } from "@/constants/theme";
+import {
+  listingAmenityLabels,
+  orderedListingAmenitySlugs,
+} from "@/lib/listingCardBadges";
 import type { Listing } from "@/types/listing";
+
+export { listingAmenityLabels, orderedListingAmenitySlugs };
 
 type Props = {
   listing: Listing;
@@ -39,12 +44,6 @@ function iconFor(label: string): keyof typeof Ionicons.glyphMap {
     return "flash-outline";
   }
   return "checkmark-circle-outline";
-}
-
-export function listingAmenityLabels(listing: Pick<Listing, "amenities">): string[] {
-  return (listing.amenities ?? [])
-    .map((slug) => amenityLabel(slug).trim())
-    .filter(Boolean);
 }
 
 export function ListingDetailAmenities({ listing, variant = "card" }: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();

@@ -51,7 +51,7 @@ const META: Record<Screen, { title: string; subtitle: string; section: number }>
   photos: { title: 'Show this unit.', subtitle: 'Add 3–15 photos of this unit. The first photo is its search cover.', section: 5 },
   rent: { title: 'Set the rent and terms.', subtitle: 'What does this unit cost, and when can someone move in?', section: 6 },
   copy: { title: 'Give this unit a story.', subtitle: 'A clear title and a few helpful details make it easier to find the right match.', section: 7 },
-  card: { title: 'Customize how your card looks.', subtitle: 'Every badge on this unit is on the card. Drag to set the order renters see in list and grid views.', section: 9 },
+  card: { title: 'Customize how your card looks.', subtitle: 'Drag to set the order renters see your amenities.', section: 9 },
   another: { title: 'Add another unit?', subtitle: 'Your place is already described. Add another space or review your units.', section: 9 },
   review: { title: 'One place. Ready to share.', subtitle: 'Check your units, add your contact details once, and publish everything together.', section: 8 },
   success: { title: 'Your listing is published', subtitle: 'Your units are now available for students to find.', section: 9 },
@@ -208,10 +208,23 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
         <EnterAnimationContext.Provider value={false}><Animated.View key={`${screen}:${activeId}`} entering={reduced ? undefined : FadeIn.duration(160)} style={[screen === 'card' && split ? s.cardCard : s.formCard, screen === 'review' && s.reviewCard, screen === 'card' && !split && s.cardCardFull, !split && s.formStacked, narrow && s.formNarrow, !split && screen === 'place-type' && s.formPlaceTypeMobile]} testID={`screen-${screen}`}>
           <Text style={[s.eyebrow, !split && screen === 'place-type' && s.eyebrowCompact]}>{isPlace ? `Place · ${PLACE_SCREENS.indexOf(screen as typeof PLACE_SCREENS[number]) + 1} of ${PLACE_SCREENS.length}` : isUnit ? `Unit ${index + 1} · ${UNIT_SCREENS.indexOf(screen as typeof UNIT_SCREENS[number]) + 1} of ${UNIT_SCREENS.length}` : screen === 'another' ? `${state.units.length} ${state.units.length === 1 ? 'unit' : 'units'} added` : 'Your place, together'}</Text>
           {(() => {
-            const subtitle = screen === 'card' && (Platform.OS !== 'web' || layoutWidth < 768) ? 'Swipe right on the badges to see them all. Tap any badge to change its order.' : meta.subtitle;
+            const subtitle = meta.subtitle;
+            const oneLineSubtitle = screen === 'card';
             return <>
               <Text ref={heading} accessibilityRole="header" tabIndex={-1} style={[s.title, !split && s.titleCompact, narrow && s.titleNarrow, !subtitle && s.titleNoSubtitle, !subtitle && !split && s.titleNoSubtitleCompact, !split && screen === 'place-type' && s.titlePlaceTypeMobile]}>{screen === 'success' && state.units.length > 1 ? 'Your listings are published' : meta.title}</Text>
-              {subtitle ? <Text style={s.intro}>{subtitle}</Text> : null}
+              {subtitle ? (
+                <Text
+                  numberOfLines={oneLineSubtitle ? 1 : undefined}
+                  adjustsFontSizeToFit={oneLineSubtitle}
+                  style={[
+                    s.intro,
+                    oneLineSubtitle && s.introOneLine,
+                    oneLineSubtitle && narrow && s.introOneLineNarrow,
+                  ]}
+                >
+                  {subtitle}
+                </Text>
+              ) : null}
             </>;
           })()}
           {state.place.id && screen !== 'success' ? <View style={s.placeContext}><Ionicons name="business-outline" size={designSize(20)} color={Studently.color.inkMuted} /><View style={s.flex}><Text style={s.sectionLabel}>{state.place.data.buildingName || 'Existing place'}</Text><Text style={s.helper}>{state.place.data.area} · Shared place details already saved</Text></View></View> : null}
@@ -358,7 +371,7 @@ const base_s = StyleSheet.create({
   phaseText: { fontFamily: Studently.type.body, fontSize: 12, lineHeight: 20, color: '#6B6460', textAlign: 'center' }, activePhaseText: { fontFamily: Studently.type.bodySemi, color: Lister.color.ink },
   formCard: { width: '100%', maxWidth: 640, paddingHorizontal: Platform.OS === 'web' ? 48 : 28, paddingTop: 48, paddingBottom: 64, alignSelf: 'flex-start' }, reviewCard: { maxWidth: 900 }, cardCard: { width: '100%', maxWidth: '100%', paddingLeft: Platform.OS === 'web' ? 48 : 28, paddingRight: Platform.OS === 'web' ? 20 : 28, paddingTop: Platform.OS === 'web' ? 24 : 48, paddingBottom: 64, alignSelf: 'flex-start' }, cardCardFull: { maxWidth: '100%' }, formStacked: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 48 }, formNarrow: { paddingHorizontal: 24, paddingTop: 8 }, formPlaceTypeMobile: { paddingTop: 4, paddingBottom: 8 },
   eyebrow: { fontFamily: Studently.type.bodySemi, fontSize: 11, lineHeight: 18, letterSpacing: 1.5, textTransform: 'uppercase', color: '#6B6460', marginBottom: 14 }, eyebrowCompact: { lineHeight: 16, marginBottom: 4 },
-  title: { fontFamily: Studently.type.display, fontSize: 42, lineHeight: 50, letterSpacing: -.8, color: '#242321', maxWidth: 560 }, titleCompact: { fontSize: 36, lineHeight: 43 }, titleNarrow: { fontSize: 32, lineHeight: 38 }, titlePlaceTypeMobile: { fontSize: 28, lineHeight: 33 }, titleNoSubtitle: { marginBottom: 28 }, titleNoSubtitleCompact: { marginBottom: 12 }, intro: { fontFamily: Studently.type.body, fontSize: 16, lineHeight: 25, color: '#6B6460', marginTop: 16, marginBottom: 32, maxWidth: 530 },
+  title: { fontFamily: Studently.type.display, fontSize: 42, lineHeight: 50, letterSpacing: -.8, color: '#242321', maxWidth: 560 }, titleCompact: { fontSize: 36, lineHeight: 43 }, titleNarrow: { fontSize: 32, lineHeight: 38 }, titlePlaceTypeMobile: { fontSize: 28, lineHeight: 33 }, titleNoSubtitle: { marginBottom: 28 }, titleNoSubtitleCompact: { marginBottom: 12 }, intro: { fontFamily: Studently.type.body, fontSize: 16, lineHeight: 25, color: '#6B6460', marginTop: 16, marginBottom: 32, maxWidth: 530 }, introOneLine: { maxWidth: undefined }, introOneLineNarrow: { fontSize: 13, lineHeight: 20, marginTop: 10, marginBottom: 20 },
   sectionTitle: { fontFamily: Studently.type.bodySemi, fontSize: 20, lineHeight: 27, color: '#242321', marginBottom: 16 }, sectionLabel: { fontFamily: Studently.type.bodySemi, fontSize: 16, lineHeight: 22, color: '#242321' },
   body: { fontFamily: Studently.type.body, fontSize: 14, lineHeight: 22, color: '#37332F' }, helper: { fontFamily: Studently.type.body, fontSize: 13, lineHeight: 19, color: '#625E59' }, fields: { gap: 18 }, spacer: { height: 20 }, flex: { flex: 1, minWidth: 0 },
   placeContext: { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14, borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 8, backgroundColor: '#F9FAFB', marginBottom: 24 },

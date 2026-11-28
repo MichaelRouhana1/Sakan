@@ -118,37 +118,25 @@ export function ListingCard({ listing, onPress, showDistance }: Props) {
 
         <View style={styles.divider} />
 
-        {customized ? (
-          orderedPills.length > 0 ? (
-            <View style={styles.tags}>
-              {orderedPills.map((pill) => (
-                <ListingAmberPillView
-                  key={pill.key}
-                  pill={pill}
-                  highlight={isHighlightCardBadge(pill.key)}
-                />
-              ))}
-            </View>
-          ) : null
-        ) : (
-          <>
-            {highlights.length > 0 ? (
-              <View style={styles.tags}>
-                {highlights.map((pill) => (
-                  <ListingAmberPillView key={pill.key} pill={pill} highlight />
-                ))}
-              </View>
-            ) : null}
+        {highlights.length > 0 ? (
+          <View style={styles.tags}>
+            {highlights.map((pill) => (
+              <ListingAmberPillView key={pill.key} pill={pill} highlight />
+            ))}
+          </View>
+        ) : null}
 
-            {amenities.length > 0 ? (
-              <View style={styles.tags}>
-                {amenities.map((pill) => (
-                  <ListingAmberPillView key={pill.key} pill={pill} />
-                ))}
-              </View>
-            ) : null}
-          </>
-        )}
+        {(customized ? orderedPills : amenities).length > 0 ? (
+          <View style={styles.tags}>
+            {(customized ? orderedPills : amenities).map((pill) => (
+              <ListingAmberPillView
+                key={pill.key}
+                pill={pill}
+                highlight={isHighlightCardBadge(pill.key)}
+              />
+            ))}
+          </View>
+        ) : null}
       </Pressable>
 
       {/* Column 3 — favorite + price + CTA */}

@@ -103,7 +103,7 @@ export const LISTING_FORM_SECTIONS = [
   {
     id: "review",
     title: "Take a look and customize how your card will look.",
-    subtitle: "Pick the badges on your browse card and the order renters see.",
+    subtitle: "Drag to set the order renters see your amenities.",
   },
 ] as const;
 

@@ -8,6 +8,7 @@ export {
   isHighlightCardBadge,
   listingAmberPillGroups,
   listingAmberPills,
+  listingIdentityPills,
   listingDisplayCardPills,
   listingCardPills,
 } from "@/lib/listingCardBadges";

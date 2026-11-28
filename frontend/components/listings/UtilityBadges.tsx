@@ -18,6 +18,7 @@ type Props = {
     | "buildingFeesIncluded"
     | "parkingIncludedInRent"
     | "amenities"
+    | "cardBadges"
   >;
   compact?: boolean;
   variant?: "default" | "detail";
@@ -41,54 +42,72 @@ function Badge({
 }
 
 export function UtilityBadges({ listing, compact, variant = "default" }: Props) {
+  const savedOrder = listing.cardBadges;
+  const sortByCardBadges = <T extends { keys: string[] }>(list: T[]): T[] => {
+    if (!savedOrder || savedOrder.length === 0) return list;
+    const rankOf = (item: T): number => {
+      let best = Number.POSITIVE_INFINITY;
+      for (const k of item.keys) {
+        const idx = savedOrder.indexOf(k);
+        if (idx >= 0 && idx < best) best = idx;
+      }
+      return best;
+    };
+    return [...list].sort((a, b) => rankOf(a) - rankOf(b));
+  };
+
   const items: {
+    keys: string[];
     icon: keyof typeof Ionicons.glyphMap;
     label: string;
   }[] = [
-    { icon: "flash-outline", label: labelElectricity(listing.electricity) },
-    { icon: "water-outline", label: labelWater(listing.water) },
+    { keys: ["power_24", "solar", "cuts"], icon: "flash-outline", label: labelElectricity(listing.electricity) },
+    { keys: ["water_24", "tank"], icon: "water-outline", label: labelWater(listing.water) },
     {
+      keys: ["wifi", "ups_wifi"],
       icon: "wifi-outline",
       label: listing.wifiIncluded ? "Wi‑Fi" : "Ask about Wi‑Fi",
     },
   ];
   if (listing.routerUps) {
-    items.push({ icon: "battery-charging-outline", label: "UPS" });
+    items.push({ keys: ["ups_wifi"], icon: "battery-charging-outline", label: "UPS" });
   }
   if (listing.elevator24_7) {
-    items.push({ icon: "swap-vertical-outline", label: "Elevator" });
+    items.push({ keys: ["elevator", "has_elevator"], icon: "swap-vertical-outline", label: "Elevator" });
   }
   if (listing.waterBillIncluded) {
-    items.push({ icon: "water-outline", label: "Water in rent" });
+    items.push({ keys: ["water_in_rent"], icon: "water-outline", label: "Water in rent" });
   }
   if (listing.buildingFeesIncluded) {
-    items.push({ icon: "business-outline", label: "Fees in rent" });
+    items.push({ keys: ["fees_in_rent"], icon: "business-outline", label: "Fees in rent" });
   }
   if (
     listing.parkingIncludedInRent &&
     (listing.amenities ?? []).includes("parking")
   ) {
-    items.push({ icon: "car-outline", label: "Parking in rent" });
+    items.push({ keys: ["parking_in_rent"], icon: "car-outline", label: "Parking in rent" });
   }
 
   const detailItems: typeof items = [];
   if (listing.electricity === "generator_24_7") {
-    detailItems.push({ icon: "flash-outline", label: "24/7 power" });
+    detailItems.push({ keys: ["power_24"], icon: "flash-outline", label: "24/7 power" });
   }
   if (listing.wifiIncluded) {
-    detailItems.push({ icon: "wifi-outline", label: "Wi-Fi included" });
+    detailItems.push({ keys: ["wifi", "ups_wifi"], icon: "wifi-outline", label: "Wi-Fi included" });
   }
   if (listing.water === "state_well_24_7") {
-    detailItems.push({ icon: "water-outline", label: "24/7 water" });
+    detailItems.push({ keys: ["water_24"], icon: "water-outline", label: "24/7 water" });
   }
   if (listing.hasElevator !== false && listing.elevator24_7) {
-    detailItems.push({ icon: "swap-vertical-outline", label: "24/7 elevator" });
+    detailItems.push({ keys: ["elevator"], icon: "swap-vertical-outline", label: "24/7 elevator" });
   }
   if (listing.routerUps) {
-    detailItems.push({ icon: "battery-charging-outline", label: "Router backup" });
+    detailItems.push({ keys: ["ups_wifi"], icon: "battery-charging-outline", label: "Router backup" });
   }
   const detail = variant === "detail";
-  const shown = detail ? detailItems.slice(0, 3) : compact ? items.slice(0, 3) : items;
+  const orderedDetail = sortByCardBadges(detailItems);
+  const orderedItems = sortByCardBadges(items);
+  const shown = detail ? orderedDetail.slice(0, 3) : compact ? orderedItems.slice(0, 3) : orderedItems;
   if (!shown.length) return null;
 
   return (
