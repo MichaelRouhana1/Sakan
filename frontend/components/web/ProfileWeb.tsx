@@ -409,7 +409,7 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
 
         {!stacked ? <View style={styles.vRule} /> : null}
 
-        <View style={[styles.colStatic, stacked && styles.colCompact]}>
+        <View style={[styles.colStatic, stacked && styles.colCompact, stacked && styles.colRuleBottom]}>
           <Ionicons
             name="shield-checkmark-outline"
             size={designSize(22)}
@@ -421,6 +421,46 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
           <LText variant="caption" tone="muted" style={styles.colBody}>
             Classifieds only — no booking fees, no card on file, no landlord
             middleman.
+          </LText>
+        </View>
+
+        {!stacked ? <View style={styles.vRule} /> : null}
+
+        <View style={[styles.colStatic, stacked && styles.colCompact]}>
+          <Ionicons
+            name="map-outline"
+            size={designSize(22)}
+            color={Studently.color.primary}
+          />
+          <LText variant="subtitle" style={styles.colTitle}>
+            Data & licenses
+          </LText>
+          <LText variant="caption" tone="muted" style={styles.colBody}>
+            Lebanon localities from{" "}
+            <LText
+              variant="caption"
+              style={{ color: Studently.color.primary, textDecorationLine: "underline" }}
+              onPress={() => void Linking.openURL("https://data.humdata.org/dataset/cod-ab-lbn")}
+            >
+              UN OCHA / HDX COD-AB
+            </LText>{" "}
+            and alternate names from{" "}
+            <LText
+              variant="caption"
+              style={{ color: Studently.color.primary, textDecorationLine: "underline" }}
+              onPress={() => void Linking.openURL("https://www.geonames.org/")}
+            >
+              GeoNames
+            </LText>
+            , licensed under{" "}
+            <LText
+              variant="caption"
+              style={{ color: Studently.color.primary, textDecorationLine: "underline" }}
+              onPress={() => void Linking.openURL("https://creativecommons.org/licenses/by/4.0/")}
+            >
+              CC BY 4.0
+            </LText>
+            .
           </LText>
         </View>
         </View>

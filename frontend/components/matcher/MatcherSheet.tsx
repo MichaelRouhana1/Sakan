@@ -50,9 +50,9 @@ import {
 } from "lucide-react-native";
 import { SafeAreaListener, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Studently } from "@/constants/theme";
-import { useLiveLebanonAreas } from "@/constants/areas";
 import { useUniversities } from "@/features/universities/useUniversities";
 import { useSearchSuggestions } from "@/features/search/useSearchSuggestions";
+import { useSearchLocations } from "@/features/search/useSearchLocations";
 import type { BrowseFiltersValue } from "@/lib/browseFiltersValue";
 import { LISTING_TYPE_LABELS } from "@/lib/listingLabels";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -250,17 +250,19 @@ function LocationPicker({
   };
   useEffect(() => () => onSearchFocusChange?.(false), [onSearchFocusChange]);
   const universities = useUniversities();
-  const areas = useLiveLebanonAreas();
+  const pickerLocations = useSearchLocations(query, kind === "area" && searching);
   const suggestions = useSearchSuggestions(
     query || (value?.kind === "area" ? (value.areas?.[0] ?? "") : ""),
   );
   const locationSuggestions = (suggestions.data?.mode === 'results' ? suggestions.data.results : suggestions.data?.sections.topAreas ?? [])
-    .filter(item => item.type === 'area' || item.type === 'city');
+    .filter(item => item.type === 'area' || item.type === 'city' || item.type === 'locality' || item.type === 'neighborhood' || item.type === 'district' || item.type === 'governorate');
   const hydratedArea = locationSuggestions.find(
     (area) =>
       value?.kind === "area" &&
       value.areas?.length === 1 &&
-      (area.type === 'area' ? area.canonicalArea === value.areas[0] : area.canonicalAreas.length===1 && area.canonicalAreas[0]===value.areas[0]),
+      ((area.type === 'area' || area.type === 'locality' || area.type === 'neighborhood')
+        ? area.canonicalArea === value.areas[0]
+        : area.canonicalAreas.length === 1 && area.canonicalAreas[0] === value.areas[0]),
   );
   useEffect(() => {
     if (hydratedArea?.center && value && !value.center)
@@ -281,32 +283,51 @@ function LocationPicker({
   const remoteChoices: MatchLocation[] = kind === 'campus'
     ? typedResults.filter(item=>item.type==='campus').map(item=>({kind:'campus',label:item.label.en,campusId:item.id,slug:item.slug,center:item.center ?? undefined}))
     : locationSuggestions.map(item=>({kind:'area',label:item.label.en,
-      areas:item.type==='area' ? [item.canonicalArea] : item.canonicalAreas,center:item.center ?? undefined}));
+      areas:(item.type==='area'||item.type==='locality'||item.type==='neighborhood') ? [item.canonicalArea] : item.canonicalAreas,center:item.center ?? undefined}));
+  const defaultAreaChoices: MatchLocation[] =
+    locationSuggestions.length > 0
+      ? locationSuggestions.map(item => ({
+          kind: "area" as const,
+          label: item.label.en,
+          areas: (item.type === "area" || item.type === "locality" || item.type === "neighborhood")
+            ? [item.canonicalArea]
+            : item.canonicalAreas,
+          center: item.center ?? undefined,
+        }))
+      : pickerLocations.items.map(item => ({
+          kind: "area" as const,
+          label: item.label.en,
+          areas: [item.canonicalArea],
+          center: item.center ?? undefined,
+        }));
   const choices: MatchLocation[] =
     kind === "anywhere"
       ? []
-      : [...query.trim()].length >= 2 ? remoteChoices.slice(0,mobile ? 6 : 3)
-      : kind === "campus"
-      ? (universities.data ?? [])
-          .filter((university) =>
-            [
-              university.name,
-              university.displayName,
-              university.institutionName,
-              university.institutionShortName,
-            ].some((name) => name?.toLowerCase().includes(needle)),
-          )
-          .slice(0, mobile ? 6 : 3)
-          .map(campusLocation)
-      : areas
-          .filter((area) => area.toLowerCase().includes(needle))
-          .slice(0, mobile ? 6 : 3)
-          .map((area) => ({
-            kind: "area",
-            label: area,
-            areas: [area],
-            center: locationSuggestions.find(item => item.type==='area' ? item.canonicalArea===area : item.canonicalAreas.includes(area))?.center ?? undefined,
-          }));
+      : [...query.trim()].length >= 2
+        ? (remoteChoices.length > 0
+            ? remoteChoices
+            : pickerLocations.items.map(item => ({
+                kind: "area" as const,
+                label: item.label.en,
+                areas: [item.canonicalArea],
+                center: item.center ?? undefined,
+              }))
+          ).slice(0, mobile ? 6 : 3)
+        : kind === "campus"
+          ? (universities.data ?? [])
+              .filter((university) =>
+                [
+                  university.name,
+                  university.displayName,
+                  university.institutionName,
+                  university.institutionShortName,
+                ].some((name) => name?.toLowerCase().includes(needle)),
+              )
+              .slice(0, mobile ? 6 : 3)
+              .map(campusLocation)
+          : defaultAreaChoices
+              .filter((loc) => !needle || loc.label.toLowerCase().includes(needle))
+              .slice(0, mobile ? 6 : 3);
 
   const segment = (
     <View style={[s.segment, mobile && s.mobileLocationSegment]}>

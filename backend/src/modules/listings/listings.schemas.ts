@@ -4,10 +4,9 @@ import { matcherQuerySchema } from "../search/matcher.schema.js";
 import { z } from "zod";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import {
-  LEBANON_AREA_SET,
   MAX_LISTING_AREAS,
   MAX_UNIVERSITY_SLUGS,
-} from "../../constants/lebanonAreas.js";
+} from "../../constants/listings.js";
 import { resolveCutWindows } from "../../lib/electricityCuts.js";
 import {
   canonicalE164,
@@ -189,11 +188,7 @@ export const createListingFields = z.object({
     )
     .max(4)
     .optional(),
-  area: z
-    .string()
-    .min(1)
-    .max(128)
-    .refine((value) => LEBANON_AREA_SET.has(value), "Unknown area"),
+  area: z.string().trim().min(1).max(128),
   landmark: z.string().max(256).optional(),
   addressLine: z.string().trim().max(256).optional(),
   buildingName: z.string().trim().max(128).optional(),
@@ -424,6 +419,10 @@ export const listListingsQuerySchema = z
     areas: z.string().optional(),
     /** Legacy singular alias → one-item areas. */
     area: z.string().optional(),
+    /** Comma-separated governorate ids, e.g. "gov:beirut,gov:north". */
+    governorates: z.string().optional(),
+    /** Comma-separated district ids, e.g. "dist:matn,dist:keserwan". */
+    districts: z.string().optional(),
     /** Comma-separated campus slugs. Prefer over legacy `universitySlug`. */
     universitySlugs: z.string().optional(),
     /** Legacy singular alias → one-item universitySlugs. */
@@ -466,6 +465,22 @@ export const listListingsQuerySchema = z
   })
   .transform((raw, ctx) => {
     const areas = parseCsvQueryParam(raw.areas ?? raw.area);
+    const governorates = parseCsvQueryParam(raw.governorates);
+    const districts = parseCsvQueryParam(raw.districts);
+    if (governorates.length > 8 || governorates.some(g => !/^gov:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(g))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "governorates must be valid governorate ids (e.g. gov:beirut)",
+      });
+      return z.NEVER;
+    }
+    if (districts.length > 26 || districts.some(d => !/^dist:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(d))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "districts must be valid district ids (e.g. dist:matn)",
+      });
+      return z.NEVER;
+    }
     const universitySlugs = parseCsvQueryParam(
       raw.universitySlugs ?? raw.universitySlug,
     );
@@ -665,6 +680,8 @@ export const listListingsQuerySchema = z
 
     return {
       areas,
+      governorates,
+      districts,
       city: raw.city || undefined,
       placeId: raw.placeId,
       nearLocation,

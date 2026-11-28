@@ -11,6 +11,8 @@ export type BrowseFiltersValue = {
   locationId: string | null;
   locationKind: "street" | "hood" | null;
   areas: string[];
+  governorates: string[];
+  districts: string[];
   universitySlugs: string[];
   /** Institution kept while campus is still being chosen. */
   institutionSlug: string | null;
@@ -38,6 +40,8 @@ export const EMPTY_BROWSE_FILTERS: BrowseFiltersValue = {
   locationId: null,
   locationKind: null,
   areas: [],
+  governorates: [],
+  districts: [],
   universitySlugs: [],
   institutionSlug: null,
   campusId: null,

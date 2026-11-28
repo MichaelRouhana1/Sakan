@@ -18,12 +18,14 @@ import {
   FilterDropdownShell,
   MenuChip,
   MenuRow,
-  MenuSearch,
 } from "@/components/web/FindFilterDropdown";
 import {
-  MAX_LISTING_AREAS,
-  useLiveLebanonAreaGroups,
-} from "@/constants/areas";
+  LocationFilterPicker,
+  LocationFilterSheet,
+  countLocationSelections,
+  formatLocationFilterSummary,
+} from "@/components/search/LocationFilterPicker";
+import { useLocationTree } from "@/features/search/useSearchLocations";
 import { ELECTRICITY_LABELS, WATER_LABELS } from "@/constants/utilities";
 import { Studently } from "@/constants/theme";
 import {
@@ -201,12 +203,23 @@ export function FindFilterBar({
   
   const [menu, setMenu] = useState<MenuId | null>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
-  const [areaQuery, setAreaQuery] = useState("");
-  const areaGroups = useLiveLebanonAreaGroups(areaQuery);
+  const [mobileAreaSheetOpen, setMobileAreaSheetOpen] = useState(false);
+  const locationTree = useLocationTree(true);
   const pendingInstSlug = useRef(filters.institutionSlug);
 
   const uniActive =
     filters.universitySlugs.length > 0 || Boolean(filters.institutionSlug);
+  const locationSelection = {
+    areas: filters.areas,
+    districts: filters.districts,
+    governorates: filters.governorates,
+  };
+  const locationCount = countLocationSelections(locationSelection);
+  const areaPillLabel = formatLocationFilterSummary(
+    locationSelection,
+    locationTree.data?.governorates ?? [],
+    "Area",
+  );
 
   const openMenu = (id: MenuId, nextAnchor: Anchor) => {
     if (menu === id) {
@@ -226,8 +239,6 @@ export function FindFilterBar({
   const patch = (partial: Partial<BrowseFiltersValue>) => {
     onApplyFilters({ ...filters, ...partial });
   };
-
-  const filteredAreas = useMemo(() => areaGroups, [areaGroups]);
 
   return (
     <View style={[styles.bar, isDesktop && sticky && {top:designSize(H.height)}, !sticky && styles.barStatic]}>
@@ -297,16 +308,17 @@ export function FindFilterBar({
           onPress={(event) => openMenu("utilities", event)}
         />
         <FilterPill
-          label={
-            filters.areas.length
-              ? filters.areas.length === 1
-                ? filters.areas[0]!
-                : `${filters.areas.length} areas`
-              : "Area"
-          }
-          active={filters.areas.length > 0}
-          open={menu === "area"}
-          onPress={(event) => openMenu("area", event)}
+          label={areaPillLabel}
+          active={locationCount > 0}
+          open={menu === "area" || mobileAreaSheetOpen}
+          onPress={(event) => {
+            if (!isDesktop) {
+              closeMenu();
+              setMobileAreaSheetOpen(true);
+              return;
+            }
+            openMenu("area", event);
+          }}
         />
 
         {filters.q?.trim() ? (
@@ -530,51 +542,33 @@ export function FindFilterBar({
               </View>
             </FilterDropdownShell>
           ) : null}
-          {menu === "area" ? (
+          {menu === "area" && isDesktop ? (
             <FilterDropdownShell
               title="Area"
-              width={320}
+              width={390}
               anchor={anchor}
-              canReset={filters.areas.length > 0}
-              onReset={() => patch({ areas: [] })}
+              canReset={locationCount > 0}
+              onReset={() => patch({ areas: [], districts: [], governorates: [] })}
               onClose={closeMenu}
             >
-              <MenuSearch
-                value={areaQuery}
-                onChange={setAreaQuery}
-                placeholder="Search area"
+              <LocationFilterPicker
+                mode="popover"
+                testIDPrefix="bar-loc"
+                selection={locationSelection}
+                onChange={(next) => patch(next)}
               />
-              <ScrollView
-                style={styles.menuScroll}
-                keyboardShouldPersistTaps="handled"
-              >
-                {filteredAreas.map((group) => (
-                  <View key={group.governorate} style={styles.areaGroup}>
-                    <LText variant="caption" style={styles.areaGroupLabel}>
-                      {group.governorate}
-                    </LText>
-                    {group.areas.map((area) => (
-                      <MenuRow
-                        key={area}
-                        label={area}
-                        selected={filters.areas.includes(area)}
-                        onPress={() =>
-                          patch({
-                            areas: toggleInList(
-                              filters.areas,
-                              area,
-                              MAX_LISTING_AREAS,
-                            ),
-                          })
-                        }
-                      />
-                    ))}
-                  </View>
-                ))}
-              </ScrollView>
             </FilterDropdownShell>
           ) : null}
         </>
+      ) : null}
+      {!isDesktop ? (
+        <LocationFilterSheet
+          visible={mobileAreaSheetOpen}
+          selection={locationSelection}
+          onChange={(next) => patch(next)}
+          onClose={() => setMobileAreaSheetOpen(false)}
+          testIDPrefix="bar-sheet-loc"
+        />
       ) : null}
     </View>
   );

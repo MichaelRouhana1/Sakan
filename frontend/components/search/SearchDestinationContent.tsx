@@ -8,7 +8,7 @@ import {isNearby,nearbyCountLabel,searchChipLabel} from './searchDisplay';
 
 /** Shared non-interactive row content: mobile defaults/recents and desktop recents. */
 export function SearchDestinationContent({item,recent=false,scale=1}:{item:SearchSuggestion;recent?:boolean;scale?:number}) {
- const location=item.type==='area'||item.type==='city';
+ const location=item.type==='governorate'||item.type==='district'||item.type==='city'||item.type==='area'||item.type==='locality'||item.type==='neighborhood';
  const uri=item.type==='campus'||(location&&item.thumbnailSource!=='curated')?null:resolveMediaUrl(item.thumbnailUrl);
  const [failed,setFailed]=useState(false);
  useEffect(()=>setFailed(false),[uri]);

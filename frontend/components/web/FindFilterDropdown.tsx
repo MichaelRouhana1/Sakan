@@ -62,13 +62,18 @@ export function FilterDropdownShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const clampedLeft =
+    Platform.OS === "web" && typeof window !== "undefined"
+      ? Math.max(12, Math.min(anchor.left, window.innerWidth - width - 16))
+      : anchor.left;
+
   return (
     <View
       style={[
         styles.card,
         {
           top: anchor.top,
-          left: anchor.left,
+          left: clampedLeft,
           width,
         },
       ]}
@@ -236,8 +241,8 @@ const baseStyles = StyleSheet.create({
     borderColor: "#E2E8F0",
     padding: 16,
     gap: 12,
-    maxHeight: 420,
-    boxShadow: "0 8px 28px rgba(18, 24, 38, 0.14)",
+    maxHeight: 520,
+    boxShadow: "0 12px 32px rgba(18, 24, 38, 0.16)",
   },
   header: {
     flexDirection: "row",

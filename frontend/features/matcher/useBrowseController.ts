@@ -88,7 +88,10 @@ export function useBrowseController() {
       const prev = current.current;
       let filters =
         typeof action === "function" ? action(prev.filters) : action;
-      if (filters.areas.join() !== prev.filters.areas.join() || filters.campusId !== prev.filters.campusId ||
+      if (filters.areas.join() !== prev.filters.areas.join() ||
+        filters.governorates.join() !== prev.filters.governorates.join() ||
+        filters.districts.join() !== prev.filters.districts.join() ||
+        filters.campusId !== prev.filters.campusId ||
         filters.universitySlugs.join() !== prev.filters.universitySlugs.join() || filters.institutionSlug !== prev.filters.institutionSlug) {
         filters={...filters,city:null,placeId:null,locationId:null,locationKind:null};
       }
@@ -98,7 +101,9 @@ export function useBrowseController() {
         filters.campusId !== prev.filters.campusId ||
         filters.universitySlugs.join() !==
           prev.filters.universitySlugs.join() ||
-        filters.areas.join() !== prev.filters.areas.join();
+        filters.areas.join() !== prev.filters.areas.join() ||
+        filters.governorates.join() !== prev.filters.governorates.join() ||
+        filters.districts.join() !== prev.filters.districts.join();
       if (locationChanged) filters = { ...filters, radiusKm: null };
       const prefs = reconcilePreferences(
         prev.prefs,

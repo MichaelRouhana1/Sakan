@@ -14,10 +14,9 @@ import {
   type BrowseFiltersValue,
 } from "@/components/listings/BrowseFiltersPanel";
 import {
-  MAX_LISTING_AREAS,
   MAX_UNIVERSITY_SLUGS,
-  useLiveLebanonAreaGroups,
 } from "@/constants/areas";
+import { LocationFilterPicker } from "@/components/search/LocationFilterPicker";
 import { ELECTRICITY_LABELS, WATER_LABELS } from "@/constants/utilities";
 import { UniversityCampusFilter } from "@/components/listings/UniversityCampusFilter";
 import { BudgetHistogramSlider } from "@/components/listings/BudgetHistogramSlider";
@@ -110,6 +109,8 @@ export function FindFiltersDialog({
   
   const [section, setSection] = useState<FilterSection>(initialSection);
   const [draftAreas, setDraftAreas] = useState(applied.areas);
+  const [draftDistricts, setDraftDistricts] = useState(applied.districts);
+  const [draftGovernorates, setDraftGovernorates] = useState(applied.governorates);
   const [draftSlugs, setDraftSlugs] = useState(applied.universitySlugs);
   const [draftInstSlug, setDraftInstSlug] = useState(applied.institutionSlug);
   const [draftElectricity, setDraftElectricity] = useState(applied.electricity);
@@ -127,12 +128,13 @@ export function FindFiltersDialog({
   );
   const [draftGender, setDraftGender] = useState(applied.genderRestrictions);
   const [rentError, setRentError] = useState<string | null>(null);
-  const [areaQuery, setAreaQuery] = useState("");
 
   useEffect(() => {
     if (!visible) return;
     setSection(initialSection);
     setDraftAreas(applied.areas);
+    setDraftDistricts(applied.districts);
+    setDraftGovernorates(applied.governorates);
     setDraftSlugs(applied.universitySlugs.slice(0, MAX_UNIVERSITY_SLUGS));
     setDraftInstSlug(applied.institutionSlug);
     setDraftElectricity(applied.electricity);
@@ -144,16 +146,15 @@ export function FindFiltersDialog({
     setDraftStudentsOnly(applied.studentsOnly);
     setDraftGender(applied.genderRestrictions);
     setRentError(null);
-    setAreaQuery("");
   }, [visible, applied, initialSection]);
-
-  const areaGroups = useLiveLebanonAreaGroups(areaQuery);
 
   const sectionTitle =
     SECTIONS.find((s) => s.id === section)?.label ?? "Filters";
 
   const handleClear = () => {
     setDraftAreas(EMPTY_BROWSE_FILTERS.areas);
+    setDraftDistricts(EMPTY_BROWSE_FILTERS.districts);
+    setDraftGovernorates(EMPTY_BROWSE_FILTERS.governorates);
     setDraftSlugs(EMPTY_BROWSE_FILTERS.universitySlugs);
     setDraftInstSlug(EMPTY_BROWSE_FILTERS.institutionSlug);
     setDraftElectricity(EMPTY_BROWSE_FILTERS.electricity);
@@ -185,14 +186,21 @@ export function FindFiltersDialog({
       setRentError("Min rent must be ≤ max rent.");
       return;
     }
+    const locSame =
+      draftAreas.join() === applied.areas.join() &&
+      draftDistricts.join() === applied.districts.join() &&
+      draftGovernorates.join() === applied.governorates.join() &&
+      draftSlugs.join() === applied.universitySlugs.join();
     onApply({
-      city: draftAreas.join() === applied.areas.join() && draftSlugs.join() === applied.universitySlugs.join() ? applied.city : null,
-      placeId: draftAreas.join() === applied.areas.join() && draftSlugs.join() === applied.universitySlugs.join() ? applied.placeId : null,
-      ...(draftAreas.join() === applied.areas.join() && draftSlugs.join() === applied.universitySlugs.join()
+      city: locSame ? applied.city : null,
+      placeId: locSame ? applied.placeId : null,
+      ...(locSame
         ? { locationId: applied.locationId, locationKind: applied.locationKind }
         : { locationId: null, locationKind: null }),
       radiusKm: applied.radiusKm,
       areas: draftAreas,
+      districts: draftDistricts,
+      governorates: draftGovernorates,
       universitySlugs: draftSlugs.slice(0, MAX_UNIVERSITY_SLUGS),
       institutionSlug: draftInstSlug,
       campusId:
@@ -201,7 +209,13 @@ export function FindFiltersDialog({
         applied.universitySlugs[0] === draftSlugs[0]
           ? applied.campusId
           : null,
-      q: draftSlugs.length > 0 || draftAreas.length > 0 ? null : applied.q,
+      q:
+        draftSlugs.length > 0 ||
+        draftAreas.length > 0 ||
+        draftDistricts.length > 0 ||
+        draftGovernorates.length > 0
+          ? null
+          : applied.q,
       electricity: draftElectricity,
       water: draftWater,
       wifiIncluded: draftWifi,
@@ -292,51 +306,20 @@ export function FindFiltersDialog({
               >
                 {section === "area" ? (
                   <View style={styles.paneBlock}>
-                    <View style={styles.searchWrap}>
-                      <Ionicons
-                        name="search-outline"
-                        size={designSize(16)}
-                        color={Studently.color.inkFaint}
-                      />
-                      <TextInput
-                        value={areaQuery}
-                        onChangeText={setAreaQuery}
-                        placeholder="Search area"
-                        placeholderTextColor={Studently.color.inkFaint}
-                        style={styles.searchInput}
-                      />
-                    </View>
-                    <View style={styles.optionList}>
-                      {areaGroups.map((group) => (
-                        <View key={group.governorate} style={styles.areaGroup}>
-                          <LText
-                            variant="caption"
-                            tone="muted"
-                            style={styles.areaGroupLabel}
-                          >
-                            {group.governorate}
-                          </LText>
-                          {group.areas.map((area) => {
-                            const on = draftAreas.includes(area);
-                            const disabled =
-                              !on && draftAreas.length >= MAX_LISTING_AREAS;
-                            return (
-                              <OptionRow
-                                key={area}
-                                label={area}
-                                selected={on}
-                                disabled={disabled}
-                                onPress={() =>
-                                  setDraftAreas((prev) =>
-                                    toggleInList(prev, area, MAX_LISTING_AREAS),
-                                  )
-                                }
-                              />
-                            );
-                          })}
-                        </View>
-                      ))}
-                    </View>
+                    <LocationFilterPicker
+                      mode="inline"
+                      testIDPrefix="dialog-loc"
+                      selection={{
+                        areas: draftAreas,
+                        districts: draftDistricts,
+                        governorates: draftGovernorates,
+                      }}
+                      onChange={(next) => {
+                        setDraftAreas(next.areas);
+                        setDraftDistricts(next.districts);
+                        setDraftGovernorates(next.governorates);
+                      }}
+                    />
                   </View>
                 ) : null}
 

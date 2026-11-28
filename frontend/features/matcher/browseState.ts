@@ -26,6 +26,8 @@ export const BROWSE_URL_KEYS = [
   "kind",
   "campusId",
   "areas",
+  "governorates",
+  "districts",
   "universitySlugs",
   "electricity",
   "water",
@@ -65,6 +67,8 @@ export function parseBrowseState(params: BrowseParams): BrowseState {
     ...parseNearLocation(one(params.locationId), one(params.kind)),
     campusId: one(params.campusId) || null,
     areas: csv(params.areas).slice(0, 15),
+    governorates: csv(params.governorates).filter((v) => /^gov:[a-z0-9-]+$/.test(v)).slice(0, 8),
+    districts: csv(params.districts).filter((v) => /^dist:[a-z0-9-]+$/.test(v)).slice(0, 26),
     universitySlugs: csv(params.universitySlugs).slice(0, 1),
     electricity: csv(params.electricity).filter(
       (v): v is BrowseFiltersValue["electricity"][number] =>
@@ -125,6 +129,8 @@ export function serializeBrowseState(
   const f = state.filters;
   for (const key of [
     "areas",
+    "governorates",
+    "districts",
     "universitySlugs",
     "electricity",
     "water",

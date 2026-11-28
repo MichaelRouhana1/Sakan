@@ -12,6 +12,7 @@ export const places = pgTable("places", {
   ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   hidden: boolean("hidden").notNull().default(false),
   kind: placeKindEnum("kind").notNull().default("apartment"),
+  locationId: text("location_id"),
   city: varchar("city", { length: 128 }),
   area: varchar('area', { length: 128 }).notNull(),
   landmark: varchar('landmark', { length: 256 }),
@@ -53,6 +54,7 @@ export const places = pgTable("places", {
 }, t => [
   unique("places_id_owner_uq").on(t.id, t.ownerId),
   index("places_owner_idx").on(t.ownerId),
+  index("places_location_id_idx").on(t.locationId),
   index("places_location_gist").using("gist", t.location),
 ]);
 

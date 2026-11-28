@@ -1,171 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  FlatList,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
+  type ListRenderItemInfo,
   type ViewStyle,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
-import { Enter } from "@/components/lister/Enter";
 import { LText } from "@/components/lister/Typography";
 import { AreaDropdownPortal } from "@/components/listings/create/AreaDropdownPortal";
 import { LockedCluster } from "@/components/listings/create/LockedCluster";
 import { LocationPicker } from "@/components/listings/LocationPicker";
-import { SegmentedPills } from "@/components/listings/create/SegmentedPills";
 import { WizardCampusSearch } from "@/components/listings/create/WizardCampusSearch";
 import {
   WizardFieldLabel,
   useWizardFieldInvalid,
-  wizardInputStyle,
 } from "@/components/listings/create/WizardField";
-import { LEBANON_AREAS, type LebanonArea } from "@/constants/areas";
-import { LEBANON_ZONE_TREE } from "@/constants/lebanonZones";
+import type { LebanonArea } from "@/constants/areas";
 import { Lister } from "@/constants/listerTheme";
 import { useListingForm } from "@/features/listings/forms/ListingFormContext";
+import type { SearchLocationOption } from "@/features/search/types";
+import {
+  detectLocationFromPin,
+  useSearchLocationByArea,
+  useSearchLocations,
+} from "@/features/search/useSearchLocations";
 import { useUniversities } from "@/features/universities/useUniversities";
 import { formatCampusWalkLine } from "@/lib/listingCardMeta";
 import { useReducedMotion } from "@/lib/useReducedMotion";
-
-export type LocationLook = "1" | "2";
-
-const LOOK_STORAGE_KEY = "studently.locationVariant";
-const LOOK_VARIANTS: readonly LocationLook[] = ["1", "2"];
-
-function readInitialLocationLook(): LocationLook {
-  if (Platform.OS === "web" && typeof window !== "undefined") {
-    try {
-      const saved = window.localStorage.getItem(LOOK_STORAGE_KEY);
-      if (saved === "1" || saved === "2") return saved;
-    } catch {
-      /* ignore private mode */
-    }
-  }
-  return "2";
-}
-
-export function useLocationLook(): [LocationLook, (next: LocationLook) => void] {
-  const [look, setLookState] = useState<LocationLook>(readInitialLocationLook);
-
-  function setLook(next: LocationLook) {
-    setLookState(next);
-    if (Platform.OS === "web" && typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(LOOK_STORAGE_KEY, next);
-      } catch {
-        /* ignore private mode */
-      }
-    }
-  }
-
-  return [look, setLook];
-}
-
-export function LocationLookToggle({
-  look,
-  onChange,
-}: {
-  look: LocationLook;
-  onChange: (next: LocationLook) => void;
-}) {
-  const { styles: resolveStyles } = useDesktopDesign();
-  const styles = resolveStyles(baseStyles);
-
-  return (
-    <View
-      testID="location-look-toggle"
-      accessibilityRole="radiogroup"
-      accessibilityLabel="Location step design variant"
-      style={styles.toggleTrack}
-    >
-      {LOOK_VARIANTS.map((mode) => {
-        const active = look === mode;
-        return (
-          <Pressable
-            key={mode}
-            accessibilityRole="radio"
-            accessibilityLabel={`Design ${mode}`}
-            accessibilityState={{ checked: active }}
-            onPress={() => onChange(mode)}
-            style={[styles.toggleItem, active && styles.toggleItemActive]}
-          >
-            <LText
-              variant="caption"
-              style={[styles.toggleLabel, active && styles.toggleLabelActive]}
-            >
-              {mode}
-            </LText>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-type RegionKey = "beirut" | "mount-lebanon" | "other";
-
-type AreaItem = {
-  area: LebanonArea;
-  district: string;
-  governorate: string;
-  arabicGovernorate: string;
-  region: RegionKey;
-};
-
-const ALL_AREA_ITEMS: AreaItem[] = LEBANON_ZONE_TREE.flatMap((gov) => {
-  const region: RegionKey =
-    gov.slug === "beirut"
-      ? "beirut"
-      : gov.slug === "mount-lebanon"
-        ? "mount-lebanon"
-        : "other";
-  return gov.districts.flatMap((district) =>
-    district.neighborhoods.map((name) => ({
-      area: name as LebanonArea,
-      district: district.name,
-      governorate: gov.name,
-      arabicGovernorate: gov.arabicName,
-      region,
-    })),
-  );
-});
-
-const REGION_COUNTS: Record<RegionKey, number> = {
-  beirut: ALL_AREA_ITEMS.filter((i) => i.region === "beirut").length,
-  "mount-lebanon": ALL_AREA_ITEMS.filter((i) => i.region === "mount-lebanon").length,
-  other: ALL_AREA_ITEMS.filter((i) => i.region === "other").length,
-};
-
-const REGION_TABS: { key: RegionKey; label: string; shortLabel: string; count: number }[] = [
-  { key: "beirut", label: "Beirut", shortLabel: "Beirut", count: REGION_COUNTS.beirut },
-  {
-    key: "mount-lebanon",
-    label: "Mount Lebanon",
-    shortLabel: "Mt. Lebanon",
-    count: REGION_COUNTS["mount-lebanon"],
-  },
-  { key: "other", label: "Other regions", shortLabel: "Other", count: REGION_COUNTS.other },
-];
-
-function areaItemFor(area: string | null | undefined): AreaItem | null {
-  if (!area) return null;
-  return ALL_AREA_ITEMS.find((item) => item.area === area) ?? null;
-}
-
-function pairItems<T>(items: T[]): [T, T | null][] {
-  const rows: [T, T | null][] = [];
-  for (let i = 0; i < items.length; i += 2) {
-    rows.push([items[i], items[i + 1] ?? null]);
-  }
-  return rows;
-}
-
-function regionForArea(area: string | null | undefined): RegionKey {
-  return areaItemFor(area)?.region ?? "beirut";
-}
 
 function haversineMeters(
   a: { lat: number; lng: number },
@@ -183,7 +50,7 @@ function haversineMeters(
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
 }
 
-export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
+export function CreateStepLocation() {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const layoutWidth = useLayoutWidth();
@@ -194,6 +61,19 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
   const areaInvalid = useWizardFieldInvalid("area");
   const pinInvalid = useWizardFieldInvalid("pin");
   const campusInvalid = useWizardFieldInvalid("primaryCampusId");
+  const [areaQuery, setAreaQuery] = useState("");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [focusedField, setFocusedField] = useState<"building" | "street" | "area" | null>(
+    null,
+  );
+  const [detectedLocation, setDetectedLocation] = useState<SearchLocationOption | null>(null);
+  const [dismissedDetectedKey, setDismissedDetectedKey] = useState<string | null>(null);
+
+  const areaTriggerRef = useRef<View | null>(null);
+  const areaSearchRef = useRef<TextInput | null>(null);
+
+  const locationsQuery = useSearchLocations(areaQuery, dropdownOpen);
+  const selectedAreaQuery = useSearchLocationByArea(draft.area);
   const campuses = useUniversities();
   const uni = (campuses.data ?? []).find((c) => c.id === draft.primaryCampusId);
   const walk =
@@ -207,21 +87,6 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
         )
       : null;
 
-  const [region, setRegion] = useState<RegionKey>(() => regionForArea(draft.area));
-  const [areaQuery, setAreaQuery] = useState("");
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [focusedField, setFocusedField] = useState<"building" | "street" | "area" | null>(
-    null,
-  );
-  const areaTriggerRef = useRef<View | null>(null);
-  const areaSearchRef = useRef<TextInput | null>(null);
-
-  useEffect(() => {
-    if (draft.area) {
-      setRegion(regionForArea(draft.area));
-    }
-  }, [draft.area]);
-
   useEffect(() => {
     if (!dropdownOpen || Platform.OS !== "web" || layoutWidth < 600) return;
     const frame = requestAnimationFrame(() => {
@@ -230,6 +95,30 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
     return () => cancelAnimationFrame(frame);
   }, [dropdownOpen, layoutWidth]);
 
+  // Suggest area from pin using PostGIS ST_Covers — never overwrite what the host picked.
+  useEffect(() => {
+    if (!draft.pin.confirmed || !Number.isFinite(draft.pin.lat) || !Number.isFinite(draft.pin.lng)) {
+      setDetectedLocation(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      detectLocationFromPin(draft.pin.lat, draft.pin.lng, controller.signal)
+        .then((loc) => {
+          if (!controller.signal.aborted) {
+            setDetectedLocation(loc);
+          }
+        })
+        .catch(() => {
+          // Ignore cancellations or out-of-bounds pins silently.
+        });
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [draft.pin.confirmed, draft.pin.lat, draft.pin.lng]);
+
   const closeDropdown = useCallback(() => {
     setDropdownOpen(false);
     setAreaQuery("");
@@ -237,170 +126,153 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
 
   const trimmedQuery = areaQuery.trim();
   const isSearching = trimmedQuery.length > 0;
-  const compactTabs = layoutWidth < 400;
-  const twoColGrid = layoutWidth >= 360;
+  const locations = locationsQuery.items;
 
-  const selectedItem = useMemo(() => areaItemFor(draft.area), [draft.area]);
-
-  const selectedTriggerContext = useMemo(() => {
-    if (!selectedItem) return null;
-    if (selectedItem.region === "beirut") return "Beirut";
-    if (selectedItem.region === "mount-lebanon") {
-      return selectedItem.district !== selectedItem.area
-        ? `${selectedItem.district}, Mount Lebanon`
-        : "Mount Lebanon";
+  const selectedItem = useMemo(() => {
+    const raw = draft.area?.trim();
+    if (!raw) return null;
+    if (
+      selectedAreaQuery.data &&
+      selectedAreaQuery.data.canonicalArea.toLowerCase() === raw.toLowerCase()
+    ) {
+      return selectedAreaQuery.data;
     }
-    return selectedItem.governorate !== selectedItem.area
-      ? selectedItem.governorate
-      : `${selectedItem.governorate} Governorate`;
-  }, [selectedItem]);
-
-  const searchMatches = useMemo(() => {
-    if (!isSearching) return [];
-    const q = trimmedQuery.toLowerCase();
-    return ALL_AREA_ITEMS.filter(
-      (item) =>
-        item.area.toLowerCase().includes(q) ||
-        item.district.toLowerCase().includes(q) ||
-        item.governorate.toLowerCase().includes(q) ||
-        item.arabicGovernorate.includes(trimmedQuery),
+    const lower = raw.toLowerCase();
+    return (
+      locations.find(
+        (item) =>
+          item.canonicalArea.toLowerCase() === lower ||
+          item.label.en.toLowerCase() === lower,
+      ) ?? null
     );
-  }, [isSearching, trimmedQuery]);
+  }, [draft.area, selectedAreaQuery.data, locations]);
 
-  const directoryGroups = useMemo(() => {
-    if (isSearching) {
-      return [{ id: "search", heading: null as string | null, items: searchMatches }];
-    }
-    if (region === "mount-lebanon") {
-      const gov = LEBANON_ZONE_TREE.find((g) => g.slug === "mount-lebanon");
-      return (gov?.districts ?? []).map((district) => ({
-        id: district.slug,
-        heading: district.name,
-        items: ALL_AREA_ITEMS.filter(
-          (item) => item.region === "mount-lebanon" && item.district === district.name,
-        ),
-      }));
-    }
-    return [
-      {
-        id: region,
-        heading: null as string | null,
-        items: ALL_AREA_ITEMS.filter((item) => item.region === region),
-      },
-    ];
-  }, [isSearching, region, searchMatches]);
+  const selectedLabel = selectedItem?.label.en ?? (draft.area?.trim() || null);
+  const selectedSecondary = selectedItem?.secondaryLabel.en ?? null;
+  const selectedTriggerSecondary =
+    selectedSecondary && selectedSecondary !== selectedLabel ? selectedSecondary : null;
 
-  function selectArea(item: AreaItem) {
-    patch({ area: item.area });
-    setRegion(item.region);
-    setAreaQuery("");
-    setDropdownOpen(false);
-  }
+  const currentAreaLower = (draft.area ?? "").trim().toLowerCase();
+  const detectedKey = detectedLocation ? `${detectedLocation.id}:${currentAreaLower}` : null;
+  const pinCloseToSelected = Boolean(
+    draft.pin.confirmed &&
+      selectedItem?.center &&
+      haversineMeters(
+        { lat: draft.pin.lat, lng: draft.pin.lng },
+        selectedItem.center,
+      ) <= 1000,
+  );
+  const showPinSuggestion = Boolean(
+    detectedLocation &&
+      detectedLocation.canonicalArea.toLowerCase() !== currentAreaLower &&
+      !pinCloseToSelected &&
+      dismissedDetectedKey !== detectedKey,
+  );
+
+  const selectArea = useCallback(
+    (item: SearchLocationOption) => {
+      patch({ area: item.canonicalArea as LebanonArea });
+      setAreaQuery("");
+      setDropdownOpen(false);
+    },
+    [patch],
+  );
 
   function submitAreaSearch() {
-    if (!isSearching || searchMatches.length === 0) return;
-    const exact = searchMatches.find(
-      (item) => item.area.toLowerCase() === trimmedQuery.toLowerCase(),
+    if (!isSearching || locations.length === 0) return;
+    const lower = trimmedQuery.toLowerCase();
+    const exact = locations.find(
+      (item) =>
+        item.label.en.toLowerCase() === lower ||
+        item.canonicalArea.toLowerCase() === lower,
     );
     if (exact) {
       selectArea(exact);
-    } else if (searchMatches.length === 1) {
-      selectArea(searchMatches[0]);
+    } else if (locations.length === 1) {
+      selectArea(locations[0]);
     }
   }
 
-  /* Design 1: Original location step */
-  if (look === "1") {
-    return (
-      <LockedCluster
-        fields={[
-          "area",
-          "pin",
-          "landmark",
-          "addressLine",
-          "buildingName",
-          "primaryCampusId",
-        ]}
-      >
-        <View style={{ gap: designSize(16) }}>
-          <Enter>
-            <WizardFieldLabel required>Area</WizardFieldLabel>
-            <View style={{ height: designSize(8) }} />
-            <SegmentedPills
-              options={LEBANON_AREAS.map((a) => ({ value: a, label: a }))}
-              value={draft.area}
-              error={areaInvalid}
-              onChange={(v) => patch({ area: v as LebanonArea })}
-            />
-          </Enter>
-          <Enter delay={70}>
-            <LText variant="subtitle">Building & street</LText>
-            <TextInput
-              accessibilityLabel="Building name"
-              placeholder="Building name"
-              placeholderTextColor={Lister.color.inkFaint}
-              value={draft.buildingName}
-              onChangeText={(buildingName) => patch({ buildingName })}
-              style={wizardInputStyle(undefined, designSize)}
-            />
-            <TextInput
-              accessibilityLabel="Street or address"
-              placeholder="Street / address line"
-              placeholderTextColor={Lister.color.inkFaint}
-              value={draft.addressLine}
-              onChangeText={(addressLine) => patch({ addressLine })}
-              style={wizardInputStyle(undefined, designSize)}
-            />
-          </Enter>
-          {draft.area ? (
-            <Enter delay={120}>
-              <WizardFieldLabel required>Map pin</WizardFieldLabel>
-              <View style={{ height: designSize(8) }} />
-              <LocationPicker
-                area={draft.area}
-                value={draft.pin}
-                invalid={pinInvalid}
-                onChange={(pin) =>
-                  patch({
-                    pin,
-                    landmark: pin.landmarkLabel || draft.landmark,
-                  })
-                }
-              />
-            </Enter>
-          ) : pinInvalid ? (
-            <Enter delay={120}>
-              <WizardFieldLabel required>Map pin</WizardFieldLabel>
-              <View style={{ height: designSize(8) }} />
-              <LText variant="caption" tone="muted">
-                Pick an area to load the map.
-              </LText>
-            </Enter>
-          ) : (
-            <LText variant="caption" tone="muted">
-              Pick an area to load the map.
+  const handleEndReached = useCallback(() => {
+    if (locationsQuery.hasNextPage && !locationsQuery.isFetchingNextPage) {
+      void locationsQuery.fetchNextPage();
+    }
+  }, [locationsQuery]);
+
+  const renderLocationRow = useCallback(
+    ({ item, index }: ListRenderItemInfo<SearchLocationOption>) => {
+      const selected =
+        currentAreaLower.length > 0 &&
+        currentAreaLower === item.canonicalArea.toLowerCase();
+      const secondary = item.secondaryLabel.en;
+      const showSecondary = Boolean(secondary);
+      return (
+        <Pressable
+          testID={`location-area-option-${item.slug}`}
+          accessibilityRole="button"
+          accessibilityLabel={
+            showSecondary ? `${item.label.en}, ${secondary}` : item.label.en
+          }
+          accessibilityState={{ selected }}
+          onPress={() => selectArea(item)}
+          style={({
+            pressed,
+            hovered,
+          }: {
+            pressed: boolean;
+            hovered?: boolean;
+          }) => [
+            styles.dirRow,
+            index > 0 && styles.dirRowDivided,
+            !reducedMotion && webTransition,
+            hovered && !selected && styles.dirRowHover,
+            selected && styles.dirRowSelected,
+            pressed && styles.pressed,
+          ]}
+        >
+          <View style={styles.dirRowCopy}>
+            <LText
+              variant="caption"
+              numberOfLines={1}
+              style={[
+                styles.dirRowLabel,
+                selected && styles.dirRowLabelSelected,
+              ]}
+            >
+              {item.label.en}
             </LText>
-          )}
-          <Enter delay={180}>
-            <WizardFieldLabel required>Primary campus</WizardFieldLabel>
-            <View style={{ height: designSize(8) }} />
-            <WizardCampusSearch
-              selectedCampusId={draft.primaryCampusId}
-              onSelectCampusId={(primaryCampusId) => patch({ primaryCampusId })}
-              invalid={campusInvalid}
-            />
-            {walk ? (
-              <LText variant="caption" tone="primary" style={{ marginTop: designSize(8) }}>
-                {walk}
+            {showSecondary ? (
+              <LText
+                variant="caption"
+                numberOfLines={1}
+                style={styles.dirRowCity}
+              >
+                · {secondary}
               </LText>
             ) : null}
-          </Enter>
-        </View>
-      </LockedCluster>
-    );
-  }
+          </View>
+          <View
+            style={[
+              styles.dirRadio,
+              selected && styles.dirRadioSelected,
+            ]}
+          >
+            {selected ? (
+              <Ionicons
+                name="checkmark"
+                size={designSize(11)}
+                color={Lister.color.surface}
+              />
+            ) : null}
+          </View>
+        </Pressable>
+      );
+    },
+    [currentAreaLower, designSize, reducedMotion, selectArea, styles],
+  );
 
-  /* Design 2: Redesigned architectural location step */
+  const keyExtractor = useCallback((item: SearchLocationOption) => item.id, []);
+
   return (
     <LockedCluster
       fields={[
@@ -415,20 +287,17 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
       <View style={styles.root}>
         {/* 1. Area */}
         <View style={styles.section}>
-          <View style={styles.sectionHeadingStack}>
-            <WizardFieldLabel required>Area</WizardFieldLabel>
-            <LText variant="caption" tone="muted">
-              Choose the neighborhood or city where your place is located.
-            </LText>
-          </View>
+          <WizardFieldLabel required>Area</WizardFieldLabel>
 
           <View ref={areaTriggerRef} collapsable={false} testID="location-area-picker">
             <Pressable
               testID="location-area-trigger"
               accessibilityRole="button"
               accessibilityLabel={
-                selectedItem
-                  ? `Area: ${selectedItem.area}, ${selectedTriggerContext}`
+                selectedLabel
+                  ? selectedTriggerSecondary
+                    ? `Area: ${selectedLabel}, ${selectedTriggerSecondary}`
+                    : `Area: ${selectedLabel}`
                   : "Select an area"
               }
               accessibilityState={{ expanded: dropdownOpen }}
@@ -443,33 +312,33 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
               ]}
             >
               <Ionicons
-                name={selectedItem ? "location" : "location-outline"}
+                name={selectedLabel ? "location" : "location-outline"}
                 size={designSize(17)}
                 color={
                   areaInvalid && !draft.area
                     ? Lister.color.danger
-                    : selectedItem
+                    : selectedLabel
                       ? Lister.color.primary
                       : Lister.color.inkMuted
                 }
               />
               <View style={styles.areaTriggerTextRow}>
-                {selectedItem ? (
+                {selectedLabel ? (
                   <>
                     <LText
                       variant="caption"
                       numberOfLines={1}
                       style={styles.areaTriggerValue}
                     >
-                      {selectedItem.area}
+                      {selectedLabel}
                     </LText>
-                    {selectedTriggerContext ? (
+                    {selectedTriggerSecondary ? (
                       <LText
                         variant="caption"
                         numberOfLines={1}
                         style={styles.areaTriggerContext}
                       >
-                        · {selectedTriggerContext}
+                        · {selectedTriggerSecondary}
                       </LText>
                     ) : null}
                   </>
@@ -531,16 +400,18 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
                   onBlur={() => setFocusedField((f) => (f === "area" ? null : f))}
                   onSubmitEditing={submitAreaSearch}
                   returnKeyType="search"
-                  placeholder="Search area, district, or region"
+                  placeholder="Search area, town or district"
                   placeholderTextColor={Lister.color.inkMuted}
                   style={styles.areaSearchInput}
                   autoCapitalize="none"
                   autoCorrect={false}
                   accessibilityLabel="Search areas"
                 />
-                {isSearching ? (
+                {locationsQuery.isFetching || locationsQuery.isDebouncing ? (
+                  <ActivityIndicator size="small" color={Lister.color.inkMuted} />
+                ) : isSearching ? (
                   <LText variant="caption" style={styles.searchCount}>
-                    {searchMatches.length}
+                    {locationsQuery.total}
                   </LText>
                 ) : null}
                 {areaQuery ? (
@@ -560,205 +431,78 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
                 ) : null}
               </View>
 
-              {!isSearching ? (
-                <View style={styles.regionTabBar} accessibilityRole="tablist">
-                  {REGION_TABS.map((tab) => {
-                    const active = region === tab.key;
-                    return (
-                      <Pressable
-                        key={tab.key}
-                        accessibilityRole="tab"
-                        accessibilityState={{ selected: active }}
-                        accessibilityLabel={`${tab.label}, ${tab.count} areas`}
-                        onPress={() => setRegion(tab.key)}
-                        style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
-                          styles.regionTab,
-                          !reducedMotion && webTransition,
-                          hovered && !active && styles.regionTabHover,
-                        ]}
-                      >
-                        <View style={styles.regionTabInner}>
-                          <LText
-                            variant="caption"
-                            numberOfLines={1}
-                            style={[
-                              styles.regionTabText,
-                              active && styles.regionTabTextActive,
-                            ]}
-                          >
-                            {compactTabs ? tab.shortLabel : tab.label}
-                          </LText>
-                          <LText
-                            variant="caption"
-                            style={[
-                              styles.regionTabCount,
-                              active && styles.regionTabCountActive,
-                            ]}
-                          >
-                            {tab.count}
-                          </LText>
-                        </View>
-                        {active ? <View style={styles.regionTabIndicator} /> : null}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
-
-              <ScrollView
+              <FlatList
+                testID="location-area-list"
+                data={locations}
+                keyExtractor={keyExtractor}
+                renderItem={renderLocationRow}
                 style={styles.directoryScroll}
+                contentContainerStyle={styles.directoryBody}
                 nestedScrollEnabled
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator
-              >
-                <View style={styles.directoryBody}>
-                  {isSearching && searchMatches.length === 0 ? (
+                initialNumToRender={16}
+                maxToRenderPerBatch={20}
+                windowSize={5}
+                onEndReached={handleEndReached}
+                onEndReachedThreshold={0.4}
+                ListEmptyComponent={
+                  locationsQuery.isLoading || locationsQuery.isDebouncing ? (
+                    <View style={styles.stateBox}>
+                      <ActivityIndicator size="small" color={Lister.color.primary} />
+                      <LText variant="caption" tone="muted">
+                        Loading areas…
+                      </LText>
+                    </View>
+                  ) : locationsQuery.isError ? (
                     <View style={styles.emptyAreasBox}>
                       <LText variant="caption" style={styles.emptyAreasTitle}>
-                        No area matches “{trimmedQuery}”.
-                      </LText>
-                      <LText variant="caption" tone="muted">
-                        Try a neighborhood, district like Matn or Keserwan, or governorate.
+                        Couldn’t load areas.
                       </LText>
                       <Pressable
                         accessibilityRole="button"
-                        onPress={() => setAreaQuery("")}
+                        onPress={() => void locationsQuery.refetch()}
                         style={styles.emptyAreasReset}
                       >
                         <LText variant="caption" style={styles.emptyAreasResetText}>
-                          Clear search
+                          Retry
                         </LText>
                       </Pressable>
                     </View>
                   ) : (
-                    directoryGroups.map((group, groupIdx) => {
-                      const rows = twoColGrid
-                        ? pairItems(group.items)
-                        : group.items.map((item) => [item, null] as [AreaItem, AreaItem | null]);
-                      const showMeta = isSearching || region === "other";
-                      return (
-                        <View
-                          key={group.id}
-                          style={groupIdx > 0 ? styles.dirGroupDivided : undefined}
+                    <View style={styles.emptyAreasBox}>
+                      <LText variant="caption" style={styles.emptyAreasTitle}>
+                        {isSearching
+                          ? `No area matches “${trimmedQuery}”.`
+                          : "No areas available."}
+                      </LText>
+                      {isSearching ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => setAreaQuery("")}
+                          style={styles.emptyAreasReset}
                         >
-                          {group.heading ? (
-                            <View style={styles.dirGroupHeader}>
-                              <LText variant="caption" style={styles.dirGroupLabel}>
-                                {group.heading}
-                              </LText>
-                              <LText variant="caption" style={styles.dirGroupCount}>
-                                {group.items.length}
-                              </LText>
-                            </View>
-                          ) : null}
-                          {rows.map(([left, right], rowIdx) => {
-                            const renderCell = (item: AreaItem, isRight: boolean) => {
-                              const selected = draft.area === item.area;
-                              const meta = isSearching
-                                ? item.region === "mount-lebanon" && item.district !== item.area
-                                  ? `${item.district} · Mount Lebanon`
-                                  : item.governorate === item.area
-                                    ? `${item.governorate} Governorate`
-                                    : item.governorate
-                                : item.region === "other"
-                                  ? item.governorate === item.area
-                                    ? `${item.governorate} Governorate`
-                                    : item.governorate
-                                  : null;
-                              return (
-                                <Pressable
-                                  key={item.area}
-                                  accessibilityRole="button"
-                                  accessibilityLabel={
-                                    meta && meta !== item.area
-                                      ? `${item.area}, ${meta}`
-                                      : item.area
-                                  }
-                                  accessibilityState={{ selected }}
-                                  onPress={() => selectArea(item)}
-                                  style={({
-                                    pressed,
-                                    hovered,
-                                  }: {
-                                    pressed: boolean;
-                                    hovered?: boolean;
-                                  }) => [
-                                    styles.dirCell,
-                                    isRight && styles.dirCellRight,
-                                    !reducedMotion && webTransition,
-                                    hovered && !selected && styles.dirCellHover,
-                                    selected && styles.dirCellSelected,
-                                    pressed && styles.pressed,
-                                  ]}
-                                >
-                                  <View style={styles.dirCellCopy}>
-                                    <LText
-                                      variant="caption"
-                                      numberOfLines={1}
-                                      style={[
-                                        styles.dirCellLabel,
-                                        selected && styles.dirCellLabelSelected,
-                                      ]}
-                                    >
-                                      {item.area}
-                                    </LText>
-                                    {showMeta && meta ? (
-                                      <LText
-                                        variant="caption"
-                                        numberOfLines={1}
-                                        style={styles.dirCellMeta}
-                                      >
-                                        {meta}
-                                      </LText>
-                                    ) : null}
-                                  </View>
-                                  <View
-                                    style={[
-                                      styles.dirRadio,
-                                      selected && styles.dirRadioSelected,
-                                    ]}
-                                  >
-                                    {selected ? (
-                                      <Ionicons
-                                        name="checkmark"
-                                        size={designSize(11)}
-                                        color={Lister.color.surface}
-                                      />
-                                    ) : null}
-                                  </View>
-                                </Pressable>
-                              );
-                            };
-                            return (
-                              <View
-                                key={left.area}
-                                style={[
-                                  styles.dirRow,
-                                  rowIdx > 0 && styles.dirRowDivided,
-                                ]}
-                              >
-                                {renderCell(left, false)}
-                                {twoColGrid ? (
-                                  right ? (
-                                    renderCell(right, true)
-                                  ) : (
-                                    <View style={styles.dirCellSpacer} />
-                                  )
-                                ) : null}
-                              </View>
-                            );
-                          })}
-                        </View>
-                      );
-                    })
-                  )}
-                </View>
-              </ScrollView>
+                          <LText variant="caption" style={styles.emptyAreasResetText}>
+                            Clear search
+                          </LText>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  )
+                }
+                ListFooterComponent={
+                  locationsQuery.isFetchingNextPage ? (
+                    <View style={styles.footerLoader}>
+                      <ActivityIndicator size="small" color={Lister.color.primary} />
+                    </View>
+                  ) : null
+                }
+              />
             </AreaDropdownPortal>
           </View>
         </View>
 
-        {/* 2. Building & street */}
+        {/* 2. Address details */}
         <View style={styles.sectionDivided}>
           <View style={styles.sectionHeader}>
             <LText variant="subtitle">Address details</LText>
@@ -810,26 +554,74 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
 
         {/* 3. Map pin */}
         <View style={styles.sectionDivided}>
-          <View style={styles.sectionHeadingStack}>
-            <WizardFieldLabel required>Map pin</WizardFieldLabel>
-            <LText variant="caption" tone="muted">
-              Paste a map link, drop a pin on the map, or pick a nearby landmark.
-            </LText>
-          </View>
+          <WizardFieldLabel required>Map pin</WizardFieldLabel>
 
           {draft.area ? (
-            <LocationPicker
-              variant="refined"
-              area={draft.area}
-              value={draft.pin}
-              invalid={pinInvalid}
-              onChange={(pin) =>
-                patch({
-                  pin,
-                  landmark: pin.landmarkLabel || draft.landmark,
-                })
-              }
-            />
+            <>
+              <LocationPicker
+                variant="refined"
+                area={draft.area}
+                areaCenter={selectedItem?.center ?? null}
+                value={draft.pin}
+                invalid={pinInvalid}
+                onChange={(pin) =>
+                  patch({
+                    pin,
+                    landmark: pin.landmarkLabel || draft.landmark,
+                  })
+                }
+              />
+              {showPinSuggestion && detectedLocation ? (
+                <View
+                  testID="pin-area-suggestion"
+                  style={styles.pinSuggestBanner}
+                  accessibilityRole="summary"
+                >
+                  <Ionicons
+                    name="navigate-circle-outline"
+                    size={designSize(17)}
+                    color={Lister.color.primary}
+                  />
+                  <LText variant="caption" style={styles.pinSuggestText}>
+                    Pin is in{" "}
+                    <LText variant="caption" style={styles.pinSuggestBold}>
+                      {detectedLocation.label.en}
+                      {detectedLocation.secondaryLabel.en
+                        ? ` · ${detectedLocation.secondaryLabel.en}`
+                        : ""}
+                    </LText>
+                  </LText>
+                  <Pressable
+                    testID="pin-area-suggestion-accept"
+                    accessibilityRole="button"
+                    accessibilityLabel={`Use ${detectedLocation.label.en} as area`}
+                    onPress={() => selectArea(detectedLocation)}
+                    style={({ pressed }) => [
+                      styles.pinSuggestAction,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <LText variant="caption" style={styles.pinSuggestActionText}>
+                      Use area
+                    </LText>
+                  </Pressable>
+                  <Pressable
+                    testID="pin-area-suggestion-dismiss"
+                    accessibilityRole="button"
+                    accessibilityLabel="Dismiss area suggestion"
+                    hitSlop={8}
+                    onPress={() => setDismissedDetectedKey(detectedKey)}
+                    style={styles.pinSuggestDismiss}
+                  >
+                    <Ionicons
+                      name="close"
+                      size={designSize(15)}
+                      color={Lister.color.inkMuted}
+                    />
+                  </Pressable>
+                </View>
+              ) : null}
+            </>
           ) : (
             <View style={[styles.mapEmpty, pinInvalid && styles.mapEmptyInvalid]}>
               <View style={styles.mapEmptyIcon}>
@@ -843,9 +635,6 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
                 <LText variant="caption" style={styles.mapEmptyTitle}>
                   Choose an area first
                 </LText>
-                <LText variant="caption" tone="muted">
-                  Pick a neighborhood above to load the interactive map and quick landmarks.
-                </LText>
               </View>
             </View>
           )}
@@ -853,12 +642,7 @@ export function CreateStepLocation({ look = "2" }: { look?: LocationLook }) {
 
         {/* 4. Primary campus */}
         <View style={styles.sectionDivided}>
-          <View style={styles.sectionHeadingStack}>
-            <WizardFieldLabel required>Primary campus</WizardFieldLabel>
-            <LText variant="caption" tone="muted">
-              Students filter listings by proximity to their university.
-            </LText>
-          </View>
+          <WizardFieldLabel required>Primary campus</WizardFieldLabel>
 
           <WizardCampusSearch
             variant="refined"
@@ -895,54 +679,14 @@ const webChevronTransition =
     : null;
 
 const baseStyles = StyleSheet.create({
-  /* Header 1 | 2 Toggle */
-  toggleTrack: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexShrink: 0,
-    padding: 3,
-    gap: 2,
-    borderRadius: 9,
-    backgroundColor: Lister.color.surfaceMuted,
-    borderWidth: 1,
-    borderColor: Lister.color.border,
-  },
-  toggleItem: {
-    minWidth: 32,
-    minHeight: 28,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 6,
-    alignItems: "center",
-    justifyContent: "center",
-    ...webPointer,
-  },
-  toggleItemActive: {
-    backgroundColor: Lister.color.surface,
-    borderWidth: 1,
-    borderColor: Lister.color.border,
-  },
-  toggleLabel: {
-    fontFamily: Lister.type.bodyMedium,
-    fontSize: 12,
-    lineHeight: 16,
-    fontVariant: ["tabular-nums"],
-    color: Lister.color.inkMuted,
-  },
-  toggleLabelActive: {
-    fontFamily: Lister.type.bodySemi,
-    color: Lister.color.ink,
-  },
-
-  /* Design 2 Layout */
   root: {
     gap: 24,
   },
   section: {
-    gap: 12,
+    gap: 10,
   },
   sectionDivided: {
-    gap: 12,
+    gap: 10,
     paddingTop: 22,
     borderTopWidth: 1,
     borderTopColor: Lister.color.border,
@@ -952,9 +696,6 @@ const baseStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-  },
-  sectionHeadingStack: {
-    gap: 3,
   },
 
   /* Area select dropdown */
@@ -1062,153 +803,66 @@ const baseStyles = StyleSheet.create({
     padding: 2,
     ...webPointer,
   },
-  regionTabBar: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    backgroundColor: Lister.color.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: Lister.color.border,
-  },
-  regionTab: {
-    flex: 1,
-    position: "relative",
-    minHeight: 40,
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    ...webPointer,
-  },
-  regionTabHover: {
-    backgroundColor: Lister.color.surfaceMuted,
-  },
-  regionTabInner: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-  },
-  regionTabText: {
-    fontFamily: Lister.type.bodyMedium,
-    fontSize: 12.5,
-    lineHeight: 16,
-    color: Lister.color.inkMuted,
-  },
-  regionTabTextActive: {
-    fontFamily: Lister.type.bodySemi,
-    color: Lister.color.ink,
-  },
-  regionTabCount: {
-    fontFamily: Lister.type.bodyMedium,
-    fontSize: 11.5,
-    lineHeight: 15,
-    color: Lister.color.inkMuted,
-    fontVariant: ["tabular-nums"],
-  },
-  regionTabCountActive: {
-    fontFamily: Lister.type.bodySemi,
-    color: Lister.color.primary,
-  },
-  regionTabIndicator: {
-    position: "absolute",
-    left: 12,
-    right: 12,
-    bottom: 0,
-    height: 2,
-    borderRadius: 2,
-    backgroundColor: Lister.color.primary,
-  },
   directoryBody: {
     backgroundColor: Lister.color.surface,
   },
-  dirGroupDivided: {
-    borderTopWidth: 1,
-    borderTopColor: Lister.color.border,
+  footerLoader: {
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  dirGroupHeader: {
+  stateBox: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    backgroundColor: Lister.color.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: Lister.color.surfaceMuted,
-  },
-  dirGroupLabel: {
-    fontFamily: Lister.type.bodySemi,
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: Lister.color.inkMuted,
-  },
-  dirGroupCount: {
-    fontFamily: Lister.type.bodyMedium,
-    fontSize: 11,
-    lineHeight: 15,
-    color: Lister.color.inkMuted,
-    fontVariant: ["tabular-nums"],
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
   },
   dirRow: {
-    flexDirection: "row",
-    alignItems: "stretch",
-  },
-  dirRowDivided: {
-    borderTopWidth: 1,
-    borderTopColor: Lister.color.surfaceMuted,
-  },
-  dirCell: {
-    flex: 1,
-    flexBasis: 0,
-    minWidth: 0,
     minHeight: 46,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 10,
+    gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 11,
     backgroundColor: Lister.color.surface,
     ...webPointer,
   },
-  dirCellRight: {
-    borderLeftWidth: 1,
-    borderLeftColor: Lister.color.surfaceMuted,
+  dirRowDivided: {
+    borderTopWidth: 1,
+    borderTopColor: Lister.color.surfaceMuted,
   },
-  dirCellSpacer: {
-    flex: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    paddingHorizontal: 14,
-    borderLeftWidth: 1,
-    borderLeftColor: Lister.color.surfaceMuted,
+  dirRowHover: {
     backgroundColor: Lister.color.bg,
   },
-  dirCellHover: {
-    backgroundColor: Lister.color.bg,
-  },
-  dirCellSelected: {
+  dirRowSelected: {
     backgroundColor: Lister.color.primaryMist,
   },
-  dirCellCopy: {
+  dirRowCopy: {
     flex: 1,
     minWidth: 0,
-    gap: 1,
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 6,
   },
-  dirCellLabel: {
+  dirRowLabel: {
     fontFamily: Lister.type.bodyMedium,
-    fontSize: 13.5,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 19,
     color: Lister.color.ink,
+    flexShrink: 0,
   },
-  dirCellLabelSelected: {
+  dirRowLabelSelected: {
     fontFamily: Lister.type.bodySemi,
     color: Lister.color.ink,
   },
-  dirCellMeta: {
+  dirRowCity: {
     fontFamily: Lister.type.body,
-    fontSize: 11.5,
-    lineHeight: 15,
+    fontSize: 12.5,
+    lineHeight: 17,
     color: Lister.color.inkMuted,
+    flexShrink: 1,
   },
   dirRadio: {
     width: 18,
@@ -1256,6 +910,53 @@ const baseStyles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.9,
+  },
+
+  /* Pin ST_Covers area suggestion banner */
+  pinSuggestBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Lister.color.border,
+    backgroundColor: Lister.color.primaryMist,
+  },
+  pinSuggestText: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: Lister.type.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Lister.color.ink,
+  },
+  pinSuggestBold: {
+    fontFamily: Lister.type.bodySemi,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Lister.color.ink,
+  },
+  pinSuggestAction: {
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: Lister.color.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    ...webPointer,
+  },
+  pinSuggestActionText: {
+    fontFamily: Lister.type.bodySemi,
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: Lister.color.surface,
+  },
+  pinSuggestDismiss: {
+    padding: 4,
+    ...webPointer,
   },
 
   /* Address details */
@@ -1325,7 +1026,6 @@ const baseStyles = StyleSheet.create({
   mapEmptyCopy: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
   },
   mapEmptyTitle: {
     fontFamily: Lister.type.bodySemi,

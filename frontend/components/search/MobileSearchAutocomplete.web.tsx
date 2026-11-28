@@ -14,7 +14,7 @@ import { SearchSheetInput } from './SearchSheetInput';
 import type { SearchSheetInputHandle } from './SearchSheetInput.types';
 import { isNearby, nearbyCountLabel, OSM_ATTRIBUTION, SEARCH_TYPE_LABEL } from './searchDisplay';
 const web=Platform.OS==='web';
-const icons={city:'location-outline',area:'location-outline',campus:'school-outline',place:'business-outline',street:'trail-sign-outline',hood:'location-outline'} as const;
+const icons={governorate:'map-outline',district:'map-outline',city:'location-outline',area:'location-outline',locality:'location-outline',neighborhood:'location-outline',campus:'school-outline',place:'business-outline',street:'trail-sign-outline',hood:'location-outline'} as const;
 const words=['City','University','Property'];
 function useWord(enabled:boolean,reduced:boolean) {
  const [frame,setFrame]=useState({word:0,count:0,deleting:false});

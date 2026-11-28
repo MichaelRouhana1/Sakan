@@ -1,6 +1,5 @@
-import { MOCK_LISTINGS } from "../listings/mockListings";
-import { syncLiveAreaCatalog, resetLiveAreaCatalog } from "@/constants/liveAreaCatalog";
-import { MOCK_ZONES } from "./mockZones";
+import { api } from "@/lib/api";
+import type { LocationTreeResponse, SearchLocationsPage } from "@/features/search/types";
 import {
   findDistrict,
   findNeighborhood,
@@ -17,40 +16,93 @@ function clone<T>(value: T): T {
   return structuredClone(value);
 }
 
-function listingCountsByArea(): Map<string, number> {
-  const map = new Map<string, number>();
-  for (const row of MOCK_LISTINGS) {
-    map.set(row.area, (map.get(row.area) ?? 0) + 1);
+let tree: AdminGovernorate[] = [];
+let hydrated = false;
+
+async function fetchGazetteerTree(): Promise<AdminGovernorate[]> {
+  const { data: treeRes } = await api.get<{ data: LocationTreeResponse }>(
+    "/api/search/locations/tree",
+  );
+  const govs = treeRes.data.governorates;
+  const result: AdminGovernorate[] = [];
+  for (const gov of govs) {
+    if (gov.isBeirut) {
+      result.push({
+        id: gov.id,
+        name: gov.label.en,
+        slug: gov.slug,
+        arabicName: gov.label.ar,
+        districts: [
+          {
+            id: "dist:beirut",
+            governorateId: gov.id,
+            name: "Beirut",
+            slug: "beirut",
+            origin: "official",
+            neighborhoods: gov.neighborhoods.map((n) => ({
+              id: n.id,
+              districtId: "dist:beirut",
+              name: n.label.en,
+              slug: n.slug,
+              origin: "official",
+              listingCount: n.listingCount,
+              active: true,
+            })),
+          },
+        ],
+      });
+      continue;
+    }
+
+    const districtEntries = await Promise.all(
+      gov.districts.map(async (dist) => {
+        const { data: distRes } = await api.get<{ data: SearchLocationsPage }>(
+          "/api/search/locations",
+          { params: { scope: "filter", districtId: dist.id, limit: 350 } },
+        );
+        return {
+          id: dist.id,
+          governorateId: gov.id,
+          name: dist.label.en,
+          slug: dist.slug,
+          origin: "official" as const,
+          neighborhoods: distRes.data.items.map((p) => ({
+            id: p.id,
+            districtId: dist.id,
+            name: p.label.en,
+            slug: p.slug,
+            origin: "official" as const,
+            listingCount: p.listingCount ?? 0,
+            active: true,
+          })),
+        };
+      }),
+    );
+
+    result.push({
+      id: gov.id,
+      name: gov.label.en,
+      slug: gov.slug,
+      arabicName: gov.label.ar,
+      districts: districtEntries,
+    });
   }
-  return map;
+  return result;
 }
 
-function withListingCounts(next: AdminGovernorate[]): AdminGovernorate[] {
-  const counts = listingCountsByArea();
-  return next.map((gov) => ({
-    ...gov,
-    districts: gov.districts.map((district) => ({
-      ...district,
-      neighborhoods: district.neighborhoods.map((area) => ({
-        ...area,
-        listingCount: counts.get(area.name) ?? 0,
-      })),
-    })),
-  }));
+export async function ensureGazetteerStoreLoaded(): Promise<void> {
+  if (hydrated && tree.length > 0) return;
+  tree = await fetchGazetteerTree();
+  hydrated = true;
 }
-
-let tree = withListingCounts(clone(MOCK_ZONES));
-syncLiveAreaCatalog(tree);
 
 function commit(next: AdminGovernorate[]): void {
-  tree = withListingCounts(next);
-  syncLiveAreaCatalog(tree);
+  tree = next;
 }
 
 export function resetZoningMockStore(): void {
-  tree = withListingCounts(clone(MOCK_ZONES));
-  resetLiveAreaCatalog();
-  syncLiveAreaCatalog(tree);
+  tree = [];
+  hydrated = false;
 }
 
 export function listTreeFromStore(): AdminGovernorate[] {
@@ -207,7 +259,6 @@ export function mergeAreasInStore(
   return clone(next.area);
 }
 
-/** Soft-hide custom area from Cities session catalog. */
 export function deactivateAreaInStore(areaId: string): AdminNeighborhood {
   const found = findNeighborhood(tree, areaId);
   if (!found) throw new Error(`Area not found: ${areaId}`);

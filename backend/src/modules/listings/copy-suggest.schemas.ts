@@ -1,6 +1,5 @@
 import { MAX_MONTHLY_RENT_USD, MAX_SECURITY_DEPOSIT_USD } from "../../constants/listingPricing.js";
 import { z } from "zod";
-import { LEBANON_AREA_SET } from "../../constants/lebanonAreas.js";
 
 const optional = <T extends z.ZodType>(schema: T) => schema.nullable().optional();
 const count = (min: number, max: number) => optional(z.number().int().min(min).max(max));
@@ -11,7 +10,7 @@ export const copySuggestSchema = z.object({
   facts: z.object({
     spaceType: optional(z.enum(["entire_place", "private_room", "shared_room"])),
     propertyType: optional(z.enum(["apartment", "studio", "dormitory", "house"])),
-    area: optional(z.string().max(100).refine((v) => LEBANON_AREA_SET.has(v))),
+    area: optional(z.string().trim().min(1).max(128)),
     primaryCampusId: optional(z.string().uuid()),
     // The client label is never trusted; the route resolves the selected ID.
     campusName: optional(z.string().max(240)).transform(() => undefined),

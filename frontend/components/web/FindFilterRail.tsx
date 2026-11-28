@@ -14,10 +14,9 @@ import { EMPTY_BROWSE_FILTERS } from "@/components/listings/BrowseFiltersPanel";
 import { UniversityCampusFilter } from "@/components/listings/UniversityCampusFilter";
 import type { SearchMode } from "@/components/listings/SearchModeToggle";
 import {
-  MAX_LISTING_AREAS,
   MAX_UNIVERSITY_SLUGS,
-  useLiveLebanonAreaGroups,
 } from "@/constants/areas";
+import { LocationFilterPicker } from "@/components/search/LocationFilterPicker";
 import { ELECTRICITY_LABELS, WATER_LABELS } from "@/constants/utilities";
 import { Studently } from "@/constants/theme";
 import type { University } from "@/features/universities/useUniversities";
@@ -103,9 +102,7 @@ export function FindFilterRail({
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
-  const [areaQuery, setAreaQuery] = useState("");
   const pendingInstSlug = useRef(value.institutionSlug);
-  const areaGroups = useLiveLebanonAreaGroups(areaQuery);
 
   const patch = (partial: Partial<BrowseFiltersValue>) =>
     onChange({ ...value, ...partial });
@@ -134,37 +131,16 @@ export function FindFilterRail({
       </Section>
 
       <Section title="Areas">
-        <TextInput
-          accessibilityLabel="Search areas"
-          placeholder="Search areas…"
-          placeholderTextColor={Studently.color.inkFaint}
-          value={areaQuery}
-          onChangeText={setAreaQuery}
-          style={styles.input}
+        <LocationFilterPicker
+          mode="inline"
+          testIDPrefix="rail-loc"
+          selection={{
+            areas: value.areas,
+            districts: value.districts,
+            governorates: value.governorates,
+          }}
+          onChange={(next) => patch(next)}
         />
-        <View style={styles.areaGroups}>
-          {areaGroups.map((group) => (
-            <View key={group.governorate} style={styles.areaGroup}>
-              <LText variant="caption" tone="muted" style={styles.areaGroupLabel}>
-                {group.governorate}
-              </LText>
-              <View style={styles.chipRow}>
-                {group.areas.map((area) => (
-                  <Chip
-                    key={area}
-                    label={area}
-                    selected={value.areas.includes(area)}
-                    onPress={() =>
-                      patch({
-                        areas: toggleInList(value.areas, area, MAX_LISTING_AREAS),
-                      })
-                    }
-                  />
-                ))}
-              </View>
-            </View>
-          ))}
-        </View>
       </Section>
 
       <Section title="Monthly rent (USD)">

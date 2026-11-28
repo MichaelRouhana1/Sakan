@@ -608,6 +608,10 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
               <PrivacyItem
                 title="Account & data requests"
                 body={`You can edit your name, email, phone, and campus anytime in Profile. For account deletion or data questions, write ${SUPPORT_EMAIL}.`}
+              />
+              <PrivacyItem
+                title="Data sources & licenses"
+                body="Lebanon administrative boundaries and localities from UN OCHA / Humanitarian Data Exchange (HDX COD-AB), licensed under CC BY 4.0. Alternate place names from GeoNames (geonames.org), licensed under CC BY 4.0."
                 last
               />
             </View>

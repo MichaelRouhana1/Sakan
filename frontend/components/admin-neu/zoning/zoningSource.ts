@@ -1,14 +1,8 @@
 /**
- * API-shaped zoning source.
- * Today: in-memory mock store + 150ms delay.
+ * API-shaped zoning source backed by the Postgres Lebanon gazetteer
+ * (`GET /api/search/locations/tree` and `GET /api/search/locations`).
  *
- * Mapping to current backend (honest):
- * - No /api/admin/zones.
- * - Session: mutations sync liveAreaCatalog so Cities filter chips update.
- * - Poster create + BE still allowlist seed lebanonAreas.ts (customs demo-only in chips).
- * - Rename/move/merge do not rewrite listing.area DB rows.
- *
- * Later, keep these signatures and swap bodies to:
+ * Later, keep these signatures and swap mutation bodies to:
  * - GET /api/admin/zones
  * - POST /api/admin/zones/areas
  * - PATCH /api/admin/zones/:kind/:id
@@ -18,6 +12,7 @@ import {
   activateAreaInStore,
   createCustomAreaInStore,
   deactivateAreaInStore,
+  ensureGazetteerStoreLoaded,
   listTreeFromStore,
   mergeAreasInStore,
   renameInStore,
@@ -37,7 +32,7 @@ async function delay(ms = MOCK_DELAY_MS): Promise<void> {
 }
 
 export async function listAdminZones(): Promise<AdminGovernorate[]> {
-  await delay();
+  await ensureGazetteerStoreLoaded();
   return listTreeFromStore();
 }
 

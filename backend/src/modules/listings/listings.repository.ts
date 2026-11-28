@@ -42,6 +42,7 @@ import type {
 } from "./listings.schemas.js";
 import { EMPTY_PROPERTY_FILTERS } from "./listings.schemas.js";
 import { priceGuideAggregateQuery, type PriceGuideAggregate, type PriceGuideInput } from "./price-guide.js";
+import type { SelectableLocationRecord } from "../search/location-catalog.service.js";
 
 export type ListingWithPhotos = Record<string, unknown> & {
   photos: ListingPhotoDto[];
@@ -590,6 +591,7 @@ export class ListingsRepository {
     sort: ListingSort = "newest",
     property: ListingPropertyFilters = EMPTY_PROPERTY_FILTERS,
     q?: string,
+    distanceOrigin?: { lat: number; lng: number } | null,
   ) {
     const conditions = [
       eq(listingResolved.status, "active"),
@@ -603,25 +605,43 @@ export class ListingsRepository {
       conditions.push(inArray(listingResolved.area, areas));
     }
 
+    const originSql =
+      distanceOrigin != null
+        ? sql`ST_SetSRID(ST_MakePoint(${distanceOrigin.lng}, ${distanceOrigin.lat}), 4326)::geography`
+        : null;
+    const distanceExpr = originSql
+      ? sql<number | null>`CASE WHEN ${listingResolved.location} IS NOT NULL THEN ST_Distance(${listingResolved.location}, ${originSql}) ELSE NULL END`.as("distanceMeters")
+      : null;
+
     const boostFirst = sort === 'newest' && process.env.PROMOTION_PLACEMENT_ENABLED !== 'true'
       ? sql`CASE WHEN ${listingResolved.availability}='available' AND ${listingResolved.boostedUntil}>now() THEN ${listingResolved.boostedUntil} END DESC NULLS LAST`
       : sql`CASE WHEN false THEN 1 END`;
     const secondary =
-      sort === "price_asc"
-        ? asc(listingResolved.monthlyRentUsd)
-        : sql`COALESCE(${listingResolved.publishedAt}, ${listingResolved.createdAt}) DESC`;
+      sort === "distance" && originSql
+        ? sql`CASE WHEN ${listingResolved.location} IS NOT NULL THEN ST_Distance(${listingResolved.location}, ${originSql}) ELSE 1e12 END ASC`
+        : sort === "price_asc"
+          ? asc(listingResolved.monthlyRentUsd)
+          : sql`COALESCE(${listingResolved.publishedAt}, ${listingResolved.createdAt}) DESC`;
 
     const rows = await db
-      .select(listingPublicColumns)
+      .select(
+        distanceExpr
+          ? { ...listingPublicColumns, distanceMeters: distanceExpr }
+          : listingPublicColumns,
+      )
       .from(listingResolved)
       .where(and(...conditions))
       .orderBy(boostFirst, secondary, desc(listingResolved.createdAt));
 
-    const normalized = rows.map((row) => ({
-      ...row,
-      lng: parseCoord(row.lng),
-      lat: parseCoord(row.lat),
-    }));
+    const normalized = rows.map((row) => {
+      const { distanceMeters: rawDist, ...rest } = row as typeof row & { distanceMeters?: number | null };
+      return {
+        ...rest,
+        lng: parseCoord(rest.lng),
+        lat: parseCoord(rest.lat),
+        distanceMeters: rawDist != null && Number.isFinite(Number(rawDist)) ? Number(rawDist) : undefined,
+      };
+    });
 
     return this.withPhotos(normalized);
   }
@@ -960,16 +980,16 @@ export class ListingsRepository {
     return this.withPhotos(normalized);
   }
 
-  async create(posterId: string, input: CreateListingInput) {
+  async create(posterId: string, input: CreateListingInput, location?: SelectableLocationRecord) {
     const id = await db.transaction(async tx => {
       await promotionLock(tx);
-      return this.insertUnit(tx, posterId, input);
+      return this.insertUnit(tx, posterId, input, {}, location);
     });
     return id ? this.findById(id) : null;
   }
 
   async insertUnit(tx: PromotionWalletTransaction, posterId: string, input: CreateListingInput,
-    membership: Partial<typeof listings.$inferInsert> = {}) {
+    membership: Partial<typeof listings.$inferInsert> = {}, location?: SelectableLocationRecord) {
     const publishNow = input.publishNow !== false;
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -982,7 +1002,8 @@ export class ListingsRepository {
       const [place] = await tx.insert(places).values({
         ownerId: posterId,
         kind: input.propertyType === "dormitory" ? "building" : "apartment",
-        area: input.area,
+        area: location?.canonicalArea ?? input.area,
+        ...(location ? { city: location.cityName.slice(0, 64), locationId: location.id } : {}),
         landmark: input.landmark,
         addressLine: input.addressLine ?? null,
         buildingName: input.buildingName ?? null,
@@ -1251,6 +1272,7 @@ export class ListingsRepository {
     input: UpdateListingInput,
     options: {
       writeLocation: boolean;
+      location?: SelectableLocationRecord;
       audit: {
         actor: AuditActor;
         before: ListingUpdateSnapshot;
@@ -1326,7 +1348,9 @@ export class ListingsRepository {
       if(!input.differentFields){
         const shared=normalizedShared(input);
         await tx.update(places).set({
-          area:write.area, landmark:write.landmark, addressLine:write.addressLine,
+          area: options.location?.canonicalArea ?? write.area,
+          ...(options.location ? { city: options.location.cityName.slice(0, 64), locationId: options.location.id } : {}),
+          landmark:write.landmark, addressLine:write.addressLine,
           buildingName:write.buildingName, primaryCampusId:write.primaryCampusId,
           ...(options.writeLocation?{location:sql`ST_GeogFromText(${write.locationWkt})`}:{}),
           electricity:shared.electricity, powerSources:shared.powerSources, powerHours:shared.powerHours, electricityCutsStart:shared.electricityCutsStart,

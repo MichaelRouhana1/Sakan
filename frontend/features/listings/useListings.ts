@@ -28,10 +28,31 @@ export type NearbyResolution = {
   fallback: { canonicalArea: string; label: Label; count: number } | null;
 };
 
+export type AreaNearbyFallback = {
+  locationId: string;
+  label: Label;
+  radiusKm: number;
+  count: number;
+};
+
 export type ListingsQueryData = {
-  searchResolution: { canonicalAreas: string[] | null; remainingQuery: string;
-    locations: {id:string;kind:'city'|'area';slug:string;nameEn:string;nameAr:string;contextEn:string;contextAr:string}[];
-    nearby?: NearbyResolution } | null;
+  searchResolution: {
+    canonicalAreas: string[] | null;
+    remainingQuery: string;
+    locations: {
+      id: string;
+      kind: 'governorate' | 'district' | 'city' | 'area' | 'locality' | 'neighborhood';
+      slug: string;
+      nameEn: string;
+      nameAr: string;
+      contextEn: string;
+      contextAr: string;
+      lat?: number | null;
+      lng?: number | null;
+    }[];
+    nearby?: NearbyResolution;
+    areaFallback?: AreaNearbyFallback;
+  } | null;
   listings: Listing[];
   campuses: CampusMeta[];
   featured: Listing[];
@@ -66,6 +87,12 @@ export function useListings(
       }
       if (filters.areas && filters.areas.length > 0) {
         params.areas = filters.areas.join(",");
+      }
+      if (filters.governorates && filters.governorates.length > 0) {
+        params.governorates = filters.governorates.join(",");
+      }
+      if (filters.districts && filters.districts.length > 0) {
+        params.districts = filters.districts.join(",");
       }
       if (filters.universitySlugs && filters.universitySlugs.length > 0) {
         params.universitySlugs = filters.universitySlugs.join(",");

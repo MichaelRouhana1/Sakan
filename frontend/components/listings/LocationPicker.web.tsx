@@ -13,8 +13,9 @@ import { LText } from "@/components/lister/Typography";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { ListingPinMap } from "@/components/listings/detail/ListingPinMap";
 import { PasteLocationLinkField } from "@/components/listings/PasteLocationLinkField";
-import { AREA_COORDINATES } from "@/constants/areaCoordinates";
 import type { LebanonArea } from "@/constants/areas";
+
+const DEFAULT_LEBANON_CENTER: LatLng = { lat: 33.8938, lng: 35.5018 };
 import { landmarksForArea } from "@/constants/landmarks";
 import { Lister } from "@/constants/listerTheme";
 import { MAP_TOKEN_MISSING_COPY } from "@/lib/mapboxEnv";
@@ -45,6 +46,7 @@ export type ListingPin = {
 
 type Props = {
   area: LebanonArea;
+  areaCenter?: LatLng | null;
   value: ListingPin;
   onChange: (next: ListingPin) => void;
   invalid?: boolean;
@@ -56,6 +58,7 @@ type Props = {
  */
 export function LocationPicker({
   area,
+  areaCenter,
   value,
   onChange,
   invalid,
@@ -80,7 +83,7 @@ export function LocationPicker({
   const [mapReady, setMapReady] = useState(false);
 
   const landmarks = useMemo(() => landmarksForArea(area), [area]);
-  const center = AREA_COORDINATES[area];
+  const center = areaCenter ?? DEFAULT_LEBANON_CENTER;
 
   onChangeRef.current = onChange;
   labelRef.current = labelOverride;
@@ -125,7 +128,7 @@ export function LocationPicker({
         const mapboxgl = await loadMapbox();
         if (cancelled || !hostRef.current) return;
 
-        const start = AREA_COORDINATES[area];
+        const start = areaCenter ?? DEFAULT_LEBANON_CENTER;
         const map = createStudentlyMap(
           mapboxgl,
           hostRef.current,
@@ -202,13 +205,13 @@ export function LocationPicker({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    const start = AREA_COORDINATES[area];
+    const start = areaCenter ?? DEFAULT_LEBANON_CENTER;
     map.easeTo({
       center: toLngLat({ lat: start.lat, lng: start.lng }),
       zoom: 14,
       duration: 450,
     });
-  }, [area, mapReady]);
+  }, [area, areaCenter, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -823,8 +826,8 @@ export function StaticPinMap({
   );
 }
 
-export function initialPinForArea(area: LebanonArea): ListingPin {
-  const c = AREA_COORDINATES[area];
+export function initialPinForArea(_area: LebanonArea, center?: LatLng | null): ListingPin {
+  const c = center ?? DEFAULT_LEBANON_CENTER;
   return {
     lng: c.lng,
     lat: c.lat,

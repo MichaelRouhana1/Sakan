@@ -21,8 +21,9 @@ import MapView, {
 import { LText } from "@/components/lister/Typography";
 import { PasteLocationLinkField } from "@/components/listings/PasteLocationLinkField";
 import { StudentlyMapPin } from "@/components/listings/StudentlyMapPin";
-import { AREA_COORDINATES } from "@/constants/areaCoordinates";
 import type { LebanonArea } from "@/constants/areas";
+
+const DEFAULT_LEBANON_CENTER: LatLng = { lat: 33.8938, lng: 35.5018 };
 import { landmarksForArea } from "@/constants/landmarks";
 import { Lister } from "@/constants/listerTheme";
 import {
@@ -48,6 +49,7 @@ export type ListingPin = {
 
 type Props = {
   area: LebanonArea;
+  areaCenter?: LatLng | null;
   value: ListingPin;
   onChange: (next: ListingPin) => void;
   invalid?: boolean;
@@ -69,6 +71,7 @@ function flyTo(
 
 export function LocationPicker({
   area,
+  areaCenter,
   value,
   onChange,
   invalid,
@@ -83,7 +86,7 @@ export function LocationPicker({
   const [noteOpen, setNoteOpen] = useState(() => Boolean(value.landmarkLabel.trim()));
   const [labelOverride, setLabelOverride] = useState(value.landmarkLabel);
   const landmarks = useMemo(() => landmarksForArea(area), [area]);
-  const center = AREA_COORDINATES[area];
+  const center = areaCenter ?? DEFAULT_LEBANON_CENTER;
   const reveal = useRef(new Animated.Value(0)).current;
   const reduceMotion = useReducedMotion();
   const initialRegion = regionFromZoom(center.lat, center.lng, 14, 360, 260);
@@ -762,8 +765,8 @@ export function StaticPinMap({
   );
 }
 
-export function initialPinForArea(area: LebanonArea): ListingPin {
-  const c = AREA_COORDINATES[area];
+export function initialPinForArea(_area: LebanonArea, center?: LatLng | null): ListingPin {
+  const c = center ?? DEFAULT_LEBANON_CENTER;
   return {
     lng: c.lng,
     lat: c.lat,

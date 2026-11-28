@@ -11,6 +11,7 @@ import { listingsRepository } from './listings.repository.js';
 import { createListingSchema, sharedDetailsSchema } from './listings.schemas.js';
 import { locationFields, sharedFields, sharedSqlValues } from './place-fields.js';
 import { settlePlaceInventory } from './inventory.service.js';
+import { locationCatalogService } from '../search/location-catalog.service.js';
 
 const fieldKeys = [...Object.keys(sharedFields), 'amenities'] as unknown as [string, ...string[]];
 export const sharedPhotoSchema = z.object({url:z.string().max(2048).refine(v=>/^https?:\/\//.test(v)||v.startsWith('/uploads/')),caption:z.string().max(48).default('')});
@@ -73,11 +74,12 @@ export async function publishUnits(ownerId:string,input:PublishUnitsInput) {
    if(input.expectedPlaceUpdatedAt && new Date(String(owned.updated_at)).toISOString()!==input.expectedPlaceUpdatedAt)throw new ConflictError('Place details changed. Reload and review before publishing.');
    place=owned;
   }else{
+   const loc=await locationCatalogService.assertSelectableArea(input.shared.area,tx);
    const shared=sharedSqlValues(input.shared);
-   const [created]=await tx.execute(sql`INSERT INTO places(owner_id,kind,area,location,electricity,water)
-    VALUES(${ownerId}::uuid,${input.kind}::place_kind,${input.shared.area},ST_GeogFromText(${input.shared.locationWkt}),${input.shared.electricity}::electricity_status,${input.shared.water}::water_status) RETURNING id`);
+   const [created]=await tx.execute(sql`INSERT INTO places(owner_id,kind,area,city,location_id,location,electricity,water)
+    VALUES(${ownerId}::uuid,${input.kind}::place_kind,${loc.canonicalArea},${loc.cityName.slice(0,64)},${loc.id},ST_GeogFromText(${input.shared.locationWkt}),${input.shared.electricity}::electricity_status,${input.shared.water}::water_status) RETURNING id`);
    placeId=String(created!.id);
-   const values={...shared,...Object.fromEntries(Object.entries(locationFields).map(([key,col])=>[col,input.shared[key as keyof typeof input.shared]??null])),amenities:input.shared.amenities};
+   const values={...shared,...Object.fromEntries(Object.entries(locationFields).map(([key,col])=>[col,input.shared[key as keyof typeof input.shared]??null])),area:loc.canonicalArea,city:loc.cityName.slice(0,64),location_id:loc.id,amenities:input.shared.amenities};
    // jsonb_populate_record applies the database's existing enum/field types.
    const columns=Object.keys(values);
    await tx.execute(sql`UPDATE places p SET (${sql.join(columns.map(c=>sql.identifier(c)),sql`,`)}) =

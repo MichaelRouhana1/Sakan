@@ -96,6 +96,8 @@ export function compilePreferences(
     wifiIncluded: false,
     genderRestrictions: [],
     areas: [],
+    governorates: [],
+    districts: [],
     universitySlugs: [],
     campusId: null,
     institutionSlug: null,
@@ -127,7 +129,7 @@ export function compilePreferences(
 const fields: Record<Dimension, (keyof BrowseFiltersValue)[]> = {
   type: ["listingTypes"],
   budget: ["minRentUsd", "maxRentUsd"],
-  location: ["areas", "city", "placeId", "locationId", "locationKind", "campusId", "universitySlugs", "radiusKm"],
+  location: ["areas", "governorates", "districts", "city", "placeId", "locationId", "locationKind", "campusId", "universitySlugs", "radiusKm"],
   gender: ["genderRestrictions"],
   power: ["electricity"],
   wifi: ["wifiIncluded"],

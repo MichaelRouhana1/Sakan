@@ -91,7 +91,9 @@ export default {
     },
     extra: {
       eas: {
-        projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID,
+        projectId:
+          process.env.EXPO_PUBLIC_EAS_PROJECT_ID ||
+          "849a4e6d-c690-4eca-bb47-1e7c02481e85",
       },
     },
   },

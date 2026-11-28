@@ -23,10 +23,14 @@ import { LButton } from "@/components/lister/Button";
 import { LText } from "@/components/lister/Typography";
 import type { SearchMode } from "@/components/listings/SearchModeToggle";
 import {
-  MAX_LISTING_AREAS,
   MAX_UNIVERSITY_SLUGS,
-  useLiveLebanonAreaGroups,
 } from "@/constants/areas";
+import {
+  LocationFilterSheet,
+  formatLocationFilterSummary,
+  resolveLocationChipLabels,
+} from "@/components/search/LocationFilterPicker";
+import { useLocationTree } from "@/features/search/useSearchLocations";
 import { ELECTRICITY_LABELS, WATER_LABELS } from "@/constants/utilities";
 import { UniversityCampusFilter } from "@/components/listings/UniversityCampusFilter";
 import { BudgetHistogramSlider } from "@/components/listings/BudgetHistogramSlider";
@@ -111,6 +115,8 @@ function sameBrowseFilters(
 ): boolean {
   return (
     sameStringSet(a.areas, b.areas) &&
+    sameStringSet(a.districts, b.districts) &&
+    sameStringSet(a.governorates, b.governorates) &&
     sameStringSet(
       a.universitySlugs.slice(0, MAX_UNIVERSITY_SLUGS),
       b.universitySlugs.slice(0, MAX_UNIVERSITY_SLUGS),
@@ -134,6 +140,8 @@ export function browseFilterBadgeCount(
 ): number {
   return (
     value.areas.length +
+    value.districts.length +
+    value.governorates.length +
       (value.city ? 1 : 0) + (value.placeId ? 1 : 0) + (value.locationId ? 1 : 0) +
     value.universitySlugs.length +
     (value.q?.trim() ? 1 : 0) +
@@ -313,6 +321,10 @@ export function BrowseFiltersPanel({
   const [mounted, setMounted] = useState(visible);
 
   const [draftAreas, setDraftAreas] = useState<string[]>(applied.areas);
+  const [draftDistricts, setDraftDistricts] = useState<string[]>(applied.districts);
+  const [draftGovernorates, setDraftGovernorates] = useState<string[]>(applied.governorates);
+  const [locationSheetOpen, setLocationSheetOpen] = useState(false);
+  const locationTree = useLocationTree(visible);
   const [draftSlugs, setDraftSlugs] = useState<string[]>(
     applied.universitySlugs,
   );
@@ -452,6 +464,8 @@ export function BrowseFiltersPanel({
       locationId: applied.locationId,
       locationKind: applied.locationKind,
       areas: draftAreas,
+      districts: draftDistricts,
+      governorates: draftGovernorates,
       universitySlugs: draftSlugs.slice(0, MAX_UNIVERSITY_SLUGS),
       institutionSlug: draftInstSlug,
       campusId: applied.campusId,
@@ -467,6 +481,8 @@ export function BrowseFiltersPanel({
     }),
     [
       draftAreas,
+      draftDistricts,
+      draftGovernorates,
       draftSlugs,
       draftInstSlug,
       applied.campusId,
@@ -490,6 +506,9 @@ export function BrowseFiltersPanel({
   useEffect(() => {
     if (!visible) return;
     setDraftAreas(applied.areas);
+    setDraftDistricts(applied.districts);
+    setDraftGovernorates(applied.governorates);
+    setLocationSheetOpen(false);
     setDraftSlugs(applied.universitySlugs.slice(0, MAX_UNIVERSITY_SLUGS));
     setDraftInstSlug(applied.institutionSlug);
     setDraftElectricity(applied.electricity);
@@ -535,9 +554,6 @@ export function BrowseFiltersPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, reduceMotion, offscreen, slide]);
 
-  const areaGroups = useLiveLebanonAreaGroups(areaQuery);
-
-  const areasAtCap = draftAreas.length >= MAX_LISTING_AREAS;
   const isDirty = !sameBrowseFilters(draftValue, {
     ...applied,
     universitySlugs: applied.universitySlugs.slice(0, MAX_UNIVERSITY_SLUGS),
@@ -570,6 +586,8 @@ export function BrowseFiltersPanel({
 
   const handleClear = () => {
     setDraftAreas([]);
+    setDraftDistricts([]);
+    setDraftGovernorates([]);
     setDraftSlugs([]);
     setDraftInstSlug(null);
     setDraftElectricity([]);
@@ -612,14 +630,21 @@ export function BrowseFiltersPanel({
     }
     setRentError(null);
     setConfirmDiscard(false);
+    const locSame =
+      draftAreas.join() === applied.areas.join() &&
+      draftDistricts.join() === applied.districts.join() &&
+      draftGovernorates.join() === applied.governorates.join() &&
+      draftSlugs.join() === applied.universitySlugs.join();
     onApply({
-      city: draftAreas.join() === applied.areas.join() && draftSlugs.join() === applied.universitySlugs.join() ? applied.city : null,
-      placeId: draftAreas.join() === applied.areas.join() && draftSlugs.join() === applied.universitySlugs.join() ? applied.placeId : null,
-      ...(draftAreas.join() === applied.areas.join() && draftSlugs.join() === applied.universitySlugs.join()
+      city: locSame ? applied.city : null,
+      placeId: locSame ? applied.placeId : null,
+      ...(locSame
         ? { locationId: applied.locationId, locationKind: applied.locationKind }
         : { locationId: null, locationKind: null }),
       radiusKm: applied.radiusKm,
       areas: draftAreas,
+      districts: draftDistricts,
+      governorates: draftGovernorates,
       universitySlugs: draftSlugs.slice(0, MAX_UNIVERSITY_SLUGS),
       institutionSlug: draftInstSlug,
       campusId:
@@ -628,7 +653,13 @@ export function BrowseFiltersPanel({
         applied.universitySlugs[0] === draftSlugs[0]
           ? applied.campusId
           : null,
-      q: draftSlugs.length > 0 || draftAreas.length > 0 ? null : applied.q,
+      q:
+        draftSlugs.length > 0 ||
+        draftAreas.length > 0 ||
+        draftDistricts.length > 0 ||
+        draftGovernorates.length > 0
+          ? null
+          : applied.q,
       electricity: draftElectricity,
       water: draftWater,
       wifiIncluded: draftWifi,
@@ -696,12 +727,23 @@ export function BrowseFiltersPanel({
         : draftStudentsOnly
           ? "Students only"
           : null;
+  const locationSelection = {
+    areas: draftAreas,
+    districts: draftDistricts,
+    governorates: draftGovernorates,
+  };
+  const locationChips = resolveLocationChipLabels(
+    locationSelection,
+    locationTree.data?.governorates ?? [],
+  );
   const areaSummary =
-    draftAreas.length === 1
-      ? draftAreas[0]!
-      : draftAreas.length > 1
-        ? `${draftAreas.length} selected`
-        : null;
+    locationChips.length > 0
+      ? formatLocationFilterSummary(
+          locationSelection,
+          locationTree.data?.governorates ?? [],
+          "",
+        )
+      : null;
 
   return (
     <Modal
@@ -1063,77 +1105,71 @@ export function BrowseFiltersPanel({
                 sectionOffsets.current.area = y;
               }}
             >
-              <LText variant="caption" tone="muted" style={styles.sectionHint}>
-                Optional — narrow results after campus is set.
-              </LText>
-              <TextInput
-                style={styles.search}
-                placeholder="Search areas…"
-                placeholderTextColor={Studently.color.inkFaint}
-                value={areaQuery}
-                onChangeText={setAreaQuery}
-                accessibilityLabel="Search areas"
-              />
-              <View style={styles.chipWrap}>
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: draftAreas.length === 0 }}
-                  onPress={() => setDraftAreas([])}
-                  style={[
-                    styles.chip,
-                    draftAreas.length === 0 && styles.chipOn,
-                  ]}
-                >
-                  <LText
-                    variant="caption"
-                    style={
-                      draftAreas.length === 0
-                        ? styles.chipLabelOn
-                        : styles.chipLabel
-                    }
-                  >
-                    All areas
+              <Pressable
+                testID="mobile-open-location-sheet"
+                accessibilityRole="button"
+                accessibilityLabel="Choose areas, districts or governorates"
+                onPress={() => setLocationSheetOpen(true)}
+                style={({ pressed }) => [
+                  styles.search,
+                  {
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    minHeight: 46,
+                    paddingVertical: 11,
+                  },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                  <Ionicons name="location-outline" size={designSize(17)} color={Studently.color.primary} />
+                  <LText variant="caption" style={{ color: Studently.color.ink, fontWeight: "600" }}>
+                    {locationChips.length > 0
+                      ? `${locationChips.length} selected · Change areas`
+                      : "Choose areas, districts or governorates"}
                   </LText>
-                </Pressable>
-              </View>
-              {areaGroups.map((group) => (
-                <View key={group.governorate} style={styles.areaGroup}>
-                  <LText variant="caption" tone="muted" style={styles.areaGroupLabel}>
-                    {group.governorate}
-                  </LText>
-                  <View style={styles.chipWrap}>
-                    {group.areas.map((area) => {
-                      const on = draftAreas.includes(area);
-                      const disabled = !on && areasAtCap;
-                      return (
-                        <Pressable
-                          key={area}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked: on, disabled }}
-                          disabled={disabled}
-                          onPress={() =>
-                            setDraftAreas((prev) =>
-                              toggleInList(prev, area, MAX_LISTING_AREAS),
-                            )
-                          }
-                          style={[
-                            styles.chip,
-                            on && styles.chipOn,
-                            disabled && styles.chipDisabled,
-                          ]}
-                        >
-                          <LText
-                            variant="caption"
-                            style={on ? styles.chipLabelOn : styles.chipLabel}
-                          >
-                            {area}
-                          </LText>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
                 </View>
-              ))}
+                <Ionicons name="chevron-forward" size={designSize(17)} color={Studently.color.inkMuted} />
+              </Pressable>
+
+              {locationChips.length > 0 ? (
+                <View style={[styles.chipWrap, { marginTop: 10 }]}>
+                  {locationChips.map((chip) => (
+                    <Pressable
+                      key={`${chip.kind}:${chip.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${chip.label}`}
+                      onPress={() => {
+                        if (chip.kind === "governorate") {
+                          setDraftGovernorates((prev) => prev.filter((x) => x !== chip.id));
+                        } else if (chip.kind === "district") {
+                          setDraftDistricts((prev) => prev.filter((x) => x !== chip.id));
+                        } else {
+                          setDraftAreas((prev) => prev.filter((x) => x !== chip.id));
+                        }
+                      }}
+                      style={[styles.chip, styles.chipOn, { flexDirection: "row", alignItems: "center", gap: 5 }]}
+                    >
+                      <LText variant="caption" style={styles.chipLabelOn}>
+                        {chip.label}
+                      </LText>
+                      <Ionicons name="close" size={designSize(13)} color={Studently.color.primaryDeep} />
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+
+              <LocationFilterSheet
+                visible={locationSheetOpen}
+                selection={locationSelection}
+                onChange={(next) => {
+                  setDraftAreas(next.areas);
+                  setDraftDistricts(next.districts);
+                  setDraftGovernorates(next.governorates);
+                }}
+                onClose={() => setLocationSheetOpen(false)}
+              />
             </FilterSection>
           </ScrollView>
 

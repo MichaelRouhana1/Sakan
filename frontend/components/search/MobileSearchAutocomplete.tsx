@@ -89,8 +89,12 @@ const IOS_SCREEN_CORNER_RADIUS = 44;
 const ANDROID_FLIGHT_CORNER_RADIUS = 28;
 
 const icons = {
+  governorate: 'map-outline',
+  district: 'map-outline',
   city: 'location-outline',
   area: 'location-outline',
+  locality: 'location-outline',
+  neighborhood: 'location-outline',
   campus: 'school-outline',
   place: 'business-outline',
   street: 'trail-sign-outline',

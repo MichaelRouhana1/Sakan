@@ -52,7 +52,7 @@ import { WEB_CONTENT_MAX, WEB_CONTENT_PAD_X } from "@/constants/webLayout";
 import { useSearchListings } from "@/features/listings/useSearchListings";
 import { isSearchLocationError } from '@/features/search/locationError';
 import { UnknownLocationState } from '@/components/search/UnknownLocationState';
-import { nearbyFallbackLabel, nearbyResultsLabel } from '@/components/search/searchDisplay';
+import { areaNearbyFallbackLabel, nearbyFallbackLabel, nearbyResultsLabel } from '@/components/search/searchDisplay';
 import { useStableWebMapListings, webMapIdentityKey } from "@/lib/webMapData.web";
 import { SearchPagination } from "@/components/listings/SearchPagination";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
@@ -145,6 +145,8 @@ export function FindBrowse() {
     setFilters((prev) => ({
       ...prev,
       areas: [],
+      governorates: [],
+      districts: [],
       city: null,
       placeId: null,
       locationId: null,
@@ -208,6 +210,8 @@ export function FindBrowse() {
   // property filters. Normalize set-valued filters so their order is irrelevant.
   const mapLocationKey = JSON.stringify([
     webMapIdentityKey(deferredFilters.areas),
+    webMapIdentityKey(deferredFilters.governorates),
+    webMapIdentityKey(deferredFilters.districts),
     webMapIdentityKey(deferredFilters.universitySlugs),
     deferredFilters.campusId, deferredFilters.institutionSlug, deferredFilters.city, deferredFilters.placeId,
     deferredFilters.locationId, deferredFilters.q?.trim() || null, deferredFilters.radiusKm,
@@ -241,6 +245,8 @@ export function FindBrowse() {
         campusId: uni?.id ?? null,
         institutionSlug: uni?.institutionSlug ?? prev.institutionSlug,
         areas: [],
+        governorates: [],
+        districts: [],
         q: null,
       }));
       setMode("university");
@@ -280,8 +286,16 @@ export function FindBrowse() {
   const filterCount = browseFilterBadgeCount(filters, badgeMode);
   const hasActiveFilters = filterCount > 0 || browseSort !== "newest";
   const nearby = filters.locationId ? search.data?.searchResolution?.nearby ?? null : null;
-  const cityLabel = nearby?.label.en ?? search.data?.searchResolution?.locations[0]?.nameEn ?? cityLabelFromFilters(filters);
-  const isNationwide = filters.areas.length !== 1 && !filters.locationId;
+  const areaFallback = search.data?.searchResolution?.areaFallback ?? null;
+  const locationCount =
+    filters.areas.length + filters.governorates.length + filters.districts.length;
+  const cityLabel =
+    nearby?.label.en ??
+    (search.data?.searchResolution?.locations.length === 1
+      ? search.data.searchResolution.locations[0]?.nameEn
+      : undefined) ??
+    cityLabelFromFilters(filters);
+  const isNationwide = locationCount !== 1 && !filters.city && !filters.locationId;
   const isMap = mapOpen;
   /** Map rail always uses grid card chrome; list/grid choice is restored on close. */
   const cardVariant: ResultsLayout = isMap ? "grid" : resultsLayout;
@@ -449,6 +463,14 @@ export function FindBrowse() {
           ) : null}
           {nearby && !loading ? (
             <Text style={styles.h1Sub}>{nearbyResultsLabel(nearby)}</Text>
+          ) : null}
+          {areaFallback && !loading ? (
+            <View testID="area-nearby-fallback" style={styles.fallbackBanner}>
+              <Ionicons name="location-outline" size={designSize(16)} color={Studently.color.primaryDeep} />
+              <Text style={styles.fallbackBannerText}>
+                {areaNearbyFallbackLabel(areaFallback)}
+              </Text>
+            </View>
           ) : null}
           {(isStale(filters, deferredFilters, mode, deferredMode, browseSort, deferredSort) ||
             isFetching) &&
@@ -954,6 +976,24 @@ const baseStyles = StyleSheet.create({
   mapListColXl: {
     width: 420,
     maxWidth: 420,
+  },
+  fallbackBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#FECDD3",
+    backgroundColor: "#FFF1F2",
+    alignSelf: "flex-start",
+  },
+  fallbackBannerText: {
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: Studently.color.primaryDeep,
   },
   mapListContent: {
     gap: 16,

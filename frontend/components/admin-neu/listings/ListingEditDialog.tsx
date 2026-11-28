@@ -1,6 +1,10 @@
+import { useEffect, useState } from "react";
 import { H } from "../h";
 import { NeuButton, NeuSurface } from "../NeuPrimitives";
-import { useLiveLebanonAreas } from "@/constants/areas";
+import {
+  useSearchLocationByArea,
+  useSearchLocations,
+} from "@/features/search/useSearchLocations";
 import {
   ELECTRICITY_OPTIONS,
   LISTING_TYPE_OPTIONS,
@@ -50,15 +54,26 @@ export function ListingEditDialog({
   onConfirm,
   busy,
 }: Props) {
-  const liveAreas = useLiveLebanonAreas();
+  const [areaOpen, setAreaOpen] = useState(false);
+  const [areaQuery, setAreaQuery] = useState("");
+  const locationsQuery = useSearchLocations(areaQuery, Boolean(listing && draft && areaOpen));
+  const resolvedSelected = useSearchLocationByArea(draft?.area);
+
+  useEffect(() => {
+    setAreaOpen(false);
+    setAreaQuery("");
+  }, [listing?.id]);
 
   if (!listing || !draft) return null;
+
+  const selectedLabel = resolvedSelected.data
+    ? `${resolvedSelected.data.label.en} · ${resolvedSelected.data.secondaryLabel.en}`
+    : draft.area;
 
   const canSubmit =
     !busy &&
     draft.title.trim().length >= 3 &&
     draft.area.trim().length >= 2 &&
-    liveAreas.includes(draft.area) &&
     draft.description.trim().length >= 3 &&
     draft.contactName.trim().length >= 2 &&
     Number.isFinite(draft.monthlyRentUsd) &&
@@ -107,24 +122,93 @@ export function ListingEditDialog({
             />
           </H>
           <H className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <H as="label" className="block">
+            <H className="relative block">
               <H as="span" className="mb-2 block text-sm font-medium text-clay-900">
                 Location
               </H>
               <H
-                as="select"
-                value={draft.area}
-                onChange={(event: { target: { value: string } }) =>
-                  onDraft({ ...draft, area: event.target.value })
-                }
-                className="w-full cursor-pointer rounded-neu-md border-0 bg-clay-100 px-3 py-2.5 text-sm text-clay-900 shadow-neu-in-sm outline-none ring-0 focus:outline-none focus:ring-0"
+                as="button"
+                type="button"
+                data-testid="admin-edit-area-trigger"
+                onClick={() => setAreaOpen((v) => !v)}
+                className="flex w-full cursor-pointer items-center justify-between rounded-neu-md border-0 bg-clay-100 px-3 py-2.5 text-left text-sm text-clay-900 shadow-neu-in-sm outline-none"
               >
-                {liveAreas.map((area) => (
-                  <H as="option" key={area} value={area}>
-                    {area}
-                  </H>
-                ))}
+                <H as="span" className="truncate">
+                  {selectedLabel || "Select area…"}
+                </H>
+                <H as="span" className="ml-2 text-xs text-clay-500">
+                  {areaOpen ? "▲" : "▼"}
+                </H>
               </H>
+              {areaOpen ? (
+                <H
+                  data-testid="admin-edit-area-menu"
+                  className="mt-1.5 rounded-neu-md bg-white p-2 shadow-lg ring-1 ring-clay-200"
+                >
+                  <H
+                    as="input"
+                    type="text"
+                    aria-label="Search area"
+                    placeholder="Search area or town…"
+                    value={areaQuery}
+                    onChange={(event: { target: { value: string } }) =>
+                      setAreaQuery(event.target.value)
+                    }
+                    className="mb-2 w-full rounded-md border border-clay-200 bg-clay-50 px-2.5 py-1.5 text-sm text-clay-900 outline-none focus:border-moss"
+                  />
+                  <H className="max-h-48 overflow-y-auto">
+                    {locationsQuery.isLoading ? (
+                      <H as="p" className="px-2 py-2 text-xs text-clay-500">
+                        Loading areas…
+                      </H>
+                    ) : locationsQuery.items.length === 0 ? (
+                      <H as="p" className="px-2 py-2 text-xs text-clay-500">
+                        No matching areas.
+                      </H>
+                    ) : (
+                      <>
+                        {locationsQuery.items.map((item) => {
+                          const selected =
+                            draft.area.toLowerCase() === item.canonicalArea.toLowerCase();
+                          return (
+                            <H
+                              as="button"
+                              type="button"
+                              key={item.id}
+                              data-testid={`admin-edit-area-option-${item.slug}`}
+                              onClick={() => {
+                                onDraft({ ...draft, area: item.canonicalArea });
+                                setAreaOpen(false);
+                                setAreaQuery("");
+                              }}
+                              className={`flex w-full cursor-pointer items-baseline justify-between rounded-md border-0 px-2.5 py-2 text-left text-sm ${
+                                selected
+                                  ? "bg-moss/10 font-semibold text-clay-900"
+                                  : "bg-transparent text-clay-800 hover:bg-clay-100"
+                              }`}
+                            >
+                              <H as="span">{item.label.en}</H>
+                              <H as="span" className="ml-2 text-xs text-clay-500">
+                                {item.secondaryLabel.en}
+                              </H>
+                            </H>
+                          );
+                        })}
+                        {locationsQuery.hasNextPage ? (
+                          <H
+                            as="button"
+                            type="button"
+                            onClick={() => void locationsQuery.fetchNextPage()}
+                            className="mt-1 w-full cursor-pointer rounded-md border-0 bg-clay-50 py-1.5 text-xs font-medium text-moss hover:bg-clay-100"
+                          >
+                            {locationsQuery.isFetchingNextPage ? "Loading…" : "Load more areas"}
+                          </H>
+                        ) : null}
+                      </>
+                    )}
+                  </H>
+                </H>
+              ) : null}
             </H>
             <Field
               label="Landmark"
@@ -251,12 +335,12 @@ export function ListingEditDialog({
           </H>
         </H>
 
-        <H className="mt-5 flex shrink-0 flex-wrap justify-end gap-2">
+        <H className="mt-5 flex shrink-0 justify-end gap-2 border-t border-clay-200/70 pt-4">
           <NeuButton onClick={onCancel} disabled={busy}>
             Cancel
           </NeuButton>
-          <NeuButton tone="moss" disabled={!canSubmit} onClick={onConfirm}>
-            {busy ? "Saving…" : "Save details"}
+          <NeuButton tone="moss" onClick={onConfirm} disabled={!canSubmit}>
+            {busy ? "Saving…" : "Save changes"}
           </NeuButton>
         </H>
       </NeuSurface>
@@ -280,11 +364,12 @@ function Field({
       </H>
       <H
         as="input"
+        type="text"
         value={value}
         onChange={(event: { target: { value: string } }) =>
           onChange(event.target.value)
         }
-        className="w-full rounded-neu-md border-0 bg-clay-100 px-3 py-2.5 text-sm text-clay-900 shadow-neu-in-sm outline-none ring-0 placeholder:text-clay-500 focus:outline-none focus:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-moss"
+        className="w-full rounded-neu-md border-0 bg-clay-100 px-3 py-2.5 text-sm text-clay-900 shadow-neu-in-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-moss"
       />
     </H>
   );

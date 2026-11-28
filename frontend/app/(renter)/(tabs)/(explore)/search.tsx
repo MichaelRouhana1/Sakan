@@ -39,7 +39,7 @@ import { WebEmptyState } from "@/components/web/WebEmptyState";
 import { isSearchLocationError } from '@/features/search/locationError';
 import { UnknownLocationState } from '@/components/search/UnknownLocationState';
 import { SearchAutocomplete } from "@/components/search/SearchAutocomplete";
-import { nearbyFallbackLabel, nearbyResultsLabel } from "@/components/search/searchDisplay";
+import { areaNearbyFallbackLabel, nearbyFallbackLabel, nearbyResultsLabel } from "@/components/search/searchDisplay";
 import { CampusFarSeparator } from "@/components/listings/CampusFarSeparator";
 import { Studently } from "@/constants/theme";
 import { useSearchListings } from "@/features/listings/useSearchListings";
@@ -343,13 +343,22 @@ export default function RenterSearchScreen() {
   const showDistanceSplit =
     isUniversityMode && deferredSort === "distance" && activeUni != null;
   const nearby = browseFilters.locationId ? listingsQuery.data?.searchResolution?.nearby ?? null : null;
+  const areaFallback = listingsQuery.data?.searchResolution?.areaFallback ?? null;
   const resultsHeading =
     showDistanceSplit && activeUni
       ? campusResultsHeading({ listings: processedListings })
-      : nearby ? nearbyResultsLabel(nearby) : null;
+      : nearby
+        ? nearbyResultsLabel(nearby)
+        : areaFallback
+          ? areaNearbyFallbackLabel(areaFallback)
+          : null;
   const resultsTitle = activeUni
     ? `Student Accommodations near ${campusFilterLabel(activeUni)}`
-    : nearby ? `Student Accommodations near ${nearby.label.en}` : null;
+    : nearby
+      ? `Student Accommodations near ${nearby.label.en}`
+      : areaFallback
+        ? `Places near ${areaFallback.label.en}`
+        : null;
 
   const clearAllFilters = useCallback(() => {
     setSearchVal("");

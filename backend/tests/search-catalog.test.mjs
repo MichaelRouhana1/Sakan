@@ -8,9 +8,9 @@ import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { exposeCurrentRuntimeView } from './current-runtime-view.mjs';
 import { seedSearchCatalog } from '../dist/db/seeds/seed-search-catalog.js';
-import { searchLocationSeeds, campusNamesAr, institutionNamesAr } from '../dist/db/seeds/search-catalog.js';
+import { searchLocationSeeds, searchAreaSeeds, campusNamesAr, institutionNamesAr } from '../dist/db/seeds/search-catalog.js';
 import { institutionSeeds } from '../dist/db/seeds/universities.js';
-import { LEBANON_AREAS } from '../dist/constants/lebanonAreas.js';
+const LEBANON_AREAS = searchAreaSeeds.map(s => s.canonicalArea);
 import { SearchResolver, SearchResolutionError } from '../dist/modules/search/search-resolver.js';
 import { normalizeSearch } from '../dist/modules/search/search-normalization.js';
 

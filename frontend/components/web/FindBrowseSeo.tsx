@@ -2,7 +2,7 @@ import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { LText } from "@/components/lister/Typography";
-import { LEBANON_AREAS } from "@/constants/areas";
+import { useSearchSuggestions } from "@/features/search/useSearchSuggestions";
 import { Studently } from "@/constants/theme";
 
 const FAQS = [
@@ -60,12 +60,16 @@ export function FindBrowseSeo({ cityLabel, onSelectArea }: Props) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [tab, setTab] = useState<Tab>("areas");
   const [showAllFaq, setShowAllFaq] = useState(false);
+  const defaultSuggestions = useSearchSuggestions("", true);
 
   const visibleFaqs = showAllFaq ? FAQS : FAQS.slice(0, 3);
+  const topAreaNames = (defaultSuggestions.data?.sections.topAreas ?? [])
+    .slice(0, 12)
+    .map((item) => item.label.en);
 
   const tabLinks =
     tab === "areas"
-      ? LEBANON_AREAS.slice(0, 12)
+      ? topAreaNames
       : tab === "cities"
         ? [...NEARBY_CITIES]
         : [...NEARBY_UNIS];

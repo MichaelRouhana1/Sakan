@@ -54,6 +54,8 @@ export class ListingsController {
       const parsed = listListingsQuerySchema.safeParse({
         areas: queryString(req.query.areas),
         area: queryString(req.query.area),
+        governorates: queryString(req.query.governorates),
+        districts: queryString(req.query.districts),
         universitySlugs: queryString(req.query.universitySlugs),
         universitySlug: queryString(req.query.universitySlug),
         campusId: queryString(req.query.campusId),

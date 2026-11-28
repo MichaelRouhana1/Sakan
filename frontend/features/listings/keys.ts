@@ -16,6 +16,8 @@ export type ListingListFilters = {
   locationId?: string;
   locationKind?: "street" | "hood";
   areas?: string[];
+  governorates?: string[];
+  districts?: string[];
   universitySlugs?: string[];
   campusId?: string;
   q?: string;

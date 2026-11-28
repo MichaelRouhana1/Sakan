@@ -1,12 +1,7 @@
-import type { LebanonArea } from "../../constants/lebanonAreas.js";
-
 /**
- * Seed input only. Runtime location lookup reads search_aliases.
- * Historical spellings retained for idempotent DB seeding. Frontend catalog
- * (`lebanonZones.ts`) stays canonical English for pickers and filter chips.
- * Do not add aliases that are not in LEBANON_AREAS.
+ * Bootstrap seed input only. Runtime location lookup reads search_locations / search_aliases.
  */
-export const AREA_ALIASES: Partial<Record<LebanonArea, readonly string[]>> = {
+export const AREA_ALIASES: Record<string, readonly string[]> = {
   Achrafieh: ["Ashrafieh", "Achrafie", "Al Ashrafieh", "الأشرفية", "الاشرفية"],
   "Mar Mikhael": ["Mar Mikhayel", "Mar Michael", "مار مخايل"],
   Gemmayzeh: ["Gemmayze", "Gemayzeh", "Gemayze", "الجميزة", "الجمّيزة"],

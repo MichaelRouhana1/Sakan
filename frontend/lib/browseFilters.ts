@@ -33,6 +33,8 @@ export function toListFilters(
     radiusKm: browse.radiusKm ?? undefined,
   };
   const areas = browse.areas.length > 0 ? browse.areas : undefined;
+  const governorates = browse.governorates.length > 0 ? browse.governorates : undefined;
+  const districts = browse.districts.length > 0 ? browse.districts : undefined;
 
   if (browse.campusId || browse.universitySlugs.length > 0) {
     return {
@@ -41,18 +43,22 @@ export function toListFilters(
           ? browse.universitySlugs
           : undefined,
       areas,
+      governorates,
+      districts,
       ...property,
     };
   }
   if (mode === "standard") {
-    return { areas, sort, ...property };
+    return { areas, governorates, districts, sort, ...property };
   }
   if (browse.universitySlugs.length > 0) {
     return {
       universitySlugs: browse.universitySlugs,
       areas,
+      governorates,
+      districts,
       ...property,
     };
   }
-  return { areas, sort, ...property };
+  return { areas, governorates, districts, sort, ...property };
 }

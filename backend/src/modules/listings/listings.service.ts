@@ -38,6 +38,7 @@ import {
 import { recordActivity } from '../listing-activity/listing-activity.service.js';
 import { db } from '../../db/index.js';
 import { SearchResolver, type ResolvedSearchQuery } from '../search/search-resolver.js';
+import { locationCatalogService } from '../search/location-catalog.service.js';
 import type { ActivityInput } from '../listing-activity/activity-policy.js';
 import type {
   CreateListingInput,
@@ -117,7 +118,10 @@ function toHostAnalyticsListing(
 
 export class ListingsService {
   async priceGuide(input: PriceGuideInput) {
-    return priceGuideFromAggregate(await listingsRepository.priceGuideAggregate(input));
+    const loc = await locationCatalogService.assertSelectableArea(input.area);
+    return priceGuideFromAggregate(
+      await listingsRepository.priceGuideAggregate({ ...input, area: loc.canonicalArea }),
+    );
   }
 
   async getById(id: string) {
@@ -210,6 +214,8 @@ export class ListingsService {
 
   async list(params: {
     areas?: string[];
+    governorates?: string[];
+    districts?: string[];
     city?: string;
     placeId?: string;
     nearLocation?: { id: string; kind: "street" | "hood" };
@@ -219,6 +225,7 @@ export class ListingsService {
     lat?: number | null;
     lng?: number | null;
     radiusKm?: number | null;
+    distanceOrigin?: { lat: number; lng: number } | null;
     sort?: ListingSort;
     electricity?: ListingPropertyFilters["electricity"];
     water?: ListingPropertyFilters["water"];
@@ -230,7 +237,13 @@ export class ListingsService {
     genderRestrictions?: ListingPropertyFilters["genderRestrictions"];
   }): Promise<ListingsListResult> {
     const resolver = new SearchResolver(db);
-    const resolution = await resolver.resolveBrowse({q:params.q,areas:params.areas,city:params.city});
+    const resolution = await resolver.resolveBrowse({
+      q: params.q,
+      areas: params.areas,
+      governorates: params.governorates,
+      districts: params.districts,
+      city: params.city,
+    });
     if (resolution.canonicalAreas?.length === 0) return {data:[],campuses:[],resolution};
     const areas = resolution.canonicalAreas ?? [];
     let universitySlugs = params.universitySlugs ?? [];
@@ -306,12 +319,56 @@ export class ListingsService {
       return { data, campuses, resolution };
     }
 
+    // Distance sort origin from Postgres search_locations.center (or matcher prefs).
+    const singleLoc = resolution.locations.length === 1 ? resolution.locations[0]! : null;
+    const distanceOrigin =
+      params.distanceOrigin ??
+      (singleLoc?.lat != null && singleLoc?.lng != null
+        ? { lat: singleLoc.lat, lng: singleLoc.lng }
+        : null);
+
     const data = await listingsRepository.listActiveByAreas(
       areas,
       params.sort ?? "newest",
       property,
       q,
+      distanceOrigin,
     );
+
+    // 5 km PostGIS nearby fallback when a single picked town/neighborhood has 0 listings.
+    const isSinglePickedPlace =
+      singleLoc != null &&
+      (singleLoc.kind === "area" || singleLoc.kind === "locality" || singleLoc.kind === "neighborhood") &&
+      singleLoc.lat != null &&
+      singleLoc.lng != null &&
+      !params.placeId;
+
+    if (data.length === 0 && isSinglePickedPlace) {
+      const nearby5km = await listingsRepository.listActiveNearPoint(
+        singleLoc.lat!,
+        singleLoc.lng!,
+        5,
+        [],
+        property,
+        q,
+      );
+      if (nearby5km.length > 0) {
+        return {
+          data: nearby5km,
+          campuses: [],
+          resolution: {
+            ...resolution,
+            areaFallback: {
+              locationId: singleLoc.id,
+              label: { en: singleLoc.nameEn, ar: singleLoc.nameAr },
+              radiusKm: 5,
+              count: nearby5km.length,
+            },
+          },
+        };
+      }
+    }
+
     return { data, campuses: [], resolution };
   }
 
@@ -405,7 +462,8 @@ export class ListingsService {
       throw new ValidationError("Maximum 15 photos allowed");
     }
 
-    return listingsRepository.create(posterId, input);
+    const loc = await locationCatalogService.assertSelectableArea(input.area);
+    return listingsRepository.create(posterId, { ...input, area: loc.canonicalArea }, loc);
   }
 
   /**
@@ -446,6 +504,8 @@ export class ListingsService {
         if(!input.differentFields.includes(key))unitRecord[key]=placeRecord[key];
       }
     }
+    const loc = await locationCatalogService.assertSelectableArea(input.area);
+    input.area = loc.canonicalArea;
     const now = new Date();
     const before = snapshotFromRow(listing);
     const write = listingWriteFromInput(input);
@@ -477,6 +537,7 @@ export class ListingsService {
 
     await listingsRepository.updateLive(listingId, input, {
       writeLocation,
+      location: loc,
       audit: {
         actor: {
           kind: "poster",

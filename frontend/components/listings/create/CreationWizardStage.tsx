@@ -40,7 +40,7 @@ function Stage({ screen, unitId, placeName, unitCount = 1, scrollRef, children, 
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const s = resolveStyles(base_s);
   
-  const { width } = useWindowDimensions();
+  const { width, height: windowHeight } = useWindowDimensions();
   const layoutWidth = useLayoutWidth();
   const split = layoutWidth >= (Platform.OS === 'web' ? 1024 : 768);
   const reduced = useReducedMotion();
@@ -49,9 +49,15 @@ function Stage({ screen, unitId, placeName, unitCount = 1, scrollRef, children, 
   const handleScroll = useWizardScrollHandler();
   const dragScroll = usePhotoDragScrollController(scrollRef);
   const final = screen === 'card' || screen === 'review' || screen === 'success';
-  const frame = final && Platform.OS === 'web' && split
+  const rawFrame = final && Platform.OS === 'web' && split
     ? { width: Math.min(640, width * .33), height: Math.min(640, width * .33) }
     : wizardLottieFrame(asset, width, split);
+  const placeTypeBandHeight = !split && screen === 'place-type'
+    ? (windowHeight <= 700 ? 132 : 184)
+    : null;
+  const frame = placeTypeBandHeight && rawFrame.height > placeTypeBandHeight
+    ? { width: rawFrame.width * (placeTypeBandHeight / rawFrame.height), height: placeTypeBandHeight }
+    : rawFrame;
   const art = <View testID="wizard-illustration">
     <WizardLottie assetId={asset} {...frame} reducedMotion={reduced} loop={screen !== 'place-type' && screen !== 'location'} />
   </View>;
@@ -72,7 +78,7 @@ function Stage({ screen, unitId, placeName, unitCount = 1, scrollRef, children, 
         scrollEventThrottle={16}
       >
         <View ref={contentRef} collapsable={false}>
-          {!split ? <View style={s.artBand} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><WizardGrain />{art}</View> : null}
+          {!split ? <View style={[s.artBand, placeTypeBandHeight ? { height: placeTypeBandHeight, marginBottom: 4 } : null]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><WizardGrain />{art}</View> : null}
           {children}
         </View>
       </ScrollView>

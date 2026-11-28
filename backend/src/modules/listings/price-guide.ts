@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { LEBANON_AREA_SET } from "../../constants/lebanonAreas.js";
 import { PRICE_GUIDE_MIN_COMPS } from "../../constants/listings.js";
 import { listingResolved } from "../../db/schema/listing-resolved.js";
 import {
@@ -10,7 +9,7 @@ import {
 } from "../../db/schema/enums.js";
 
 export const priceGuideQuerySchema = z.object({
-  area: z.string().min(1).max(128).refine((v) => LEBANON_AREA_SET.has(v), "Unknown area"),
+  area: z.string().trim().min(1).max(128),
   spaceType: z.enum(spaceTypeEnum.enumValues),
   propertyType: z.enum(listingPropertyTypeEnum.enumValues),
   priceBasis: z.enum(priceBasisEnum.enumValues),

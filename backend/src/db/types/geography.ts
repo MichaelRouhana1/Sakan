@@ -16,3 +16,10 @@ export const geographyMultiLine = customType<{ data: string; driverData: string 
     return "geography(MultiLineString, 4326)";
   },
 });
+
+/** PostGIS geography MultiPolygon in WGS84 (COD-AB administrative boundaries). */
+export const geographyMultiPolygon = customType<{ data: string; driverData: string }>({
+  dataType() {
+    return "geography(MultiPolygon, 4326)";
+  },
+});

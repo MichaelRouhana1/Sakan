@@ -8,6 +8,7 @@ import { sharedDetailsSchema } from './listings.schemas.js';
 import { sharedPhotoSchema, ownerPlace } from './unit-publish.service.js';
 import { locationFields, sharedSqlValues } from './place-fields.js';
 import { settlePlaceInventory } from './inventory.service.js';
+import { locationCatalogService } from '../search/location-catalog.service.js';
 
 export const editPlaceSchema=z.object({details:sharedDetailsSchema,photos:z.array(sharedPhotoSchema).max(15),expectedUpdatedAt:z.string().datetime()});
 export async function editPlace(ownerId:string,id:string,input:z.infer<typeof editPlaceSchema>){
@@ -17,7 +18,8 @@ export async function editPlace(ownerId:string,id:string,input:z.infer<typeof ed
   if(!place)throw new NotFoundError('Apartment or building not found');
   if(new Date(String(place.updated_at)).toISOString()!==input.expectedUpdatedAt)throw new ConflictError('Shared details changed. Refresh before saving.');
   const details=input.details;
-  const values:Record<string,unknown>={...sharedSqlValues(details),...Object.fromEntries(Object.entries(locationFields).map(([key,col])=>[col,details[key as keyof typeof details]??null])),amenities:details.amenities};
+  const loc=await locationCatalogService.assertSelectableArea(details.area,tx);
+  const values:Record<string,unknown>={...sharedSqlValues(details),...Object.fromEntries(Object.entries(locationFields).map(([key,col])=>[col,details[key as keyof typeof details]??null])),area:loc.canonicalArea,city:loc.cityName.slice(0,64),location_id:loc.id,amenities:details.amenities};
   const hard=Object.values(locationFields).filter(col=>JSON.stringify(place[col]??null)!==JSON.stringify(values[col]??null));
   const [moved]=await tx.execute(sql`SELECT NOT ST_Equals(location::geometry,ST_GeomFromText(${details.locationWkt},4326)) AS moved FROM places WHERE id=${id}::uuid`);
   if(moved?.moved)hard.push('location' as typeof hard[number]);
