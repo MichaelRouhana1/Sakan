@@ -400,6 +400,16 @@ export class SearchResolver {
     };
   }
 
+  async resolveCanonicalRedirect(id: string, kind: 'street' | 'hood'): Promise<ResolvedLocation | null> {
+    if (kind !== 'hood') return null;
+    const [row] = await searchRows<{ canonicalId: string | null }>(
+      this.executor,
+      sql`SELECT to_jsonb(l)->>'canonical_location_id' AS "canonicalId" FROM search_locations l WHERE l.id = ${id} AND l.kind = 'hood' AND l.active LIMIT 1`,
+    );
+    if (!row?.canonicalId) return null;
+    return this.resolveById(row.canonicalId);
+  }
+
   async resolveNearLocation(id: string, kind: 'street' | 'hood'): Promise<NearbyLocation | null> {
     const [row] = await searchRows<NearbyLocation>(
       this.executor,

@@ -182,6 +182,7 @@ export function searchEntities(scope: 'defaults' | 'typed' | 'all', matchedLocat
           JOIN search_locations area ON area.id = l.parent_area_id
           JOIN search_locations city ON city.id = l.parent_city_id
           WHERE l.kind IN ('street', 'hood') AND l.active AND area.active AND city.active
+            AND (to_jsonb(l)->>'canonical_location_id') IS NULL
             ${scope === 'defaults' ? sql`AND false` : sql``}
             ${matchedLocationKeys ? sql`AND l.id IN (${matchedLocationKeys})` : sql``}
           UNION ALL

@@ -219,11 +219,11 @@ async function main() {
 
   try {
     const summary = await sql.begin(async (tx) => {
-      // Guard: OSM rows and OSM aliases must remain 100% untouched.
+      // Guard: OSM rows (excluding canonical_location_id redirect pointer) and OSM aliases must remain 100% untouched.
       const osmFingerprint = async () => {
         const [row] = await tx`
           SELECT
-            (SELECT md5(coalesce(string_agg(to_jsonb(l)::text, '|' ORDER BY l.id), '')) FROM search_locations l WHERE l.source = 'osm') AS locs,
+            (SELECT md5(coalesce(string_agg((to_jsonb(l) - 'canonical_location_id')::text, '|' ORDER BY l.id), '')) FROM search_locations l WHERE l.source = 'osm') AS locs,
             (SELECT md5(coalesce(string_agg(concat_ws(':', a.target_key, a.alias, a.source), '|' ORDER BY a.target_key, a.alias, a.source), '')) FROM search_aliases a WHERE a.source = 'osm') AS aliases
         `;
         return row;
@@ -708,7 +708,11 @@ async function main() {
       }
 
       // 8. Ensure all curated legacy spelling/Arabizi aliases (Achrafieh/Ashrafieh/2ashrafieh/الأشرفية, 7amra, etc.)
-      for (const [locationId, aliases] of Object.entries(LEGACY_CURATED_ALIASES)) {
+      // plus Tripoli Zahrieh spellings on canonical `loc:trablous-ez-zahrieh` even before OSM seed runs.
+      for (const [locationId, aliases] of Object.entries({
+        ...LEGACY_CURATED_ALIASES,
+        "loc:trablous-ez-zahrieh": ["Zahrieh", "El Zahrieh", "Az Zahrieh", "الزهرية", "الزاهرية"],
+      })) {
         for (const alias of aliases) {
           queueAlias(locationId, alias, null, "curated");
         }
@@ -755,7 +759,18 @@ async function main() {
         RETURNING p.id
       `;
 
-      // Verify OSM rows untouched
+      // 10. Reconcile the 10 duplicate OSM hoods (9 Beirut + Tripoli Zahrieh) onto their canonical
+      // gazetteer rows (`nbhd:*` / `loc:*`), copying any OSM aliases & setting `canonical_location_id`.
+      let osmHoodsMerged = 0;
+      const [hasReconcileFn] = await tx`
+        SELECT 1 AS ok FROM pg_proc WHERE proname = 'search_reconcile_osm_hood_merges' LIMIT 1
+      `;
+      if (hasReconcileFn) {
+        const [m] = await tx`SELECT search_reconcile_osm_hood_merges() AS merged`;
+        osmHoodsMerged = Number(m?.merged ?? 0);
+      }
+
+      // Verify OSM rows untouched (excluding canonical_location_id redirect link)
       const osmAfter = await osmFingerprint();
       if (osmBefore.locs !== osmAfter.locs || osmBefore.aliases !== osmAfter.aliases) {
         throw new Error("Aborting: OSM search_locations or search_aliases changed during gazetteer import");
@@ -786,6 +801,7 @@ async function main() {
         codabBeirutQuartersUpserted,
         legacyAreasEnriched,
         curatedNeighborhoodsUpserted,
+        osmHoodsMerged,
         aliasesInserted,
         placesBackfilled: placesBackfilled.length,
         countsByKind,

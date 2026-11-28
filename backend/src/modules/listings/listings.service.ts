@@ -237,7 +237,7 @@ export class ListingsService {
     genderRestrictions?: ListingPropertyFilters["genderRestrictions"];
   }): Promise<ListingsListResult> {
     const resolver = new SearchResolver(db);
-    const resolution = await resolver.resolveBrowse({
+    let resolution = await resolver.resolveBrowse({
       q: params.q,
       areas: params.areas,
       governorates: params.governorates,
@@ -245,7 +245,7 @@ export class ListingsService {
       city: params.city,
     });
     if (resolution.canonicalAreas?.length === 0) return {data:[],campuses:[],resolution};
-    const areas = resolution.canonicalAreas ?? [];
+    let areas = resolution.canonicalAreas ?? [];
     let universitySlugs = params.universitySlugs ?? [];
     const property: ListingPropertyFilters = {
       placeId: params.placeId,
@@ -262,21 +262,43 @@ export class ListingsService {
     const DEFAULT_RADIUS_KM = 2;
 
     if (params.nearLocation) {
-      const location = await resolver.resolveNearLocation(params.nearLocation.id, params.nearLocation.kind);
-      if (!location) throw new NotFoundError("This search location is no longer available");
-      const appliedRadiusMeters = Math.min(location.radiusMeters,
-        params.radiusKm != null ? Math.round(params.radiusKm * 1000) : location.radiusMeters);
-      const near = await listingsRepository.listActiveNearLocation(location.id, appliedRadiusMeters, areas, property, q);
-      if (near.length > 0) {
-        return { data: near, campuses: [], resolution: { ...resolution,
-          nearby: { ...location, appliedRadiusMeters, count: near.length, fallback: null } } };
+      // Redirect merged OSM `hood:*` links (e.g. `/search?locationId=hood:monot&kind=hood`)
+      // cleanly onto their canonical gazetteer `nbhd:*` / `loc:*` row.
+      const redirected = await resolver.resolveCanonicalRedirect(
+        params.nearLocation.id,
+        params.nearLocation.kind,
+      );
+      if (redirected) {
+        const nextAreas =
+          resolution.canonicalAreas === null
+            ? redirected.canonicalAreas
+            : resolution.canonicalAreas.filter((a) => redirected.canonicalAreas.includes(a));
+        resolution = {
+          ...resolution,
+          canonicalAreas: nextAreas,
+          locations: [
+            ...new Map([...resolution.locations, redirected].map((l) => [l.id, l])).values(),
+          ],
+        };
+        if (nextAreas.length === 0) return { data: [], campuses: [], resolution };
+        areas = nextAreas;
+      } else {
+        const location = await resolver.resolveNearLocation(params.nearLocation.id, params.nearLocation.kind);
+        if (!location) throw new NotFoundError("This search location is no longer available");
+        const appliedRadiusMeters = Math.min(location.radiusMeters,
+          params.radiusKm != null ? Math.round(params.radiusKm * 1000) : location.radiusMeters);
+        const near = await listingsRepository.listActiveNearLocation(location.id, appliedRadiusMeters, areas, property, q);
+        if (near.length > 0) {
+          return { data: near, campuses: [], resolution: { ...resolution,
+            nearby: { ...location, appliedRadiusMeters, count: near.length, fallback: null } } };
+        }
+        const parentAreas = areas.length ? areas.filter(area => area === location.canonicalArea) : [location.canonicalArea];
+        const data = parentAreas.length
+          ? await listingsRepository.listActiveByAreas(parentAreas, params.sort ?? "newest", property, q)
+          : [];
+        return { data, campuses: [], resolution: { ...resolution, nearby: { ...location, appliedRadiusMeters, count: 0,
+          fallback: { canonicalArea: location.canonicalArea, label: location.parentLabel, count: data.length } } } };
       }
-      const parentAreas = areas.length ? areas.filter(area => area === location.canonicalArea) : [location.canonicalArea];
-      const data = parentAreas.length
-        ? await listingsRepository.listActiveByAreas(parentAreas, params.sort ?? "newest", property, q)
-        : [];
-      return { data, campuses: [], resolution: { ...resolution, nearby: { ...location, appliedRadiusMeters, count: 0,
-        fallback: { canonicalArea: location.canonicalArea, label: location.parentLabel, count: data.length } } } };
     }
 
     if (params.campusId) {

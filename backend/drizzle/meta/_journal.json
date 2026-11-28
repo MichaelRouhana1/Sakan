@@ -344,6 +344,13 @@
       "when": 1796300000000,
       "tag": "0048_lebanon_locations_gazetteer",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0049_merge_duplicate_osm_hoods",
+      "breakpoints": true
     }
   ]
 }

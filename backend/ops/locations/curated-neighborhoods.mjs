@@ -125,7 +125,7 @@ export const LEGACY_URBAN_NEIGHBORHOOD_META = {
  * uncommon French spellings; the original COD-AB name is always preserved as an alias.
  */
 export const CODAB_ADM3_DISPLAY_OVERRIDES = {
-  "10110": { nameEn: "Ain El Mreisseh", nameAr: "عين المريسة", aliases: ["Ain el-Mreisseh", "Ayn El Mreisseh", "Ain Mreisseh"] },
+  "10110": { nameEn: "Ain El Mreisseh", nameAr: "عين المريسة", aliases: ["Ain el-Mreisseh", "Ayn El Mrayseh", "Ain Mreisseh", "Aïn el-Mraïsse", "Ain Al Mraiseh", "Ain Al-Mreissé"] },
   "10210": { nameEn: "Moussaitbeh", nameAr: "المصيطبة", aliases: ["Moussaytbeh", "Msaytbeh", "Mousseitbeh"] },
   "10250": { nameEn: "Minet El Hosn", nameAr: "ميناء الحصن", aliases: ["Minet el-Hosn", "Mina El Hosn"] },
   "10310": { nameEn: "Mazraa", nameAr: "المزرعة", aliases: ["Al Mazraa", "El Mazraa"] },
@@ -154,18 +154,18 @@ export const CURATED_URBAN_NEIGHBORHOODS = [
   // Beirut student neighborhoods
   { slug: "bliss", nameEn: "Bliss", nameAr: "بليس", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8998, lng: 35.4816, aliases: ["Bliss Street", "AUB", "شارع بليس"] },
   { slug: "clemenceau", nameEn: "Clemenceau", nameAr: "كليمنصو", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8977, lng: 35.4926, aliases: ["Clemenceau Beirut", "كليمنصو بيروت"] },
-  { slug: "kantari", nameEn: "Kantari", nameAr: "القنطاري", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8959, lng: 35.4959, aliases: ["Qantari", "Al Kantari", "قنطاري"] },
+  { slug: "kantari", nameEn: "Kantari", nameAr: "القنطاري", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8959, lng: 35.4959, aliases: ["Qantari", "Al Kantari", "Al Qantari", "قنطاري"] },
   { slug: "koreitem", nameEn: "Koreitem", nameAr: "قريطم", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8926, lng: 35.4792, aliases: ["Qoraytem", "Qoreitem", "Koraytem", "LAU", "قريطم"] },
   { slug: "manara", nameEn: "Manara", nameAr: "المنارة", cityId: "city:beirut", districtPcode: "LB11", lat: 33.9006, lng: 35.4718, aliases: ["Al Manara", "El Manara", "منارة"] },
-  { slug: "raouche", nameEn: "Raouche", nameAr: "الروشة", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8898, lng: 35.4728, aliases: ["Rawche", "Rawsheh", "Raouché", "روشة"] },
-  { slug: "tallet-el-khayat", nameEn: "Tallet El Khayat", nameAr: "تلة الخياط", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8861, lng: 35.4867, aliases: ["Tallet Al Khayat", "Tallet Khayat"] },
+  { slug: "raouche", nameEn: "Raouche", nameAr: "الروشة", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8898, lng: 35.4728, aliases: ["Raoucheh", "Rawche", "Rawsheh", "Raouché", "روشة"] },
+  { slug: "tallet-el-khayat", nameEn: "Tallet El Khayat", nameAr: "تلة الخياط", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8861, lng: 35.4867, aliases: ["Tallet Al Khayat", "Tallet Khayat", "Talat El Khayat", "تلة الخيّاط"] },
   { slug: "mar-elias", nameEn: "Mar Elias", nameAr: "مار الياس", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8842, lng: 35.4932, aliases: ["Mar Ilyas", "مار إلياس"] },
   { slug: "sanayeh", nameEn: "Sanayeh", nameAr: "الصنائع", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8935, lng: 35.4902, aliases: ["Al Sanayeh", "صنائع"] },
   { slug: "monot", nameEn: "Monot", nameAr: "مونو", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8919, lng: 35.5094, aliases: ["Monnot", "Monot Street", "شارع مونو"] },
   { slug: "sodeco", nameEn: "Sodeco", nameAr: "سوديكو", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8886, lng: 35.5103, aliases: ["Sodeco Square", "USJ"] },
   { slug: "sassine", nameEn: "Sassine", nameAr: "ساسين", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8885, lng: 35.5186, aliases: ["Sassine Square", "ساحة ساسين"] },
   { slug: "geitawi", nameEn: "Geitawi", nameAr: "الجعيتاوي", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8952, lng: 35.5236, aliases: ["Jeitawi", "Geitaoui", "جعيتاوي"] },
-  { slug: "sioufi", nameEn: "Sioufi", nameAr: "السيوفي", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8855, lng: 35.5245, aliases: ["Al Sioufi", "سيوفي"] },
+  { slug: "sioufi", nameEn: "Sioufi", nameAr: "السيوفي", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8855, lng: 35.5245, aliases: ["Syoufi", "Al Sioufi", "سيوفي"] },
   { slug: "tabaris", nameEn: "Tabaris", nameAr: "تباريس", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8924, lng: 35.5146, aliases: ["Tabaris Square"] },
   { slug: "corniche-el-mazraa", nameEn: "Corniche El Mazraa", nameAr: "كورنيش المزرعة", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8824, lng: 35.4962, aliases: ["Kornish El Mazraa"] },
   { slug: "cola", nameEn: "Cola", nameAr: "الكولا", cityId: "city:beirut", districtPcode: "LB11", lat: 33.8764, lng: 35.4959, aliases: ["Al Cola", "كولا"] },

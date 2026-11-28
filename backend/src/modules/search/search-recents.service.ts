@@ -34,14 +34,22 @@ export class SearchRecentsService {
     return this.database.transaction(async tx => {
       // Serialize an account's writes so concurrent selections cannot exceed eight.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${userId},0))`);
+      let effective = item;
+      if (item.type === 'hood') {
+        const [canon] = await searchRows<{ id: string; kind: SearchRecentInput['type'] }>(
+          tx,
+          sql`SELECT c.id, c.kind::text AS kind FROM search_locations o JOIN search_locations c ON c.id = (to_jsonb(o)->>'canonical_location_id') WHERE o.id = ${item.id} AND o.kind = 'hood' AND c.active LIMIT 1`,
+        );
+        if (canon) effective = { type: canon.kind, id: canon.id };
+      }
       const [entity] = await searchRows<Entity>(
         tx,
-        sql`${searchEntities('all', sql`SELECT ${item.id}::text`)}
-        SELECT * FROM entities WHERE "targetKey"=${targetKey(item)} AND type=${item.type}`,
+        sql`${searchEntities('all', sql`SELECT ${effective.id}::text`)}
+        SELECT * FROM entities WHERE "targetKey"=${targetKey(effective)} AND type=${effective.type}`,
       );
       if (!entity) throw new NotFoundError('This search location is no longer available');
       await tx.execute(sql`INSERT INTO user_search_recents(user_id,entity_type,entity_id,last_selected_at)
-        VALUES (${userId}::uuid,${item.type},${item.id},clock_timestamp())
+        VALUES (${userId}::uuid,${effective.type},${effective.id},clock_timestamp())
         ON CONFLICT(user_id,entity_type,entity_id) DO UPDATE SET last_selected_at=excluded.last_selected_at`);
       await tx.execute(sql`DELETE FROM user_search_recents WHERE user_id=${userId}::uuid AND (entity_type,entity_id) NOT IN (
         SELECT entity_type,entity_id FROM user_search_recents WHERE user_id=${userId}::uuid

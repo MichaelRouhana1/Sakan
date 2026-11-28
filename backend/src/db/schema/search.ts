@@ -52,6 +52,7 @@ export const searchLocations = pgTable('search_locations', {
   geom: geographyMultiLine('geom'),
   osmIds: text('osm_ids').array(),
   multiArea: boolean('multi_area').notNull().default(false),
+  canonicalLocationId: text('canonical_location_id').references((): AnyPgColumn => searchLocations.id, { onDelete: 'set null' }),
 }, t => [
   unique('search_locations_kind_slug_uq').on(t.kind, t.slug),
   unique('search_locations_id_kind_uq').on(t.id, t.kind),
@@ -68,6 +69,7 @@ export const searchLocations = pgTable('search_locations', {
   index('search_locations_parent_id_idx').on(t.parentId),
   index('search_locations_governorate_id_idx').on(t.governorateId),
   index('search_locations_district_id_idx').on(t.districtId),
+  index('search_locations_canonical_location_id_idx').on(t.canonicalLocationId),
   index('search_locations_geom_idx').using('gist', t.geom),
   index('search_locations_center_gist').using('gist', t.center),
   index('search_locations_boundary_gist').using('gist', t.boundary),
