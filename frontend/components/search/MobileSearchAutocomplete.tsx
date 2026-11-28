@@ -66,21 +66,21 @@ import {
 const PRESS_EASE = Easing.bezier(0.2, 0, 0, 1);
 // Middle ground between v2 (~240ms, too fast) and v3 (~485ms, too slow):
 // open reaches 95% in ~355ms, close in ~300ms.
+// Uses Reanimated 4's `energyThreshold` (2.5e-5 = sub-pixel <0.3pt rest) instead of
+// default 6e-9 so close hands back to the real bar right at ~480ms with zero hang.
 const OPEN_SPRING = {
   mass: 1,
   stiffness: 180,
-  damping: 27,
+  damping: 26.85,
   overshootClamping: true,
-  restDisplacementThreshold: 0.0005,
-  restSpeedThreshold: 0.004,
+  energyThreshold: 2.5e-5,
 };
 const CLOSE_SPRING = {
   mass: 1,
   stiffness: 250,
-  damping: 32,
+  damping: 31.65,
   overshootClamping: true,
-  restDisplacementThreshold: 0.0005,
-  restSpeedThreshold: 0.004,
+  energyThreshold: 2.5e-5,
 };
 const BACK_ICON_SPRING = { damping: 18, stiffness: 180, mass: 0.85 };
 const REDUCED_OPEN_MS = 220;
@@ -238,6 +238,40 @@ export function MobileSearchAutocomplete({
       : variant === 'pill'
         ? '#ea3f4a'
         : '#e5e7eb';
+  const hasExplicitBorderBottom =
+    typeof flatLauncherStyle.borderBottomWidth === 'number';
+  const restingBorderBottomWidth =
+    typeof flatLauncherStyle.borderBottomWidth === 'number'
+      ? flatLauncherStyle.borderBottomWidth
+      : restingBorderWidth;
+  const restingBorderBottomColor =
+    typeof flatLauncherStyle.borderBottomColor === 'string'
+      ? flatLauncherStyle.borderBottomColor
+      : undefined;
+  const restingShadowColor =
+    typeof flatLauncherStyle.shadowColor === 'string'
+      ? flatLauncherStyle.shadowColor
+      : '#000000';
+  const restingShadowOpacity =
+    typeof flatLauncherStyle.shadowOpacity === 'number'
+      ? flatLauncherStyle.shadowOpacity
+      : 0;
+  const restingShadowRadius =
+    typeof flatLauncherStyle.shadowRadius === 'number'
+      ? flatLauncherStyle.shadowRadius
+      : 0;
+  const restingShadowOffsetX =
+    typeof flatLauncherStyle.shadowOffset?.width === 'number'
+      ? flatLauncherStyle.shadowOffset.width
+      : 0;
+  const restingShadowOffsetY =
+    typeof flatLauncherStyle.shadowOffset?.height === 'number'
+      ? flatLauncherStyle.shadowOffset.height
+      : 0;
+  const restingElevation =
+    typeof flatLauncherStyle.elevation === 'number'
+      ? flatLauncherStyle.elevation
+      : 0;
 
   // UI-thread Reanimated shared values
   const pressScale = useSharedValue(1);
@@ -252,6 +286,16 @@ export function MobileSearchAutocomplete({
   const targetH = useSharedValue(dimensions.height);
   const topInsetSV = useSharedValue(insets.top);
   const isReducedSV = useSharedValue(reduced ? 1 : 0);
+  const restingBorderWidthSV = useSharedValue(restingBorderWidth);
+  const hasExplicitBorderBottomSV = useSharedValue(
+    hasExplicitBorderBottom ? 1 : 0,
+  );
+  const restingBorderBottomWidthSV = useSharedValue(restingBorderBottomWidth);
+  const restingShadowOpacitySV = useSharedValue(restingShadowOpacity);
+  const restingShadowRadiusSV = useSharedValue(restingShadowRadius);
+  const restingShadowOffsetXSV = useSharedValue(restingShadowOffsetX);
+  const restingShadowOffsetYSV = useSharedValue(restingShadowOffsetY);
+  const restingElevationSV = useSharedValue(restingElevation);
 
   // Single phase-locked morph driver (0 = bar, 1 = open search page)
   const morphProgress = useSharedValue(0);
@@ -263,7 +307,28 @@ export function MobileSearchAutocomplete({
     targetH.value = dimensions.height;
     topInsetSV.value = insets.top;
     isReducedSV.value = reduced ? 1 : 0;
-  }, [dimensions.width, dimensions.height, insets.top, reduced]);
+    restingBorderWidthSV.value = restingBorderWidth;
+    hasExplicitBorderBottomSV.value = hasExplicitBorderBottom ? 1 : 0;
+    restingBorderBottomWidthSV.value = restingBorderBottomWidth;
+    restingShadowOpacitySV.value = restingShadowOpacity;
+    restingShadowRadiusSV.value = restingShadowRadius;
+    restingShadowOffsetXSV.value = restingShadowOffsetX;
+    restingShadowOffsetYSV.value = restingShadowOffsetY;
+    restingElevationSV.value = restingElevation;
+  }, [
+    dimensions.width,
+    dimensions.height,
+    insets.top,
+    reduced,
+    restingBorderWidth,
+    hasExplicitBorderBottom,
+    restingBorderBottomWidth,
+    restingShadowOpacity,
+    restingShadowRadius,
+    restingShadowOffsetX,
+    restingShadowOffsetY,
+    restingElevation,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -411,7 +476,7 @@ export function MobileSearchAutocomplete({
       Keyboard.dismiss();
       input.current?.blur();
 
-      const safetyMs = reduced ? REDUCED_CLOSE_MS + 140 : 950;
+      const safetyMs = reduced ? REDUCED_CLOSE_MS + 140 : 680;
       if (closeSafetyTimer.current) clearTimeout(closeSafetyTimer.current);
       closeSafetyTimer.current = setTimeout(unmountModalAfterRestore, safetyMs);
 
@@ -433,7 +498,11 @@ export function MobileSearchAutocomplete({
           easing: PRESS_EASE,
         });
         morphProgress.value = withSpring(0, CLOSE_SPRING, (finished) => {
-          if (finished) runOnJS(unmountModalAfterRestore)();
+          if (finished) {
+            // Flip on UI thread immediately so real bar + shadow swap on the exact settling VSync frame
+            launcherHiddenSV.value = 0;
+            runOnJS(unmountModalAfterRestore)();
+          }
         });
       });
     },
@@ -560,7 +629,9 @@ export function MobileSearchAutocomplete({
     };
   });
 
-  const morphCardStyle = useAnimatedStyle(() => {
+  // Outer shadow wrapper has NO overflow:'hidden' so iOS CALayer & Android elevation
+  // render the real drop shadow throughout open/close and match the resting bar 1:1 at p=0.
+  const morphShadowStyle = useAnimatedStyle(() => {
     if (isReducedSV.value > 0.5) {
       return {
         left: 0,
@@ -568,13 +639,15 @@ export function MobileSearchAutocomplete({
         width: targetW.value,
         height: targetH.value,
         borderRadius: 0,
-        borderWidth: 0,
         opacity: reducedOpacity.value,
         shadowOpacity: 0,
+        shadowRadius: 0,
+        shadowOffset: { width: 0, height: 0 },
         elevation: 0,
       };
     }
     const p = morphProgress.value;
+    const activeGate = launcherHiddenSV.value;
     const x0 = anchorX.value - modalOriginX.value;
     const y0 = anchorY.value - modalOriginY.value;
     const w0 = anchorW.value;
@@ -589,6 +662,10 @@ export function MobileSearchAutocomplete({
             [ANDROID_FLIGHT_CORNER_RADIUS, 0],
             Extrapolation.CLAMP,
           );
+    const restOpacity = restingShadowOpacitySV.value;
+    const restRadius = restingShadowRadiusSV.value;
+    const restOffsetY = restingShadowOffsetYSV.value;
+    const restElevation = restingElevationSV.value;
     return {
       left: interpolate(p, [0, 1], [x0, 0], Extrapolation.CLAMP),
       top: interpolate(p, [0, 1], [y0, 0], Extrapolation.CLAMP),
@@ -600,26 +677,85 @@ export function MobileSearchAutocomplete({
         [r0, targetCornerRadius],
         Extrapolation.CLAMP,
       ),
+      opacity: activeGate,
+      shadowOpacity:
+        activeGate *
+        interpolate(
+          p,
+          [0, 0.18, 0.85, 1],
+          [restOpacity, Math.max(restOpacity, 0.2), 0.14, 0],
+          Extrapolation.CLAMP,
+        ),
+      shadowRadius: interpolate(
+        p,
+        [0, 0.18, 0.85, 1],
+        [restRadius, Math.max(restRadius, 20), 18, 0],
+        Extrapolation.CLAMP,
+      ),
+      shadowOffset: {
+        width: restingShadowOffsetXSV.value,
+        height: interpolate(
+          p,
+          [0, 0.18, 1],
+          [restOffsetY, Math.max(restOffsetY, 8), 0],
+          Extrapolation.CLAMP,
+        ),
+      },
+      elevation:
+        activeGate *
+        interpolate(
+          p,
+          [0, 0.18, 0.85, 1],
+          [restElevation, Math.max(restElevation, 12), 8, 0],
+          Extrapolation.CLAMP,
+        ),
+    };
+  });
+
+  const morphClipStyle = useAnimatedStyle(() => {
+    if (isReducedSV.value > 0.5) {
+      return {
+        borderRadius: 0,
+        borderWidth: 0,
+      };
+    }
+    const p = morphProgress.value;
+    const r0 = anchorH.value / 2;
+    const targetCornerRadius =
+      Platform.OS === 'ios'
+        ? IOS_SCREEN_CORNER_RADIUS
+        : interpolate(
+            p,
+            [0.88, 1],
+            [ANDROID_FLIGHT_CORNER_RADIUS, 0],
+            Extrapolation.CLAMP,
+          );
+    const baseStyle = {
+      borderRadius: interpolate(
+        p,
+        [0, 1],
+        [r0, targetCornerRadius],
+        Extrapolation.CLAMP,
+      ),
       borderWidth: interpolate(
         p,
         [0, 0.25],
-        [restingBorderWidth, 0],
-        Extrapolation.CLAMP,
-      ),
-      opacity: 1,
-      shadowOpacity: interpolate(
-        p,
-        [0, 0.12, 0.88, 1],
-        [0.14, 0.22, 0.16, 0],
-        Extrapolation.CLAMP,
-      ),
-      elevation: interpolate(
-        p,
-        [0, 0.12, 0.88, 1],
-        [6, 16, 10, 0],
+        [restingBorderWidthSV.value, 0],
         Extrapolation.CLAMP,
       ),
     };
+    if (hasExplicitBorderBottomSV.value > 0.5) {
+      return {
+        ...baseStyle,
+        borderBottomWidth: interpolate(
+          p,
+          [0, 0.25],
+          [restingBorderBottomWidthSV.value, 0],
+          Extrapolation.CLAMP,
+        ),
+      };
+    }
+    return baseStyle;
   });
 
   const launcherGhostStyle = useAnimatedStyle(() => {
@@ -630,9 +766,15 @@ export function MobileSearchAutocomplete({
       [anchorH.value, targetH.value],
       Extrapolation.CLAMP,
     );
+    const bw = interpolate(
+      p,
+      [0, 0.25],
+      [restingBorderWidthSV.value, 0],
+      Extrapolation.CLAMP,
+    );
     return {
-      width: anchorW.value,
-      height: anchorH.value,
+      width: Math.max(0, anchorW.value - 2 * bw),
+      height: Math.max(0, anchorH.value - 2 * bw),
       opacity:
         isReducedSV.value > 0.5
           ? 0
@@ -992,17 +1134,27 @@ export function MobileSearchAutocomplete({
             ]}
           />
 
-          {/* Shared morphing white card (animates from measured bar rect -> full screen) */}
+          {/* Outer shadow wrapper (overflow: visible) + inner clip shell (overflow: hidden) */}
           <Animated.View
-            accessibilityViewIsModal
-            accessibilityLabel="Search Lebanon"
             style={[
-              styles.morphShell,
-              { borderColor: restingBorderColor },
-              morphCardStyle,
+              styles.morphShadowWrap,
+              { shadowColor: restingShadowColor },
+              morphShadowStyle,
             ]}
           >
-            {/* Fixed-size inner search page frame -> zero Yoga relayout during morph */}
+            <Animated.View
+              accessibilityViewIsModal
+              accessibilityLabel="Search Lebanon"
+              style={[
+                styles.morphClipShell,
+                { borderColor: restingBorderColor },
+                restingBorderBottomColor
+                  ? { borderBottomColor: restingBorderBottomColor }
+                  : null,
+                morphClipStyle,
+              ]}
+            >
+              {/* Fixed-size inner search page frame -> zero Yoga relayout during morph */}
             <Animated.View
               style={[
                 styles.innerPageFrame,
@@ -1288,6 +1440,7 @@ export function MobileSearchAutocomplete({
                 />
               </View>
             </Animated.View>
+            </Animated.View>
           </Animated.View>
         </View>
       </Modal>
@@ -1304,13 +1457,18 @@ const styles = StyleSheet.create({
   androidFrostedWash: {
     backgroundColor: 'rgba(240, 242, 246, 0.92)',
   },
-  morphShell: {
+  morphShadowWrap: {
     position: 'absolute',
     backgroundColor: '#fff',
+  },
+  morphClipShell: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: '#fff',
     overflow: 'hidden',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 22,
   },
   innerPageFrame: {
     position: 'absolute',
