@@ -77,7 +77,44 @@ const envSchema = z.object({
   /** Clerk secret key for verifying session JWTs on protected routes. */
   CLERK_SECRET_KEY: z.string().min(1).optional(),
   CLERK_PUBLISHABLE_KEY: z.string().optional(),
+  /** Service availability mode exposed via GET /status (no DB required). */
+  SERVICE_STATUS: z.preprocess(
+    emptyToUndef,
+    z.enum(["ok", "degraded", "maintenance"]).default("ok"),
+  ),
+  /** Optional human-readable banner copy shown when SERVICE_STATUS !== "ok". */
+  SERVICE_STATUS_MESSAGE: z.preprocess(
+    emptyToUndef,
+    z.string().trim().min(1).max(280).optional(),
+  ),
 });
+
+export type ServiceStatusKind = "ok" | "degraded" | "maintenance";
+
+export type ServiceStatusPayload = {
+  status: ServiceStatusKind;
+  message?: string;
+};
+
+const serviceStatusSchema = z.preprocess(
+  emptyToUndef,
+  z.enum(["ok", "degraded", "maintenance"]).default("ok"),
+);
+
+export function getServiceStatus(
+  raw: NodeJS.ProcessEnv = process.env,
+): ServiceStatusPayload {
+  const parsedStatus = serviceStatusSchema.safeParse(raw.SERVICE_STATUS);
+  const status: ServiceStatusKind = parsedStatus.success ? parsedStatus.data : "ok";
+  const rawMessage =
+    typeof raw.SERVICE_STATUS_MESSAGE === "string"
+      ? raw.SERVICE_STATUS_MESSAGE.trim().slice(0, 280)
+      : "";
+  if (status !== "ok" && rawMessage.length > 0) {
+    return { status, message: rawMessage };
+  }
+  return { status };
+}
 
 export type Env = z.infer<typeof envSchema>;
 
