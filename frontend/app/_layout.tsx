@@ -6,7 +6,8 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect } from "react";
-import { Platform, View } from "react-native";
+import { Platform, useWindowDimensions, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as SecureStore from "expo-secure-store";
 import { Ionicons } from "@expo/vector-icons";
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold } from "@expo-google-fonts/dm-sans";
@@ -36,6 +37,8 @@ import {
   AppErrorBoundary,
   DevCrashTrigger,
 } from "@/components/network/AppErrorBoundary";
+import { MobileListingTransitionHost } from "@/components/listings/detail/MobileListingTransitionHost";
+import { isMobileListingTransitionViewport } from "@/features/listings/mobileListingTransitionStore";
 
 export { RouteErrorBoundary as ErrorBoundary } from "@/components/network/AppErrorBoundary";
 
@@ -119,6 +122,9 @@ export default function RootLayout() {
 
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
+  const { width } = useWindowDimensions();
+  const isMobileWeb =
+    Platform.OS === "web" && isMobileListingTransitionViewport(width);
   const rootShellStyle =
     Platform.OS === "web"
       ? ({
@@ -129,6 +135,23 @@ function RootLayoutNav() {
         } as object)
       : { flex: 1 };
 
+  const stackContent = (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: "fade",
+        gestureEnabled: false,
+      }}
+    >
+      <Stack.Screen name="index" />
+      <Stack.Screen name="(renter)" />
+      <Stack.Screen name="(poster)" />
+      <Stack.Screen name="hosting" />
+      <Stack.Screen name="campus" />
+      <Stack.Screen name="admin" />
+    </Stack>
+  );
+
   return (
     <SearchRecentsProvider>
       <NotificationBootstrap />
@@ -138,20 +161,15 @@ function RootLayoutNav() {
           <OfflineStatusBar />
           <ServiceStatusBanner />
           <View style={{ flex: 1, minHeight: 0 }}>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation: "fade",
-                gestureEnabled: false,
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="(renter)" />
-              <Stack.Screen name="(poster)" />
-              <Stack.Screen name="hosting" />
-              <Stack.Screen name="campus" />
-              <Stack.Screen name="admin" />
-            </Stack>
+            {isMobileWeb ? (
+              <GestureHandlerRootView style={{ flex: 1, minHeight: 0 }}>
+                <MobileListingTransitionHost>
+                  {stackContent}
+                </MobileListingTransitionHost>
+              </GestureHandlerRootView>
+            ) : (
+              stackContent
+            )}
           </View>
         </View>
       </ThemeProvider>
