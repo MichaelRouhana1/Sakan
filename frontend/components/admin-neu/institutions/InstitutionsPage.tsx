@@ -1,5 +1,8 @@
 import { Link } from "expo-router";
 import { Plus } from "lucide-react-native";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { DashboardSkeleton } from "@/components/network/SkeletonPulse";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { H } from "../h";
 import { NeuButton, NeuSurface } from "../NeuPrimitives";
 import { CampusFormDialog } from "./CampusFormDialog";
@@ -11,6 +14,14 @@ import { useAdminInstitutions } from "./useAdminInstitutions";
 
 export function InstitutionsPage() {
   const state = useAdminInstitutions();
+  const connection = useConnectionLoadState({
+    isLoading: state.status === "loading",
+    isError: state.status === "error",
+    error: state.error,
+    fetchStatus: state.fetchStatus,
+    hasData: state.hasData,
+    onRetry: () => state.retry(),
+  });
 
   return (
     <H className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
@@ -67,29 +78,24 @@ export function InstitutionsPage() {
         </H>
       ) : null}
 
-      {state.status === "loading" ? (
-        <NeuSurface inset className="px-6 py-16 text-center text-sm text-clay-700">
-          Loading institutions…
+      {connection.phase === "skeleton" ? (
+        <DashboardSkeleton statCount={4} rows={4} />
+      ) : null}
+
+      {connection.phase === "offline_error" ||
+      connection.phase === "server_error" ||
+      connection.phase === "client_error" ? (
+        <NeuSurface inset className="px-6 py-8">
+          <ConnectionErrorState
+            variant={
+              connection.phase === "offline_error" ? "offline" : "server_error"
+            }
+            onAction={() => void connection.handleRetry()}
+          />
         </NeuSurface>
       ) : null}
 
-      {state.status === "error" ? (
-        <NeuSurface inset className="px-6 py-16 text-center">
-          <H as="p" className="font-display text-lg font-semibold text-clay-900">
-            Could not load institutions
-          </H>
-          <H as="p" className="mx-auto mt-2 max-w-sm text-sm text-clay-700">
-            {state.errorMessage ?? "Unknown error"}
-          </H>
-          <H className="mt-4 flex justify-center">
-            <NeuButton tone="moss" onClick={state.retry}>
-              Retry
-            </NeuButton>
-          </H>
-        </NeuSurface>
-      ) : null}
-
-      {state.status === "ready" ? (
+      {connection.phase === "ready" ? (
         <>
           <H className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Kpi

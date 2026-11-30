@@ -37,6 +37,9 @@ import {
 import { useRegisterMobileFeedScroller } from "@/features/listings/mobileListingTransitionStore";
 import { ListingResultCard } from "@/components/web/ListingResultCard";
 import { WebEmptyState } from "@/components/web/WebEmptyState";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ContentFadeReveal, MobileSearchSkeleton } from "@/components/network/SkeletonPulse";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { isSearchLocationError } from '@/features/search/locationError';
 import { UnknownLocationState } from '@/components/search/UnknownLocationState';
 import { SearchAutocomplete } from "@/components/search/SearchAutocomplete";
@@ -305,11 +308,20 @@ export default function RenterSearchScreen() {
 
   const listingsQuery = useSearchListings(listFilters, viewMode === "map");
   const [pullRefreshing, setPullRefreshing] = useState(false);
+  const locationError = isSearchLocationError(listingsQuery.error);
+  const connection = useConnectionLoadState({
+    isLoading: listingsQuery.isLoading,
+    isError: listingsQuery.isError && !locationError,
+    error: listingsQuery.error,
+    fetchStatus: listingsQuery.fetchStatus,
+    hasData: listingsQuery.data !== undefined,
+    onRetry: () => listingsQuery.refetch({ cancelRefetch: false }),
+  });
   const refreshFromPull = async () => {
     // iOS moves the list when the native refresh control starts programmatically.
     setPullRefreshing(true);
     try {
-      await listingsQuery.refetch({ cancelRefetch: false });
+      await connection.handleRetry();
     } finally {
       setPullRefreshing(false);
     }
@@ -724,27 +736,30 @@ export default function RenterSearchScreen() {
             ) : null}
           </Modal>
         </Modal>
-      ) : listingsQuery.isLoading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator color={Studently.color.primary} size="large" />
-          <LText style={{ marginTop: 12 }} tone="muted">
-            Finding student homes...
-          </LText>
-        </View>
-      ) : isSearchLocationError(listingsQuery.error) ? (
+      ) : connection.phase === "skeleton" ? (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 90 + insets.bottom }}
+        >
+          <MobileSearchSkeleton count={3} />
+        </ScrollView>
+      ) : locationError ? (
         <View style={styles.centerContainer}>
           <UnknownLocationState onClear={() => { setSearchVal(browse.filters.q ?? ''); setFocusPoint(null); browse.clearLocation(); }} />
         </View>
-      ) : listingsQuery.isError ? (
-        <View style={styles.centerContainer}>
-          <WebEmptyState
-            icon="cloud-offline-outline"
-            title="Couldn’t load listings"
-            message="Check your internet connection and try again."
-            actionLabel="Retry"
-            onAction={() => void listingsQuery.refetch()}
+      ) : connection.phase === "offline_error" ||
+        connection.phase === "server_error" ||
+        connection.phase === "client_error" ? (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+          contentContainerStyle={styles.connectionErrorScroll}
+        >
+          <ConnectionErrorState
+            variant={connection.phase === "offline_error" ? "offline" : "server_error"}
+            onAction={() => void connection.handleRetry()}
           />
-        </View>
+        </ScrollView>
       ) : processedListings.length === 0 ? (
         <ScrollView contentContainerStyle={{padding:20}}>
           {deferredPrefs ? <MatchSummaryBar prefs={deferredPrefs} count={0} widening={widening} onEdit={openMatcher} onStop={browse.stop} onClear={clearAllFilters} onMatch={()=>setSort("match")} matching={matching} loading={false} focusRevision={browse.applyRevision} /> : null}
@@ -763,6 +778,7 @@ export default function RenterSearchScreen() {
           onLayout={feedScroller.onStageLayout}
           style={styles.listFadeWrap}
         >
+        <ContentFadeReveal style={styles.listFadeWrap}>
         <HideIosTabScrollFade style={styles.listFadeWrap}>
         <FlatList
           ref={carouselScroll.listRef}
@@ -823,11 +839,12 @@ export default function RenterSearchScreen() {
           onRefresh={refreshFromPull}
         />
         </HideIosTabScrollFade>
+        </ContentFadeReveal>
         </View>
       )}
 
-      {/* FLOATING MAP TOGGLE — list only; map has its own List pill in the Modal */}
-      {viewMode === "list" ? (
+      {/* FLOATING MAP TOGGLE — list only; hidden while loading skeletons or connection errors */}
+      {viewMode === "list" && connection.phase === "ready" ? (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Show map view"
@@ -1122,6 +1139,10 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
+  },
+  connectionErrorScroll: {
+    flexGrow: 1,
+    justifyContent: "flex-start",
   },
   listFadeWrap: {
     flex: 1,

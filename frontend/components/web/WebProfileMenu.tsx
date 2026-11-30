@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import { StudentlyAuthModal } from "@/components/auth/StudentlyAuthModal";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
+import { useNetwork } from "@/features/network/NetworkProvider";
 
 type Props = {
   /** User initial for letter avatar; omit for generic person icon */
@@ -23,6 +24,7 @@ export function WebProfileMenu({
   
   const router = useRouter();
   const { isSignedIn, hasClerkSession, user, logout } = useAuthSession();
+  const { isOffline } = useNetwork();
   const [menuOpen, setMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const anchorRef = useRef<View>(null);
@@ -183,9 +185,14 @@ export function WebProfileMenu({
                 <>
                   <View style={styles.menuDivider} />
                   <Pressable
+                    disabled={isOffline}
+                    accessibilityRole="button"
+                    accessibilityLabel={isOffline ? "Logout, unavailable while offline" : "Logout"}
+                    accessibilityState={{ disabled: isOffline }}
                     style={({ pressed }) => [
                       styles.menuItem,
-                      pressed && styles.menuItemHover,
+                      !isOffline && pressed && styles.menuItemHover,
+                      isOffline && styles.menuItemDisabled,
                     ]}
                     onPress={handleLogoutClick}
                   >
@@ -195,7 +202,12 @@ export function WebProfileMenu({
                       color="#334155"
                       style={styles.menuIcon}
                     />
-                    <Text style={styles.menuText}>Logout</Text>
+                    <View>
+                      <Text style={styles.menuText}>Logout</Text>
+                      {isOffline ? (
+                        <Text style={styles.menuOfflineHint}>Connect to log out</Text>
+                      ) : null}
+                    </View>
                   </Pressable>
                 </>
               ) : null}
@@ -334,6 +346,15 @@ const baseStyles = StyleSheet.create({
   },
   menuItemHover: {
     backgroundColor: "#F8FAFC",
+  },
+  menuItemDisabled: {
+    opacity: 0.48,
+    cursor: "not-allowed" as unknown as "pointer",
+  },
+  menuOfflineHint: {
+    fontFamily: Studently.type.body,
+    fontSize: 11,
+    color: Studently.color.inkMuted,
   },
   menuIcon: {
     width: 22,

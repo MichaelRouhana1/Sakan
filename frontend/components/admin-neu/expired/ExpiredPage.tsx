@@ -14,6 +14,9 @@ import {
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { DashboardSkeleton } from "@/components/network/SkeletonPulse";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { H } from "../h";
 import { NeuButton, NeuSurface } from "../NeuPrimitives";
 import { listExpiryFollowups, markExpiryFollowupContacted } from "./followupSource";
@@ -61,6 +64,14 @@ export function ExpiredPage() {
   const followups = useQuery({
     queryKey: ["admin", "expiry-followups"],
     queryFn: listExpiryFollowups,
+  });
+  const connection = useConnectionLoadState({
+    isLoading: followups.isLoading,
+    isError: followups.isError,
+    error: followups.error,
+    fetchStatus: followups.fetchStatus,
+    hasData: followups.data !== undefined,
+    onRetry: () => followups.refetch(),
   });
   const contacted = useMutation({
     mutationFn: markExpiryFollowupContacted,
@@ -151,14 +162,22 @@ export function ExpiredPage() {
 
       {flash ? <H as="p" role="status" className="rounded-neu-md bg-clay-100 px-4 py-2.5 text-sm text-moss shadow-neu-in-sm">{flash}</H> : null}
 
-      {followups.isLoading ? <NeuSurface inset className="px-6 py-16 text-center text-sm text-clay-700">Loading follow-ups…</NeuSurface> : null}
-      {followups.isError ? (
-        <NeuSurface inset className="px-6 py-16 text-center">
-          <H as="p" className="font-display text-lg font-semibold">Could not load the follow-up queue</H>
-          <H as="p" className="mt-2 text-sm text-clay-700">Check the API connection, then try again.</H>
+      {connection.phase === "skeleton" ? (
+        <DashboardSkeleton statCount={0} rows={4} />
+      ) : null}
+      {connection.phase === "offline_error" ||
+      connection.phase === "server_error" ||
+      connection.phase === "client_error" ? (
+        <NeuSurface inset className="px-6 py-8">
+          <ConnectionErrorState
+            variant={
+              connection.phase === "offline_error" ? "offline" : "server_error"
+            }
+            onAction={() => void connection.handleRetry()}
+          />
         </NeuSurface>
       ) : null}
-      {!followups.isLoading && !followups.isError && visible.length === 0 ? (
+      {connection.phase === "ready" && visible.length === 0 ? (
         <NeuSurface inset className="px-6 py-16 text-center text-sm text-clay-700">No follow-ups in this view.</NeuSurface>
       ) : null}
 

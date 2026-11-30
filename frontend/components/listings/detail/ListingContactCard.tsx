@@ -7,6 +7,7 @@ import { ListingMoneyStack } from "@/components/listings/detail/ListingMoneyStac
 import { ListingTocRail, type ListingTocItem } from "@/components/listings/detail/ListingTocRail";
 import { LText } from "@/components/lister/Typography";
 import { Studently } from "@/constants/theme";
+import { useNetwork } from "@/features/network/NetworkProvider";
 import { WHATSAPP_GREEN } from "@/lib/whatsapp";
 import { useUniversities } from "@/features/universities/useUniversities";
 import { labelPosterRole } from "@/lib/listingLabels";
@@ -122,6 +123,7 @@ export function ListingContactCard({
 }: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
+  const { isOffline } = useNetwork();
   const campuses = useUniversities();
   const nearby = nearbyCampusesForListing(listing, campuses.data ?? []);
   const toc = listingToc(listing, nearby.length > 0);
@@ -182,11 +184,18 @@ export function ListingContactCard({
           {listing.availability === "rented" ? null : canContact ? (
             <Pressable
               onPress={onWhatsApp}
+              disabled={isOffline}
               accessibilityRole="button"
-              accessibilityLabel="WhatsApp the poster"
+              accessibilityLabel={
+                isOffline
+                  ? "WhatsApp the poster, unavailable while offline"
+                  : "WhatsApp the poster"
+              }
+              accessibilityState={{ disabled: isOffline }}
               style={({ hovered, pressed }) => [
                 styles.outline,
-                (hovered || pressed) && styles.outlineHover,
+                !isOffline && (hovered || pressed) && styles.outlineHover,
+                isOffline && styles.disabled,
               ]}
             >
               <Ionicons name="logo-whatsapp" size={designSize(18)} color={WHATSAPP_GREEN} />
@@ -201,6 +210,11 @@ export function ListingContactCard({
               </LText>
             </View>
           )}
+          {isOffline && canContact && listing.availability !== "rented" ? (
+            <LText variant="caption" tone="muted" testID="contact-card-offline-hint">
+              Connect to message on WhatsApp
+            </LText>
+          ) : null}
 
           {canCall ? (
             <Pressable

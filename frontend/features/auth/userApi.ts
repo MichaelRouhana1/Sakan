@@ -19,13 +19,14 @@ export class UserApiError extends Error {
 
 function toApiError(err: unknown, fallback: string): UserApiError {
   const axiosErr = err as {
+    code?: string;
     response?: { status?: number; data?: ApiErrorBody };
     message?: string;
   };
   const message =
     axiosErr.response?.data?.error?.message || axiosErr.message || fallback;
   return new UserApiError(message, {
-    code: axiosErr.response?.data?.error?.code,
+    code: axiosErr.response?.data?.error?.code ?? axiosErr.code,
     status: axiosErr.response?.status,
   });
 }

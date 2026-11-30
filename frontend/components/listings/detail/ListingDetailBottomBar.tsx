@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LText } from "@/components/lister/Typography";
 import { listingMoveInRows } from "@/components/listings/detail/listingMoveIn";
 import { Studently } from "@/constants/theme";
+import { useNetwork } from "@/features/network/NetworkProvider";
 import { formatFreshUsd } from "@/lib/format";
 import { rentPriceType } from "@/lib/rentPriceType";
 import { studentlyShadow } from "@/lib/studentlyShadow";
@@ -64,15 +65,19 @@ export function ListingDetailBottomBar({
   onWhatsApp,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { isOffline } = useNetwork();
   const whatsAppOpen = listingAllowsWhatsApp(listing.availability);
   const canContact = whatsAppOpen && hasUsableWhatsAppPhone(posterPhone);
   const callPhone = listing.contactPhone ?? null;
   const canCall = Boolean(
     whatsAppOpen && callPhone && callPhone.replace(/\D/g, "").length >= 8,
   );
-  const subtitle = footerSubtitle(listing);
+  const subtitle = isOffline && canContact
+    ? { text: "Offline — connect to message", tone: "muted" as const }
+    : footerSubtitle(listing);
 
   const handleWhatsApp = () => {
+    if (isOffline) return;
     triggerTapHaptic();
     onWhatsApp();
   };
@@ -80,7 +85,7 @@ export function ListingDetailBottomBar({
   const openCall = () => {
     if (!callPhone || !canCall) return;
     triggerTapHaptic();
-    void Linking.openURL(`tel:${callPhone}`);
+    void Linking.openURL(`tel:${callPhone}`).catch(() => {});
   };
 
   return (
@@ -154,14 +159,21 @@ export function ListingDetailBottomBar({
           <Pressable
             testID="listing-footer-whatsapp"
             accessibilityRole="button"
-            accessibilityLabel="Contact on WhatsApp"
+            accessibilityLabel={
+              isOffline
+                ? "Contact on WhatsApp, unavailable while offline"
+                : "Contact on WhatsApp"
+            }
+            accessibilityState={{ disabled: isOffline }}
+            disabled={isOffline}
             hitSlop={4}
             onPress={handleWhatsApp}
             style={({ pressed }) => [
               styles.btn,
               styles.whatsappPrimary,
               !canCall && styles.soloPad,
-              pressed && styles.whatsappPrimaryPressed,
+              isOffline && styles.whatsappDisabled,
+              !isOffline && pressed && styles.whatsappPrimaryPressed,
             ]}
           >
             <Ionicons
@@ -293,6 +305,9 @@ const styles = StyleSheet.create({
   whatsappPrimaryPressed: {
     backgroundColor: "#2E2E2E",
     transform: [{ scale: 0.97 }],
+  },
+  whatsappDisabled: {
+    opacity: 0.45,
   },
   soloPad: {
     paddingHorizontal: 20,

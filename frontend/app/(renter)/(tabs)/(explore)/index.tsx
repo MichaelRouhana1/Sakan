@@ -54,6 +54,11 @@ import { HomePropertyCardNative } from "@/components/listings/detail/HomePropert
 import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
 import { useHomePopular } from "@/features/listings/useHomePopular";
 import { useListings } from "@/features/listings/useListings";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ContentFadeReveal, ExploreRailSkeleton } from "@/components/network/SkeletonPulse";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
+import { classifyRequestError } from "@/lib/networkError";
 
 const HOME_LISTING_LIMIT = 10;
 
@@ -131,12 +136,22 @@ export default function RenterNewHomeScreen() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [campusPromptDismissed, setCampusPromptDismissed] = useState(false);
   const [campusSaving, setCampusSaving] = useState(false);
+  const [campusError, setCampusError] = useState<string | null>(null);
+  const { isOnline, reportOfflineFailure } = useNetwork();
   const universities = useUniversities();
   const homePopular = useHomePopular();
   const homeListings = useListings({
     sort: "newest",
     pageSize: HOME_LISTING_LIMIT,
     areas: railPill === "All areas" ? undefined : [railPill],
+  });
+  const homeConnection = useConnectionLoadState({
+    isLoading: homeListings.isLoading,
+    isError: homeListings.isError,
+    error: homeListings.error,
+    fetchStatus: homeListings.fetchStatus,
+    hasData: homeListings.data !== undefined,
+    onRetry: () => homeListings.refetch(),
   });
 
   useEffect(() => {
@@ -552,46 +567,41 @@ export default function RenterNewHomeScreen() {
           </ScrollView>
 
           {/* Horizontal scroll of listings */}
-          {homeListings.isLoading ? (
-            <LText variant="body" tone="muted" style={styles.sectionSub}>
-              Loading places…
-            </LText>
-          ) : homeListings.isError ? (
-            <View style={styles.railErrorWrap}>
-              <LText variant="body" tone="muted" style={styles.sectionSub}>
-                Places could not be loaded.
-              </LText>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void homeListings.refetch();
-                }}
-                style={styles.regionPill}
-              >
-                <Text style={styles.regionPillText}>Try again</Text>
-              </Pressable>
+          {homeConnection.phase === "skeleton" ? (
+            <View style={{ paddingHorizontal: 20 }}>
+              <ExploreRailSkeleton columns={2} sections={2} showSectionTitle />
             </View>
+          ) : homeConnection.phase === "offline_error" ||
+            homeConnection.phase === "server_error" ||
+            homeConnection.phase === "client_error" ? (
+            <ConnectionErrorState
+              compact
+              variant={homeConnection.phase === "offline_error" ? "offline" : "server_error"}
+              onAction={() => void homeConnection.handleRetry()}
+            />
           ) : railListings.length === 0 ? (
             <LText variant="body" tone="muted" style={styles.sectionSub}>
               No live listings in this area yet.
             </LText>
           ) : (
-            <ScrollView
-              ref={railScrollRef}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.listingsOuterScroll}
-              contentContainerStyle={styles.listingsScrollContent}
-            >
-              {railListings.map((item) => (
-                <HomePropertyCardNative
-                  key={item.id}
-                  listing={item}
-                  hideTitle
-                  testID={`home-listing-${item.id}`}
-                />
-              ))}
-            </ScrollView>
+            <ContentFadeReveal>
+              <ScrollView
+                ref={railScrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.listingsOuterScroll}
+                contentContainerStyle={styles.listingsScrollContent}
+              >
+                {railListings.map((item) => (
+                  <HomePropertyCardNative
+                    key={item.id}
+                    listing={item}
+                    hideTitle
+                    testID={`home-listing-${item.id}`}
+                  />
+                ))}
+              </ScrollView>
+            </ContentFadeReveal>
           )}
         </View>
 
@@ -841,10 +851,21 @@ export default function RenterNewHomeScreen() {
               contentContainerStyle={styles.campusModalScroll}
               keyboardShouldPersistTaps="handled"
             >
+              {campusError ? (
+                <Text style={styles.campusErrorText} accessibilityRole="alert">
+                  {campusError}
+                </Text>
+              ) : null}
               <InstitutionCampusPicker
                 selectedCampusId={null}
                 onSelectCampus={async (campus) => {
                   if (campusSaving) return;
+                  if (!isOnline) {
+                    setCampusError("You're offline. Reconnect to save your campus.");
+                    reportOfflineFailure({ force: true });
+                    return;
+                  }
+                  setCampusError(null);
                   setCampusSaving(true);
                   try {
                     await api.patch<{ data: User }>("/api/users/me/campus", {
@@ -852,7 +873,12 @@ export default function RenterNewHomeScreen() {
                     });
                     await refreshUser();
                   } catch (err) {
-                    console.error("Failed to save campus:", err);
+                    if (classifyRequestError(err, isOnline) === "offline") {
+                      setCampusError("You're offline. Reconnect to save your campus.");
+                      reportOfflineFailure({ force: true });
+                    } else {
+                      setCampusError("Couldn't save your campus. Try again.");
+                    }
                   } finally {
                     setCampusSaving(false);
                   }
@@ -886,6 +912,13 @@ const styles = StyleSheet.create({
   campusModalScroll: {
     padding: 20,
     paddingBottom: 40,
+  },
+  campusErrorText: {
+    color: Studently.color.danger,
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 12,
   },
   campusSkipBtn: {
     marginTop: 24,

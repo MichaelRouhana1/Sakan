@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import type { FetchStatus } from "@tanstack/react-query";
 import { useAuth, useClerk, useUser } from "@clerk/expo";
 
 import { fetchMe } from "@/features/auth/userApi";
@@ -19,6 +20,8 @@ import {
   waitForClerkToken,
 } from "@/lib/clerkAuth";
 import { useClerkEnabled } from "@/lib/clerkEnabled";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { classifyRequestError, isTransportError } from "@/lib/networkError";
 import { queryClient } from "@/lib/queryClient";
 import {
   clearSession,
@@ -32,6 +35,7 @@ import type { User } from "@/types/user";
 type ClerkClientLike = {
   signOut?: () => Promise<unknown>;
   session?: {
+    id?: string;
     getToken: (options?: { skipCache?: boolean }) => Promise<string | null>;
   } | null;
 };
@@ -43,6 +47,10 @@ type AuthSessionContextValue = {
   /** Clerk still has a session, even if the app account failed to load. */
   hasClerkSession: boolean;
   isLoading: boolean;
+  /** Last error encountered when loading the signed-in account from /api/auth/me. */
+  userError: unknown;
+  /** Fetch status of the signed-in account sync ("fetching" | "paused" | "idle"). */
+  userFetchStatus: FetchStatus;
   syncWithBackend: () => Promise<User | null>;
   refreshUser: () => Promise<User | null>;
   logout: () => Promise<void>;
@@ -69,6 +77,8 @@ const disabledValue: AuthSessionContextValue = {
   isSignedIn: false,
   hasClerkSession: false,
   isLoading: false,
+  userError: null,
+  userFetchStatus: "idle",
   syncWithBackend: async () => null,
   refreshUser: async () => null,
   logout: async () => {},
@@ -78,12 +88,20 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
   const clerk = useClerk();
   const { isLoaded: isClerkLoaded, isSignedIn: isClerkSignedIn } = useAuth();
   const { user: clerkUser } = useUser();
+  const { isOnline, subscribeReconnect, reportOfflineFailure } = useNetwork();
   const clerkRef = useRef<ClerkClientLike | null>(null);
+  const isOnlineRef = useRef<boolean>(isOnline);
   const [session, setSessionState] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [userError, setUserError] = useState<unknown>(null);
+  const [userSyncing, setUserSyncing] = useState<boolean>(false);
+  const userRef = useRef<User | null>(null);
+  const needsUserRefreshRef = useRef<boolean>(false);
   const [isLoading, setIsLoading] = useState(true);
 
   clerkRef.current = clerk;
+  isOnlineRef.current = isOnline;
+  userRef.current = user;
 
   useEffect(() => {
     setAuthTokenGetter((forceRefresh) => getFreshClerkToken(clerkRef.current?.session, forceRefresh));
@@ -97,6 +115,7 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
       await clearSession();
       setSessionState(null);
       setUser(null);
+      needsUserRefreshRef.current = false;
       return null;
     }
 
@@ -114,37 +133,68 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
     await setSession(next);
     setSessionState(next);
     setUser(me);
+    setUserError(null);
+    needsUserRefreshRef.current = false;
     return me;
   }, [clerk, isClerkSignedIn, clerk.session?.id]);
 
   const refreshUser = useCallback(async () => {
     if (!clerk.session?.id && !isClerkSignedIn) return null;
-    const token = await waitForClerkToken(clerk);
-    if (!token) return null;
-    const me = await fetchMe();
-    setUser(me);
-    if (me) {
-      const next = { userId: me.id, role: me.role };
-      await setSession(next);
-      setSessionState(next);
+    if (!isOnlineRef.current) {
+      needsUserRefreshRef.current = true;
+      return userRef.current;
     }
-    return me;
+    try {
+      const token = await waitForClerkToken(clerk);
+      if (!token) return userRef.current;
+      const me = await fetchMe();
+      setUser(me);
+      needsUserRefreshRef.current = false;
+      if (me) {
+        const next = { userId: me.id, role: me.role };
+        await setSession(next);
+        setSessionState(next);
+      }
+      return me;
+    } catch (err) {
+      const kind = classifyRequestError(err, isOnlineRef.current);
+      if (kind === "offline" || isTransportError(err)) {
+        needsUserRefreshRef.current = true;
+      }
+      // Keep the cached user quietly instead of surfacing an unhandled rejection.
+      return userRef.current;
+    }
   }, [clerk, isClerkSignedIn, clerk.session?.id]);
 
   const logout = useCallback(async () => {
+    if (!isOnlineRef.current) {
+      reportOfflineFailure({
+        force: true,
+        message: "You're offline. Reconnect to log out.",
+      });
+      return;
+    }
     try {
       if (clerkRef.current?.signOut) {
         await clerkRef.current.signOut();
       }
-    } catch {
-      // ignore Clerk sign-out failures
+    } catch (err) {
+      if (!isOnlineRef.current || isTransportError(err)) {
+        reportOfflineFailure({
+          force: true,
+          message: "You're offline. Reconnect to log out.",
+        });
+        return;
+      }
+      // ignore non-network Clerk sign-out errors
     }
     await clearSession();
     clearClerkBrowserCache();
     setSessionState(null);
     setUser(null);
+    needsUserRefreshRef.current = false;
     queryClient.clear();
-  }, []);
+  }, [reportOfflineFailure]);
 
   useEffect(() => {
     if (!isClerkLoaded) return;
@@ -152,6 +202,8 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     (async () => {
       setIsLoading(true);
+      setUserSyncing(true);
+      setUserError(null);
       try {
         const onOAuthCallback = isOAuthCallbackLocation();
         const oauthCompleted = await completeOAuthRedirectIfPresent(clerk);
@@ -159,6 +211,10 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
           oauthCompleted || isClerkSignedIn || clerk.session?.id,
         );
         if (signedIn) {
+          if (!isOnlineRef.current) {
+            needsUserRefreshRef.current = true;
+            return;
+          }
           await syncWithBackend();
         } else if (onOAuthCallback) {
           // Callback is still finishing the Clerk handshake — don't wipe state.
@@ -167,10 +223,20 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
           if (!cancelled) {
             setSessionState(null);
             setUser(null);
+            setUserError(null);
           }
         }
       } catch (err) {
-        console.error("Failed to sync Clerk session with backend:", err);
+        const quietOffline =
+          !isOnlineRef.current || isTransportError(err);
+        if (quietOffline) {
+          needsUserRefreshRef.current = true;
+        } else {
+          console.error("Failed to sync Clerk session with backend:", err);
+        }
+        if (!cancelled && !userRef.current && isOnlineRef.current) {
+          setUserError(err);
+        }
         if (
           !cancelled &&
           !isClerkSignedIn &&
@@ -181,7 +247,10 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
           setUser(null);
         }
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) {
+          setIsLoading(false);
+          setUserSyncing(false);
+        }
       }
     })();
 
@@ -190,13 +259,47 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
     };
   }, [isClerkLoaded, isClerkSignedIn, clerkUser?.id, clerk, syncWithBackend]);
 
+  // If Clerk loaded a session before backend sync succeeded or refreshUser was
+  // deferred while offline, refresh the Studently user profile once back online.
+  useEffect(() => {
+    return subscribeReconnect(() => {
+      if (!isClerkLoaded) return;
+      const hasSession = Boolean(isClerkSignedIn || clerkRef.current?.session?.id);
+      if (!hasSession) return;
+      if (!userRef.current) {
+        setUserSyncing(true);
+        setUserError(null);
+        void syncWithBackend()
+          .catch((err) => {
+            if (!userRef.current && isOnlineRef.current) {
+              setUserError(err);
+            }
+          })
+          .finally(() => setUserSyncing(false));
+      } else if (needsUserRefreshRef.current) {
+        needsUserRefreshRef.current = false;
+        void refreshUser().catch(() => {});
+      }
+    });
+  }, [subscribeReconnect, isClerkLoaded, isClerkSignedIn, syncWithBackend, refreshUser]);
+
+  const hasClerkSessionValue = Boolean(isClerkSignedIn || clerk.session?.id);
+  const userFetchStatus: FetchStatus =
+    !isOnline && hasClerkSessionValue && !user
+      ? "paused"
+      : !isClerkLoaded || isLoading || userSyncing
+        ? "fetching"
+        : "idle";
+
   const value = useMemo<AuthSessionContextValue>(
     () => ({
       session,
       user,
-      isSignedIn: Boolean((isClerkSignedIn || clerk.session?.id) && user),
-      hasClerkSession: Boolean(isClerkSignedIn || clerk.session?.id),
+      isSignedIn: Boolean(hasClerkSessionValue && user),
+      hasClerkSession: hasClerkSessionValue,
       isLoading: !isClerkLoaded || isLoading,
+      userError,
+      userFetchStatus,
       syncWithBackend,
       refreshUser,
       logout,
@@ -204,10 +307,11 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
     [
       session,
       user,
-      isClerkSignedIn,
-      clerk.session?.id,
+      hasClerkSessionValue,
       isClerkLoaded,
       isLoading,
+      userError,
+      userFetchStatus,
       syncWithBackend,
       refreshUser,
       logout,

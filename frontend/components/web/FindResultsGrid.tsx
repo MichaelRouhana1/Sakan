@@ -6,6 +6,8 @@ import { LText } from "@/components/lister/Typography";
 import { CampusFarSeparator } from "@/components/listings/CampusFarSeparator";
 import { ListingResultCard } from "@/components/web/ListingResultCard";
 import { WebEmptyState } from "@/components/web/WebEmptyState";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ContentFadeReveal, SkeletonBone } from "@/components/network/SkeletonPulse";
 import { Studently } from "@/constants/theme";
 import {
   campusFarSeparatorKey,
@@ -23,6 +25,8 @@ type Props = {
   listings: Listing[];
   loading?: boolean;
   error?: boolean;
+  /** Distinguishes offline failure from server error for full-page recovery UI. */
+  errorVariant?: "offline" | "server_error" | null;
   onRetry?: () => void;
   variant?: "grid" | "list";
   /** Desktop column count for grid mode (1–3). */
@@ -43,75 +47,16 @@ function skeletonCount(columns: 1 | 2 | 3, list: boolean) {
   return 6;
 }
 
-const SKELETON_SHINE_CSS = `
-@keyframes sk-skel-shine {
-  0% { transform: translate3d(-100%, 0, 0); }
-  100% { transform: translate3d(280%, 0, 0); }
-}
-.sk-skel-sweep,
-[data-skel-sweep="1"] {
-  position: absolute !important;
-  top: 0 !important;
-  right: auto !important;
-  bottom: 0 !important;
-  left: 0 !important;
-  width: 38% !important;
-  height: auto !important;
-  pointer-events: none;
-  background-image: linear-gradient(
-    90deg,
-    rgba(91, 101, 112, 0) 0%,
-    rgba(91, 101, 112, 0.07) 50%,
-    rgba(91, 101, 112, 0) 100%
-  );
-  animation: sk-skel-shine 1s linear infinite;
-  will-change: transform;
-}
-@media (prefers-reduced-motion: reduce) {
-  .sk-skel-sweep,
-  [data-skel-sweep="1"] {
-    animation: none !important;
-    opacity: 0;
-  }
-}
-`;
-
-function ensureSkeletonShineCss() {
-  if (typeof document === "undefined") return;
-  const id = "studently-skel-shine-css";
-  let style = document.getElementById(id) as HTMLStyleElement | null;
-  if (!style) {
-    style = document.createElement("style");
-    style.id = id;
-    document.head.appendChild(style);
-  }
-  style.textContent = SKELETON_SHINE_CSS;
-}
-
 export function FindSkeletonBone({
   style,
-  shine,
 }: {
   style?: object;
-  shine: boolean;
+  shine?: boolean;
 }) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  
-  if (shine) ensureSkeletonShineCss();
 
-  return (
-    <View style={[styles.bone, style]}>
-      {shine ? (
-        <View
-          {...({
-            className: "sk-skel-sweep",
-            dataSet: { skelSweep: "1" },
-          } as object)}
-        />
-      ) : null}
-    </View>
-  );
+  return <SkeletonBone style={[styles.bone, style]} />;
 }
 
 function SkeletonCard({
@@ -208,6 +153,7 @@ export function FindResultsGrid({
   matches,
   loading,
   error,
+  errorVariant,
   onRetry,
   variant = "grid",
   columns = 3,
@@ -232,7 +178,7 @@ export function FindResultsGrid({
   if (loading && listings.length === 0) {
     const count = skeletonCount(columns, isList);
     return (
-      <View style={styles.wrap}>
+      <View testID="find-results-skeleton" style={styles.wrap}>
         <View style={layoutStyle}>
           {Array.from({ length: count }, (_, index) => (
             <View
@@ -247,14 +193,20 @@ export function FindResultsGrid({
     );
   }
 
+  if (errorVariant === "offline" || errorVariant === "server_error") {
+    return (
+      <ConnectionErrorState
+        variant={errorVariant}
+        onAction={onRetry ?? (() => {})}
+      />
+    );
+  }
+
   if (error) {
     return (
-      <WebEmptyState
-        icon="cloud-offline-outline"
-        title="Couldn’t load listings"
-        message="Check your connection and try again."
-        actionLabel="Retry"
-        onAction={onRetry}
+      <ConnectionErrorState
+        variant="server_error"
+        onAction={onRetry ?? (() => {})}
       />
     );
   }
@@ -275,7 +227,7 @@ export function FindResultsGrid({
   });
 
   return (
-    <View style={styles.wrap}>
+    <ContentFadeReveal style={styles.wrap}>
       <View style={layoutStyle}>
         {rows.map((row: MixedListingRow) => {
           if (row.kind === "separator") {
@@ -322,7 +274,7 @@ export function FindResultsGrid({
           </LText>
         </View>
       ) : null}
-    </View>
+    </ContentFadeReveal>
   );
 }
 
@@ -372,7 +324,7 @@ const baseStyles = StyleSheet.create({
   skeletonPhoto: {
     position: "relative",
     aspectRatio: 16 / 10,
-    backgroundColor: Studently.color.primaryMist,
+    backgroundColor: "#EAECEF",
     overflow: "hidden",
   },
   skeletonPhotoList: {
@@ -380,7 +332,7 @@ const baseStyles = StyleSheet.create({
     width: 280,
     minHeight: 220,
     flexShrink: 0,
-    backgroundColor: Studently.color.primaryMist,
+    backgroundColor: "#EAECEF",
     overflow: "hidden",
   },
   skeletonHeart: {
@@ -455,8 +407,8 @@ const baseStyles = StyleSheet.create({
   },
   bone: {
     position: "relative",
-    backgroundColor: Studently.color.bgWash,
-    borderRadius: 4,
+    backgroundColor: "#EAECEF",
+    borderRadius: 6,
     overflow: "hidden",
   },
   boneFill: {

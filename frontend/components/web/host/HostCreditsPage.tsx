@@ -3,7 +3,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react-native";
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   StyleSheet,
@@ -13,6 +12,8 @@ import {
   type ViewStyle,
 } from "react-native";
 import Animated, { type AnimatedStyle } from "react-native-reanimated";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { DashboardSkeleton } from "@/components/network/SkeletonPulse";
 import { HostCreditsAura } from "@/components/web/host/HostCreditsAura";
 import {
   PopularBadge,
@@ -22,6 +23,10 @@ import {
 import { Studently } from "@/constants/theme";
 import { useWhishCheckout } from "@/features/credits/useWhishCheckout";
 import { useCredits } from "@/features/credits/useCredits";
+import {
+  combineFetchStatus,
+  useConnectionLoadState,
+} from "@/features/network/useConnectionLoadState";
 import { api } from "@/lib/api";
 import { formatUsdFromCents } from "@/lib/format";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -110,6 +115,15 @@ export function HostCreditsPage({
     queryKey: ["credits", "catalog"],
     queryFn: async () => (await api.get<{ data: Catalog }>("/api/credits/catalog")).data.data,
   });
+  const hasData = Boolean(catalog.data);
+  const connection = useConnectionLoadState({
+    isLoading: catalog.isLoading,
+    isError: !hasData && catalog.isError,
+    error: catalog.error,
+    fetchStatus: combineFetchStatus(catalog.fetchStatus, balance.fetchStatus),
+    hasData,
+    onRetry: () => Promise.all([catalog.refetch(), balance.refetch()]),
+  });
   const packs = catalog.data?.packs ?? [];
 
   function buy(packId: string) {
@@ -173,61 +187,70 @@ export function HostCreditsPage({
           {checkout.error}
         </Text>
       )}
-      {catalog.isLoading && <ActivityIndicator color={Studently.color.primary} />}
-      {catalog.isError && (
-        <Pressable accessibilityRole="button" onPress={() => void catalog.refetch()}>
-          <Text style={s.error}>Could not load prices. Tap to retry.</Text>
-        </Pressable>
-      )}
-      <View style={s.group}>
-        <Text style={s.heading}>Keep your listings live</Text>
-        <View style={s.grid}>
-          {packs
-            .filter((pack) => pack.kind === "post")
-            .map((pack) => (
-              <View key={pack.id} style={s.card}>
-                <Text style={s.heading}>{pack.title}</Text>
-                <Text style={s.body}>{pack.description}</Text>
-                <Text style={s.amount}>
-                  {pack.postCredits}
-                  <Text style={s.body}> post credits</Text>
-                </Text>
-                <Text style={s.price}>
-                  {pack.amountUsdCents == null ? "Price TBD" : formatUsdFromCents(pack.amountUsdCents)}
-                </Text>
-                {pack.savingsPercent > 0 && (
-                  <Text style={s.saving}>Save {pack.savingsPercent}% per post</Text>
-                )}
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={!pack.enabled || checkout.isStarting}
-                  onPress={() => buy(pack.id)}
-                  style={({ pressed }) => [
-                    s.button,
-                    (!pack.enabled || pressed || checkout.isStarting) && { opacity: 0.45 },
-                  ]}
-                >
-                  <Text style={s.buttonText}>
-                    {!pack.enabled
-                      ? "Coming soon · prices TBD"
-                      : checkout.pendingBundle === pack.id
-                        ? "Opening Whish…"
-                        : "Buy with Whish"}
-                  </Text>
-                </Pressable>
-              </View>
-            ))}
-        </View>
-      </View>
-      <View style={s.group}>
-        <Text style={s.heading}>Featured & Bump credits</Text>
-        <PromotionPacks
-          packs={packs.filter((pack) => pack.kind === "promotion")}
-          busy={checkout.isStarting}
-          pendingId={checkout.pendingBundle}
-          onBuy={buy}
+      {connection.phase === "skeleton" ? (
+        <DashboardSkeleton statCount={2} rows={3} />
+      ) : connection.phase === "offline_error" ||
+        connection.phase === "server_error" ||
+        connection.phase === "client_error" ? (
+        <ConnectionErrorState
+          variant={
+            connection.phase === "offline_error" ? "offline" : "server_error"
+          }
+          onAction={() => void connection.handleRetry()}
         />
-      </View>
+      ) : (
+        <>
+          <View style={s.group}>
+            <Text style={s.heading}>Keep your listings live</Text>
+            <View style={s.grid}>
+              {packs
+                .filter((pack) => pack.kind === "post")
+                .map((pack) => (
+                  <View key={pack.id} style={s.card}>
+                    <Text style={s.heading}>{pack.title}</Text>
+                    <Text style={s.body}>{pack.description}</Text>
+                    <Text style={s.amount}>
+                      {pack.postCredits}
+                      <Text style={s.body}> post credits</Text>
+                    </Text>
+                    <Text style={s.price}>
+                      {pack.amountUsdCents == null ? "Price TBD" : formatUsdFromCents(pack.amountUsdCents)}
+                    </Text>
+                    {pack.savingsPercent > 0 && (
+                      <Text style={s.saving}>Save {pack.savingsPercent}% per post</Text>
+                    )}
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={!pack.enabled || checkout.isStarting}
+                      onPress={() => buy(pack.id)}
+                      style={({ pressed }) => [
+                        s.button,
+                        (!pack.enabled || pressed || checkout.isStarting) && { opacity: 0.45 },
+                      ]}
+                    >
+                      <Text style={s.buttonText}>
+                        {!pack.enabled
+                          ? "Coming soon · prices TBD"
+                          : checkout.pendingBundle === pack.id
+                            ? "Opening Whish…"
+                            : "Buy with Whish"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ))}
+            </View>
+          </View>
+          <View style={s.group}>
+            <Text style={s.heading}>Featured & Bump credits</Text>
+            <PromotionPacks
+              packs={packs.filter((pack) => pack.kind === "promotion")}
+              busy={checkout.isStarting}
+              pendingId={checkout.pendingBundle}
+              onBuy={buy}
+            />
+          </View>
+        </>
+      )}
       <Text style={s.body}>
         Featured means shared top slots, subject to availability and renter filters. Bump lifts an
         eligible listing in normal results once a day. Neither guarantees enquiries.

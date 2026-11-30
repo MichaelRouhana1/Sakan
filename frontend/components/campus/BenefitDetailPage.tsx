@@ -14,11 +14,12 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { InitialLoadingScreen } from "@/components/common/InitialLoadingScreen";
 import { BenefitHeroTicket } from "@/components/campus/BenefitHeroTicket";
 import { BenefitRedeemPanel } from "@/components/campus/BenefitRedeemPanel";
 import { BenefitRelated } from "@/components/campus/BenefitRelated";
 import { LText } from "@/components/lister/Typography";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { BenefitDetailSkeleton } from "@/components/network/SkeletonPulse";
 import { WebEmptyState } from "@/components/web/WebEmptyState";
 import { Studently } from "@/constants/theme";
 import { WEB_NAV_HEIGHT } from "@/constants/webLayout";
@@ -37,6 +38,7 @@ import {
 } from "@/features/benefits/types";
 import { useBenefit } from "@/features/benefits/useBenefit";
 import { errorStatus } from "@/features/benefits/useBenefits";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 type Props = {
@@ -321,6 +323,14 @@ export function BenefitDetailPage({ id }: Props) {
   const relatedIn = useEnter(3);
 
   const row = benefit.data;
+  const connection = useConnectionLoadState({
+    isLoading: benefit.isLoading,
+    isError: benefit.isError,
+    error: benefit.error,
+    fetchStatus: benefit.fetchStatus,
+    hasData: Boolean(row),
+    onRetry: () => benefit.refetch(),
+  });
   const copy = useMemo(
     () =>
       row
@@ -334,13 +344,31 @@ export function BenefitDetailPage({ id }: Props) {
 
   const backToList = () => router.push("/campus/benefits" as never);
 
-  if (benefit.isLoading) {
+  if (connection.phase === "skeleton") {
     return (
-      <InitialLoadingScreen />
+      <PageScroll>
+        <BenefitDetailSkeleton />
+      </PageScroll>
     );
   }
 
-  if (benefit.isError || !row || !copy) {
+  if (
+    connection.phase === "offline_error" ||
+    connection.phase === "server_error"
+  ) {
+    return (
+      <PageScroll>
+        <ConnectionErrorState
+          variant={
+            connection.phase === "offline_error" ? "offline" : "server_error"
+          }
+          onAction={() => void connection.handleRetry()}
+        />
+      </PageScroll>
+    );
+  }
+
+  if (connection.phase === "client_error" || !row || !copy) {
     const gone = errorStatus(benefit.error) === 404;
     return (
       <PageScroll>
@@ -355,7 +383,7 @@ export function BenefitDetailPage({ id }: Props) {
               : "Check your connection and try again."
           }
           actionLabel={gone ? "Browse all benefits" : "Retry"}
-          onAction={gone ? backToList : () => void benefit.refetch()}
+          onAction={gone ? backToList : () => void connection.handleRetry()}
         />
       </PageScroll>
     );

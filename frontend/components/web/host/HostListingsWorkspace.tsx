@@ -22,6 +22,8 @@ import { hostListingAnalyticsPath, posterListingAnalyticsPath } from '@/constant
 import { HostBedsControl } from '@/components/listings/HostBedsControl';
 import { HostInventoryControl } from '@/components/listings/HostInventoryControl';
 import { PlaceEditor } from '@/components/listings/edit/PlaceEditor';
+import { ConnectionErrorState } from '@/components/network/ConnectionErrorState';
+import type { ConnectionLoadPhase } from '@/features/network/useConnectionLoadState';
 import { HostNotificationPreferences } from './HostNotificationPreferences';
 import { RenewUnitConfirmation, useListingClock } from './UnitRenewalControls';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
@@ -36,14 +38,14 @@ import { CardGrid, DraftCard, GridSkeleton, PlaceHeading, UnitCard } from './Hos
 export type WorkspaceDraft = { key: string; title: string; subtitle: string; coverUrl?: string | null; onPress: () => void };
 const workspaceFilters = [...listingFilters, 'Drafts'] as const;
 type WorkspaceFilter = typeof workspaceFilters[number];
-type Props = { listings: Listing[]; drafts: WorkspaceDraft[]; loading: boolean; failed: boolean; refreshing: boolean; signedIn: boolean; createDisabled: boolean; onRefresh: () => Promise<unknown>; onEdit: (unit: Listing) => void };
+type Props = { listings: Listing[]; drafts: WorkspaceDraft[]; loading: boolean; failed: boolean; connectionPhase?: ConnectionLoadPhase; refreshing: boolean; signedIn: boolean; createDisabled: boolean; onRefresh: () => Promise<unknown>; onEdit: (unit: Listing) => void };
 type Sheet = { kind: 'menu' | 'place'; unit: Listing; anchor?: Anchor; singlePlace?: boolean } |
   { kind: 'renew' | 'availability' | 'auto' | 'shared' | 'archive' | 'remove'; unit: Listing } |
   { kind: 'reminders' | 'add' } | null;
 const message = (error: unknown) => (error as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ?? 'Could not save. Please try again.';
 const primaryLabels: Record<WorkspaceAction, string> = { renew: 'Renew', edit: 'Edit', analytics: 'View analytics', availability: 'Update availability' };
 
-export function HostListingsWorkspace({ listings, drafts, loading, failed, refreshing, signedIn, createDisabled, onRefresh, onEdit }: Props) {
+export function HostListingsWorkspace({ listings, drafts, loading, failed, connectionPhase, refreshing, signedIn, createDisabled, onRefresh, onEdit }: Props) {
   const { size: designSize, scale, styles: resolveStyles } = useDesktopDesign();
   const s = resolveStyles(base_s);
   
@@ -200,8 +202,12 @@ export function HostListingsWorkspace({ listings, drafts, loading, failed, refre
 
       <View style={[s.body, narrow && s.bodyNarrow]}>
         {shortage ? <Notice warning text="No post credits. Each unit renewal needs 1 credit." action="Buy credits" onPress={() => router.push('/hosting/credits' as never)} /> : null}
-        {failed ? <Notice text={units.length ? 'Couldn’t refresh. Showing your last saved listings.' : 'Couldn’t load your listings.'} action="Retry" onPress={refetch} /> : null}
-        {loading && units.length === 0 && drafts.length === 0 ? (cards ? <GridSkeleton /> : <WorkspaceSkeleton wide={wide} />) : units.length === 0 && drafts.length === 0 && !failed && filter !== 'Drafts' ? <Empty title="Add your first listing" detail="Start with a place, then add a whole apartment, private room or shared beds." action="Add listing" onPress={() => open({ kind: 'add' })} /> : !groups.length && !visibleDrafts.length && !failed ? <Empty title={filter === 'Drafts' && !search ? 'No drafts in progress.' : filter === 'Needs attention' && !search ? 'Nothing needs attention right now.' : 'No listings match these filters.'} detail={filter === 'Drafts' && !search ? 'New listings you save before publishing will appear here.' : filter === 'Needs attention' && !search ? 'Your listing times and auto-renew settings are looking good.' : 'Try another unit, place name or area.'} action={filter === 'Needs attention' && !search ? 'Show all' : 'Clear search and filters'} onPress={() => { setFilter('All'); setSearch(''); }} /> : null}
+        {failed && units.length === 0 && drafts.length === 0 ? (
+          <ConnectionErrorState
+            variant={connectionPhase === 'offline_error' ? 'offline' : 'server_error'}
+            onAction={() => void refetch()}
+          />
+        ) : loading && units.length === 0 && drafts.length === 0 ? (cards ? <GridSkeleton /> : <WorkspaceSkeleton wide={wide} />) : units.length === 0 && drafts.length === 0 && !failed && filter !== 'Drafts' ? <Empty title="Add your first listing" detail="Start with a place, then add a whole apartment, private room or shared beds." action="Add listing" onPress={() => open({ kind: 'add' })} /> : !groups.length && !visibleDrafts.length && !failed ? <Empty title={filter === 'Drafts' && !search ? 'No drafts in progress.' : filter === 'Needs attention' && !search ? 'Nothing needs attention right now.' : 'No listings match these filters.'} detail={filter === 'Drafts' && !search ? 'New listings you save before publishing will appear here.' : filter === 'Needs attention' && !search ? 'Your listing times and auto-renew settings are looking good.' : 'Try another unit, place name or area.'} action={filter === 'Needs attention' && !search ? 'Show all' : 'Clear search and filters'} onPress={() => { setFilter('All'); setSearch(''); }} /> : null}
         {cards && (groups.length || visibleDrafts.length) ? <View style={s.cardStack} testID="unit-list">
           {visibleDrafts.length ? <View style={s.cardSection}>
             {groups.length ? <Text style={s.sectionTitle}>In progress</Text> : null}

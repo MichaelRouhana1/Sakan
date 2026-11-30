@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { FetchStatus } from "@tanstack/react-query";
 import { useAuth, useClerk, useSession, useUser } from "@clerk/expo";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { isTransportError } from "@/lib/networkError";
 import {
   normalizeDeviceSessions,
   type ClerkSessionWithActivitiesLike,
@@ -11,6 +14,8 @@ export type DeviceSessionsStatus = "loading" | "ready" | "empty" | "error";
 export type DeviceSessionsState = {
   status: DeviceSessionsStatus;
   sessions: DeviceSessionItem[];
+  error: unknown;
+  fetchStatus: FetchStatus;
   errorMessage: string | null;
   actionError: string | null;
   revokingId: string | null;
@@ -49,12 +54,14 @@ export function useClerkDeviceSessions(enabled = true): DeviceSessionsState {
   const { isLoaded: authLoaded, isSignedIn, sessionId: authSessionId } = useAuth();
   const { session: activeSession } = useSession();
   const { isLoaded: userLoaded, user: clerkUser } = useUser();
+  const { isOnline, subscribeReconnect, reportOfflineFailure } = useNetwork();
 
   const currentSessionId =
     authSessionId ?? activeSession?.id ?? clerk.session?.id ?? null;
 
   const [status, setStatus] = useState<DeviceSessionsStatus>("loading");
   const [sessions, setSessions] = useState<DeviceSessionItem[]>([]);
+  const [error, setError] = useState<unknown>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
@@ -66,11 +73,17 @@ export function useClerkDeviceSessions(enabled = true): DeviceSessionsState {
   const userRef = useRef(clerkUser);
   const currentSessionIdRef = useRef(currentSessionId);
   const signedInRef = useRef(Boolean(isSignedIn || currentSessionId));
+  const isOnlineRef = useRef(isOnline);
+  const sessionsRef = useRef<DeviceSessionItem[]>(sessions);
+  const statusRef = useRef<DeviceSessionsStatus>(status);
 
   clerkRef.current = clerk;
   userRef.current = clerkUser;
   currentSessionIdRef.current = currentSessionId;
   signedInRef.current = Boolean(isSignedIn || currentSessionId);
+  isOnlineRef.current = isOnline;
+  sessionsRef.current = sessions;
+  statusRef.current = status;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -95,11 +108,27 @@ export function useClerkDeviceSessions(enabled = true): DeviceSessionsState {
         return;
       }
 
+      if (!isOnlineRef.current) {
+        if (!mountedRef.current || seq !== requestSeqRef.current) return;
+        setRefreshing(false);
+        if (sessionsRef.current.length > 0) {
+          setStatus("ready");
+          return;
+        }
+        // Hold in paused loading state with no cached sessions so
+        // useConnectionLoadState shows skeletons for 5s before "Unable to connect".
+        setError(null);
+        setErrorMessage(null);
+        setStatus("loading");
+        return;
+      }
+
       if (isBackground) {
         setRefreshing(true);
       } else {
         setStatus("loading");
       }
+      setError(null);
       setErrorMessage(null);
 
       try {
@@ -119,26 +148,38 @@ export function useClerkDeviceSessions(enabled = true): DeviceSessionsState {
         if (normalized.length === 0) {
           if (signedInRef.current) {
             setSessions([]);
+            const emptyErr = new Error("Failed to load signed-in devices.");
+            setError(emptyErr);
             setErrorMessage(
               "We couldn’t load your signed-in devices. Check your connection and try again.",
             );
             setStatus("error");
           } else {
             setSessions([]);
+            setError(null);
             setStatus("empty");
           }
           return;
         }
 
         setSessions(normalized);
+        setError(null);
         setStatus("ready");
       } catch (err) {
         if (!mountedRef.current || seq !== requestSeqRef.current) return;
+        if (sessionsRef.current.length > 0 && (!isOnlineRef.current || isTransportError(err))) {
+          setStatus("ready");
+          setActionError("You’re offline. Connect to refresh your devices.");
+          return;
+        }
+        setError(err);
         setErrorMessage(
-          extractErrorMessage(
-            err,
-            "We couldn’t load your signed-in devices. Check your connection and try again.",
-          ),
+          !isOnlineRef.current || isTransportError(err)
+            ? "You’re offline. Check your connection and try again."
+            : extractErrorMessage(
+                err,
+                "We couldn’t load your signed-in devices. Check your connection and try again.",
+              ),
         );
         setStatus("error");
       } finally {
@@ -161,6 +202,15 @@ export function useClerkDeviceSessions(enabled = true): DeviceSessionsState {
     void fetchSessions({ reloadUser: true, background: false });
   }, [enabled, authLoaded, userLoaded, clerkUser?.id, currentSessionId, fetchSessions]);
 
+  useEffect(() => {
+    return subscribeReconnect(() => {
+      if (!enabled || !authLoaded || !userLoaded || !userRef.current) return;
+      if (statusRef.current === "error" || sessionsRef.current.length === 0) {
+        void fetchSessions({ reloadUser: true, background: false });
+      }
+    });
+  }, [subscribeReconnect, enabled, authLoaded, userLoaded, fetchSessions]);
+
   const refresh = useCallback(async () => {
     setActionError(null);
     await fetchSessions({
@@ -175,6 +225,12 @@ export function useClerkDeviceSessions(enabled = true): DeviceSessionsState {
     ): Promise<{ ok: true; title: string } | { ok: false; error: string }> => {
       if (item.isCurrent) {
         return { ok: false, error: "You can’t log out your current session here." };
+      }
+      if (!isOnlineRef.current) {
+        const msg = "You’re offline. Connect to log out other devices.";
+        if (mountedRef.current) setActionError(msg);
+        reportOfflineFailure({ force: true });
+        return { ok: false, error: msg };
       }
 
       setActionError(null);
@@ -216,12 +272,18 @@ export function useClerkDeviceSessions(enabled = true): DeviceSessionsState {
 
         return { ok: true, title: item.title };
       } catch (err) {
-        const msg = extractErrorMessage(
-          err,
-          `Couldn’t log out of ${item.title}. Try again.`,
-        );
+        const offlineFail = !isOnlineRef.current || isTransportError(err);
+        const msg = offlineFail
+          ? "You’re offline. Connect to log out other devices."
+          : extractErrorMessage(
+              err,
+              `Couldn’t log out of ${item.title}. Try again.`,
+            );
         if (mountedRef.current) {
           setActionError(msg);
+        }
+        if (offlineFail) {
+          reportOfflineFailure({ force: true });
         }
         return { ok: false, error: msg };
       } finally {
@@ -230,16 +292,25 @@ export function useClerkDeviceSessions(enabled = true): DeviceSessionsState {
         }
       }
     },
-    [],
+    [reportOfflineFailure],
   );
 
   const clearActionError = useCallback(() => {
     setActionError(null);
   }, []);
 
+  const fetchStatus: FetchStatus =
+    !isOnline && sessions.length === 0
+      ? "paused"
+      : status === "loading" || refreshing
+        ? "fetching"
+        : "idle";
+
   return {
     status,
     sessions,
+    error,
+    fetchStatus,
     errorMessage,
     actionError,
     revokingId,

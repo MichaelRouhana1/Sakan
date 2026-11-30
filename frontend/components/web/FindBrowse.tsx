@@ -50,6 +50,7 @@ import { useWebShellChrome } from "@/components/web/WebShellChrome";
 import { Studently } from "@/constants/theme";
 import { WEB_CONTENT_MAX, WEB_CONTENT_PAD_X } from "@/constants/webLayout";
 import { useSearchListings } from "@/features/listings/useSearchListings";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { isSearchLocationError } from '@/features/search/locationError';
 import { UnknownLocationState } from '@/components/search/UnknownLocationState';
 import { areaNearbyFallbackLabel, nearbyFallbackLabel, nearbyResultsLabel } from '@/components/search/searchDisplay';
@@ -175,9 +176,27 @@ export function FindBrowse() {
   const search = useSearchListings(listFilters, mapOpen || isDesktop);
   const { data, isLoading, isError, refetch, isFetching } = search;
   const locationError = isSearchLocationError(search.error);
+  const connection = useConnectionLoadState({
+    isLoading,
+    isError: isError && !locationError,
+    error: search.error,
+    fetchStatus: search.fetchStatus,
+    hasData: data !== undefined,
+    onRetry: () => refetch(),
+  });
   const mapUpdating = search.mapLoading || isLoading;
   // First load only. A focus refetch has data already, so the results stay up.
-  const loading = useDevSearchLoadingDelay(isLoading);
+  const devDelayedLoading = useDevSearchLoadingDelay(isLoading);
+  const loading =
+    connection.phase === "skeleton" ||
+    (connection.phase === "ready" && devDelayedLoading);
+  const errorVariant =
+    connection.phase === "offline_error"
+      ? ("offline" as const)
+      : connection.phase === "server_error"
+        ? ("server_error" as const)
+        : null;
+  const showConnectionError = errorVariant !== null;
 
   useEffect(() => {
     if (mapOpen) setMapMounted(true);
@@ -220,7 +239,7 @@ export function FindBrowse() {
   const matching = deferredSort === "match" && !!deferredPrefs;
   const listings = rawListings;
   const featured = data?.featured ?? [];
-  const listingsForDisplay = loading ? [] : listings;
+  const listingsForDisplay = loading || showConnectionError ? [] : listings;
   const widening = data?.widening ?? { strictCount: 0, alternativeCount: 0, labels: [], shortfall: true };
   const openMatcher = () => { setFiltersOpen(false); browse.setOpen(true); };
   useEffect(() => {
@@ -305,7 +324,7 @@ export function FindBrowse() {
     // Layout effect so map lock applies before paint — otherwise overflow:hidden
     // on `main` makes the sticky filter `top: 70px` offset below the nav.
     setFullBleed(true);
-    setHideFooter(isMap);
+    setHideFooter(isMap || showConnectionError);
     setLockScroll(isMap);
     if (isMap && typeof document !== "undefined") {
       document.getElementById("studently-web-shell")?.scrollTo(0, 0);
@@ -315,7 +334,7 @@ export function FindBrowse() {
       setHideFooter(false);
       setLockScroll(false);
     };
-  }, [isMap, setFullBleed, setHideFooter, setLockScroll]);
+  }, [isMap, showConnectionError, setFullBleed, setHideFooter, setLockScroll]);
 
   const openFilters = (section: FilterSection = "university") => {
     setFilterSection(section);
@@ -358,7 +377,7 @@ export function FindBrowse() {
 
   const heading = (
     <View style={[styles.headingBlock, isMap && styles.headingBlockMap]}>
-      {!isMap ? (
+      {!isMap && !loading ? (
         <View style={styles.crumbs}>
           <Link href="/" asChild>
             <Pressable accessibilityRole="link">
@@ -481,7 +500,7 @@ export function FindBrowse() {
           ) : null}
         </View>
 
-        {loading && !isMap ? (
+        {loading && !isMap && !connection.isOffline ? (
           <GeneralLoadingBlock
             layout="inline"
             size={64}
@@ -492,7 +511,7 @@ export function FindBrowse() {
           />
         ) : null}
 
-        {!isMap ? (
+        {!isMap && !loading && !showConnectionError ? (
           <View style={styles.viewToggle} accessibilityRole="tablist">
             {(
               [
@@ -548,7 +567,7 @@ export function FindBrowse() {
 
   const results = (
     <View style={{ gap: 20 }}>
-    {!loading && !isError && featured.length > 0 ? <>
+    {!loading && !showConnectionError && featured.length > 0 ? <>
       <LText variant="subtitle">Featured</LText>
       <FindResultsGrid listings={featured} matches={matching ? ranked.matches : undefined} variant={cardVariant} columns={isMap || cardVariant === "list" ? 1 : isDesktop ? 3 : bp === "tablet" ? 2 : 1} onHoverListing={isMap ? onHoverListing : undefined} onOpenListingOnMap={mobileMapButtonHandler} />
       <LText variant="subtitle">All results</LText>
@@ -557,8 +576,9 @@ export function FindBrowse() {
       listings={listingsForDisplay}
       matches={matching ? ranked.matches : undefined}
       loading={loading}
-      error={isError}
-      onRetry={() => void refetch()}
+      error={showConnectionError}
+      errorVariant={errorVariant}
+      onRetry={() => void connection.handleRetry()}
       variant={cardVariant}
       columns={
         cardVariant === "list"
@@ -576,7 +596,7 @@ export function FindBrowse() {
       showDistanceSplit={showDistanceSplit}
       universityLabel={universityLabel}
     />}
-    {data && !isError ? <SearchPagination {...data.pagination} loading={isFetching} onPage={(page) => {
+    {data && !showConnectionError ? <SearchPagination {...data.pagination} loading={isFetching} onPage={(page) => {
       search.setPage(page);
       if (typeof window !== "undefined") {
         window.scrollTo({ top: 0, behavior: "instant" });
@@ -620,17 +640,17 @@ export function FindBrowse() {
           </View>
       ) : null) : (
         <View style={styles.content}>
-          {heading}
+          {showConnectionError ? null : heading}
           <View style={styles.mainRow}>
             <View style={styles.resultsCol}>{results}</View>
-            {isDesktop ? (
+            {isDesktop && !showConnectionError ? (
               <FindBrowseSidebar
                 listings={mapListings}
                 onExploreMap={openMapGeneral}
               />
             ) : null}
           </View>
-          {!isDesktop ? (
+          {!isDesktop && !showConnectionError && !loading ? (
             <Pressable
               accessibilityRole="button"
               onPress={openMapGeneral}
@@ -645,16 +665,18 @@ export function FindBrowse() {
               </LText>
             </Pressable>
           ) : null}
-          <FindBrowseSeo
-            cityLabel={cityLabel}
-            onSelectArea={(area) => {
-              setMode("standard");
-              setFilters((prev) => ({
-                ...prev,
-                areas: prev.areas.includes(area) ? prev.areas : [...prev.areas, area],
-              }));
-            }}
-          />
+          {!showConnectionError && !loading ? (
+            <FindBrowseSeo
+              cityLabel={cityLabel}
+              onSelectArea={(area) => {
+                setMode("standard");
+                setFilters((prev) => ({
+                  ...prev,
+                  areas: prev.areas.includes(area) ? prev.areas : [...prev.areas, area],
+                }));
+              }}
+            />
+          ) : null}
         </View>
       )}
       {mapMounted ? (
@@ -729,7 +751,11 @@ export function FindBrowse() {
           onApply={applyBrowseFilters}
         />
       )}
-      <FindMyPlaceFab visibleOn="/search" onPress={openMatcher} hidden={browse.open || (isMap && !isDesktop)} />
+      <FindMyPlaceFab
+        visibleOn="/search"
+        onPress={openMatcher}
+        hidden={browse.open || (isMap && !isDesktop) || loading || showConnectionError}
+      />
     </View>
   );
 }

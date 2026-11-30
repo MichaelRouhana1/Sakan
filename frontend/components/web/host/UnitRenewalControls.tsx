@@ -1,13 +1,17 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Modal, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AppState, Modal, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useMutation, useQuery, useQueryClient, onlineManager } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import axios from 'axios';
 import { api } from '@/lib/api';
+import { classifyRequestError } from '@/lib/networkError';
+import { ConnectionErrorState } from '@/components/network/ConnectionErrorState';
+import { ListRowsSkeleton } from '@/components/network/SkeletonPulse';
 import { Studently } from '@/constants/theme';
 import { useAuthSession } from '@/features/auth/AuthSessionProvider';
 import { useExpiryDecision, useRenewListing } from '@/features/listings/useExpiryDecision';
+import { useConnectionLoadState } from '@/features/network/useConnectionLoadState';
 import { HostInventoryControl } from '@/components/listings/HostInventoryControl';
 import { isPastExpiry, offersRenewal } from './hostListingStatus';
 import type { Listing } from '@/types/listing';
@@ -54,7 +58,7 @@ export function UnitRenewalControls({ listing }: { listing: Listing }) {
   const toggle = useMutation({
     mutationFn: async (enabled: boolean) => (await api.patch(`/api/listings/${listing.id}/auto-renew`, { enabled })).data.data,
     onSuccess: () => { setError(''); void client.invalidateQueries({ queryKey: ['unit-auto-renew'] }); void client.invalidateQueries({ queryKey: ['listings'] }); },
-    onError: (failure) => setError(axios.isAxiosError(failure) ? failure.response?.data?.error?.message ?? 'Could not save auto-renew.' : 'Could not save auto-renew.'),
+    onError: (failure) => setError(classifyRequestError(failure, onlineManager.isOnline()) === 'offline' ? 'You’re offline. Check your connection and try again.' : axios.isAxiosError(failure) ? failure.response?.data?.error?.message ?? 'Could not save auto-renew.' : 'Could not save auto-renew.'),
   });
   if (!offersRenewal(listing)) return null;
   const expiry = state.data?.expiresAt ?? listing.expiresAt;
@@ -91,6 +95,21 @@ export function RenewUnitConfirmation({ listingId, onClose }: { listingId: strin
   const router = useRouter();
   const query = useExpiryDecision(listingId, auth.isSignedIn);
   const renew = useRenewListing(listingId);
+  const hasSession = auth.isSignedIn || auth.hasClerkSession;
+  const connection = useConnectionLoadState({
+    enabled: hasSession,
+    isLoading: auth.isLoading || (auth.isSignedIn && query.isLoading) || (auth.hasClerkSession && !auth.isSignedIn),
+    isError: query.isError,
+    error: query.error,
+    fetchStatus: !auth.isSignedIn && auth.hasClerkSession ? 'paused' : query.fetchStatus,
+    hasData: Boolean(query.data),
+    onRetry: async () => {
+      if (!auth.isSignedIn && auth.hasClerkSession) {
+        await auth.syncWithBackend().catch(() => null);
+      }
+      await query.refetch();
+    },
+  });
   const [notice, setNotice] = useState('');
   const [status, setStatus] = useState<number>();
   const [done, setDone] = useState(false);
@@ -113,7 +132,7 @@ export function RenewUnitConfirmation({ listingId, onClose }: { listingId: strin
   return <View style={s.panel} testID="renew-confirmation">
     <Text style={s.eyebrow}>LISTING TIME</Text>
     <Text style={s.heading}>{done ? 'Renewed for 30 more days' : 'Renew this unit?'}</Text>
-    {query.isLoading || auth.isLoading ? <ActivityIndicator /> : query.isError ? <><Text style={s.body}>Could not load this unit.</Text><Button label="Try again" onPress={() => void query.refetch()} /></> : !auth.isSignedIn ? <Text style={s.body}>Sign in to renew your unit.</Text> : data ? <>
+    {!hasSession && !auth.isLoading ? <Text style={s.body}>Sign in to renew your unit.</Text> : connection.phase === 'skeleton' || (auth.isLoading && !hasSession) ? <ListRowsSkeleton rows={3} /> : connection.phase === 'offline_error' || connection.phase === 'server_error' || connection.phase === 'client_error' ? <ConnectionErrorState compact variant={connection.phase === 'offline_error' ? 'offline' : 'server_error'} onAction={() => void connection.handleRetry()} /> : data ? <>
       <Text style={s.body}>{data.listing.title}</Text>
       {!done && <><Text style={s.body}>Uses 1 post credit for 30 days.</Text><View style={s.dates}><Text style={s.caption}>CURRENT EXPIRY</Text><Text style={s.date}>{date(data.cycleExpiresAt)}</Text><Text style={s.caption}>NEW EXPIRY</Text><Text style={s.next}>{date(nextExpiry!)}</Text></View><Text style={s.caption}>Your balance: {data.postCredits} post credits</Text></>}
       {notice ? <Text accessibilityRole="alert" style={status ? s.warning : s.body}>{notice}</Text> : null}

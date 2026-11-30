@@ -9,6 +9,7 @@ import { LButton } from "@/components/lister/Button";
 import { LText } from "@/components/lister/Typography";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
+import { useNetwork } from "@/features/network/NetworkProvider";
 import { categoryMeta } from "@/features/benefits/categories";
 import { REDEMPTION_META, readyItems } from "@/features/benefits/detailCopy";
 import type {
@@ -32,6 +33,7 @@ export function BenefitRedeemPanel({ benefit }: Props) {const { size: designSize
   const styles = resolveStyles(baseStyles);
   
   const { isSignedIn } = useAuthSession();
+  const { isOnline, isOffline, reportOfflineFailure } = useNetwork();
   const redemption = useBenefitRedemption(benefit.id);
   const [revealed, setRevealed] = useState<BenefitRedemption | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -56,6 +58,11 @@ export function BenefitRedeemPanel({ benefit }: Props) {const { size: designSize
   }, [copied]);
 
   const reveal = async () => {
+    if (isOffline) {
+      setError("You’re offline. Connect to unlock this offer.");
+      reportOfflineFailure({ force: true });
+      return;
+    }
     setError(null);
     try {
       const result = await redemption.refetch({ throwOnError: true });
@@ -69,7 +76,12 @@ export function BenefitRedeemPanel({ benefit }: Props) {const { size: designSize
         void Linking.openURL(data.redemptionData).catch(() => undefined);
       }
     } catch {
-      setError("Could not load this offer. Try again.");
+      if (!isOnline) {
+        setError("You’re offline. Connect to unlock this offer.");
+        reportOfflineFailure({ force: true });
+      } else {
+        setError("Could not load this offer. Try again.");
+      }
     }
   };
 
@@ -239,21 +251,36 @@ export function BenefitRedeemPanel({ benefit }: Props) {const { size: designSize
             </View>
           ) : revealed.redemptionType === "link" ? (
             <Pressable
-              onPress={() =>
+              disabled={isOffline}
+              onPress={() => {
+                if (isOffline) {
+                  reportOfflineFailure({ force: true });
+                  return;
+                }
                 void Linking.openURL(revealed.redemptionData).catch(
                   () => undefined,
-                )
-              }
+                );
+              }}
               accessibilityRole="link"
-              accessibilityLabel="Open the student offer again"
+              accessibilityLabel={
+                isOffline
+                  ? "Open student offer, unavailable while offline"
+                  : "Open the student offer again"
+              }
+              accessibilityState={{ disabled: isOffline }}
               style={({ hovered }) => [
                 styles.linkBox,
-                hovered && styles.linkBoxHover,
+                !isOffline && hovered && styles.linkBoxHover,
+                isOffline && { opacity: 0.5 },
               ]}
             >
               <View style={styles.linkCopy}>
                 <LText variant="caption" tone="muted" style={styles.codeLabel}>
-                  {IS_WEB ? "Opened in a new tab" : "Opened in your browser"}
+                  {isOffline
+                    ? "Connect to open partner link"
+                    : IS_WEB
+                      ? "Opened in a new tab"
+                      : "Opened in your browser"}
                 </LText>
                 <LText
                   variant="body"
@@ -281,12 +308,19 @@ export function BenefitRedeemPanel({ benefit }: Props) {const { size: designSize
           )}
         </View>
       ) : (
-        <LButton
-          label={meta.cta}
-          onPress={() => void reveal()}
-          loading={redemption.isFetching}
-          disabled={redemption.isFetching}
-        />
+        <View style={{ gap: 8 }}>
+          <LButton
+            label={meta.cta}
+            onPress={() => void reveal()}
+            loading={redemption.isFetching}
+            disabled={redemption.isFetching || isOffline}
+          />
+          {isOffline ? (
+            <LText variant="caption" tone="muted" testID="benefit-redeem-offline-hint">
+              Connect to unlock this offer
+            </LText>
+          ) : null}
+        </View>
       )}
 
       {error ? (

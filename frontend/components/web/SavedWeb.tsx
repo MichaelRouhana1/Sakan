@@ -1,32 +1,60 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { StudentlyAuthModal } from "@/components/auth/StudentlyAuthModal";
 import { LText } from "@/components/lister/Typography";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import {
+  ContentFadeReveal,
+  ExploreRailSkeleton,
+} from "@/components/network/SkeletonPulse";
 import { ListingResultCard } from "@/components/web/ListingResultCard";
 import { WebEmptyState } from "@/components/web/WebEmptyState";
-import { useDesktopDesign } from "@/components/ui/DesktopDesign";
+import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { useSavedListings } from "@/features/saved/useSavedListings";
 import type { Listing } from "@/types/listing";
 
 export function SavedWeb() {
   const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  const { isSignedIn, isLoading: authLoading } = useAuthSession();
-  const { data, isLoading, isError, refetch, isFetching } = useSavedListings();
+  const layoutWidth = useLayoutWidth();
+  const {
+    isSignedIn,
+    hasClerkSession,
+    isLoading: authLoading,
+    syncWithBackend,
+  } = useAuthSession();
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    fetchStatus,
+    refetch,
+    isFetching,
+  } = useSavedListings();
   const [authOpen, setAuthOpen] = useState(false);
 
-  if (authLoading || (isSignedIn && isLoading)) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator color={Studently.color.primary} size="large" />
-      </View>
-    );
-  }
+  const hasSession = isSignedIn || hasClerkSession;
+  const connection = useConnectionLoadState({
+    enabled: hasSession,
+    isLoading: authLoading || (isSignedIn && isLoading) || (hasClerkSession && !isSignedIn),
+    isError,
+    error,
+    fetchStatus: !isSignedIn && hasClerkSession ? "paused" : fetchStatus,
+    hasData: data !== undefined,
+    onRetry: async () => {
+      if (!isSignedIn && hasClerkSession) {
+        await syncWithBackend().catch(() => null);
+      }
+      await refetch();
+    },
+  });
 
-  if (!isSignedIn) {
+  if (!hasSession && !authLoading) {
     return (
       <>
         <WebEmptyState
@@ -46,15 +74,38 @@ export function SavedWeb() {
     );
   }
 
-  if (isError) {
+  if (connection.phase === "skeleton" || (authLoading && !hasSession)) {
     return (
-      <WebEmptyState
-        icon="cloud-offline-outline"
-        title="Couldn’t load saved listings"
-        message="Check your connection and try again."
-        actionLabel="Retry"
-        onAction={() => void refetch()}
-      />
+      <View style={styles.page}>
+        <View style={styles.header}>
+          <LText variant="display" style={styles.title}>
+            Saved listings
+          </LText>
+        </View>
+        <ExploreRailSkeleton columns={layoutWidth < 768 ? 2 : 3} sections={1} />
+      </View>
+    );
+  }
+
+  if (
+    connection.phase === "offline_error" ||
+    connection.phase === "server_error" ||
+    connection.phase === "client_error"
+  ) {
+    return (
+      <View style={styles.page}>
+        <View style={styles.header}>
+          <LText variant="display" style={styles.title}>
+            Saved listings
+          </LText>
+        </View>
+        <ConnectionErrorState
+          variant={
+            connection.phase === "offline_error" ? "offline" : "server_error"
+          }
+          onAction={() => void connection.handleRetry()}
+        />
+      </View>
     );
   }
 
@@ -80,7 +131,7 @@ export function SavedWeb() {
   }
 
   return (
-    <View style={styles.page}>
+    <ContentFadeReveal style={styles.page}>
       <View style={styles.header}>
         <LText variant="display" style={styles.title}>
           Saved listings
@@ -109,7 +160,7 @@ export function SavedWeb() {
           );
         })}
       </View>
-    </View>
+    </ContentFadeReveal>
   );
 }
 

@@ -8,7 +8,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { ClerkProvider } from "@clerk/expo";
 import "react-native-gesture-handler";
@@ -29,6 +29,9 @@ import { NotificationBootstrap } from "@/features/notifications/NotificationBoot
 import { SaveAuthPrompt } from "@/features/saved/saveAuthPrompt";
 import { SavedListingToast } from "@/features/saved/SavedListingToast";
 import { InitialLoadingScreen } from "@/components/common/InitialLoadingScreen";
+import { NetworkProvider } from "@/features/network/NetworkProvider";
+import { OfflineStatusBar } from "@/components/network/OfflineStatusBar";
+import { GlobalConnectionToast } from "@/components/network/ConnectionToast";
 
 export { ErrorBoundary } from "expo-router";
 
@@ -108,29 +111,37 @@ function RootLayoutNav() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <SearchRecentsProvider>
-      <NotificationBootstrap />
-      <SaveAuthPrompt />
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: "fade",
-              gestureEnabled: false,
-            }}
-          >
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(renter)" />
-            <Stack.Screen name="(poster)" />
-            <Stack.Screen name="hosting" />
-            <Stack.Screen name="campus" />
-            <Stack.Screen name="admin" />
-          </Stack>
-        </ThemeProvider>
-        <SavedListingToast />
-      </GestureHandlerRootView>
-    </SearchRecentsProvider>
+      <NetworkProvider>
+        <SearchRecentsProvider>
+          <NotificationBootstrap />
+          <SaveAuthPrompt />
+          <GestureHandlerRootView style={{ flex: 1 }}>
+            <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+              <View style={{ flex: 1 }}>
+                <OfflineStatusBar />
+                <View style={{ flex: 1 }}>
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      animation: "fade",
+                      gestureEnabled: false,
+                    }}
+                  >
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="(renter)" />
+                    <Stack.Screen name="(poster)" />
+                    <Stack.Screen name="hosting" />
+                    <Stack.Screen name="campus" />
+                    <Stack.Screen name="admin" />
+                  </Stack>
+                </View>
+              </View>
+            </ThemeProvider>
+            <GlobalConnectionToast />
+            <SavedListingToast />
+          </GestureHandlerRootView>
+        </SearchRecentsProvider>
+      </NetworkProvider>
     </QueryClientProvider>
   );
 }

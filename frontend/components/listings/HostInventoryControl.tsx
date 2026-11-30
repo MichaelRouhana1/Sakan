@@ -1,10 +1,13 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useDesktopDesign } from '@/components/ui/DesktopDesign';
+import { ConnectionErrorState } from '@/components/network/ConnectionErrorState';
+import { ListRowsSkeleton } from '@/components/network/SkeletonPulse';
 import { Studently } from '@/constants/theme';
 import { HostBedsControl } from '@/components/listings/HostBedsControl';
 import { fetchInventory, inventoryError, inventoryKey, inventoryMessage, saveInventory, setPlaceVisibility, type InventoryChange, type UnitInventory } from '@/features/listings/hostInventory';
+import { useConnectionLoadState } from '@/features/network/useConnectionLoadState';
 import type { GenderRestriction } from '@/types/listing';
 
 const genderLabels: Record<GenderRestriction, string> = { anyone: 'Anyone', girls_only: 'Female only', boys_only: 'Male only' };
@@ -26,6 +29,15 @@ export function HostInventoryControl({listingId}: {listingId: string}) {
   const client = useQueryClient();
   const query = useQuery({queryKey: inventoryKey(listingId), queryFn: () => fetchInventory(listingId)});
   const row = query.data;
+  const connection = useConnectionLoadState({
+    isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
+    fetchStatus: query.fetchStatus,
+    hasData: Boolean(row),
+    onRetry: () => query.refetch(),
+    claimPersistentToast: false,
+  });
   const [dialog, setDialog] = useState<Dialog>(null);
   const [blocker, setBlocker] = useState<{id: string; title: string} | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,9 +100,11 @@ export function HostInventoryControl({listingId}: {listingId: string}) {
     <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
     <Button label="Refresh inventory" onPress={() => {close(); setError(null); void query.refetch();}} disabled={busy}/>
   </View> : null;
-  if (!row) return <View style={styles.box}>{query.isError
-    ? <><Text style={styles.error}>Could not load inventory.</Text><Button label="Retry inventory" onPress={() => void query.refetch()}/></>
-    : <ActivityIndicator accessibilityLabel="Loading inventory"/>}</View>;
+  if (connection.phase === 'skeleton') return <View style={styles.box}><ListRowsSkeleton rows={2}/></View>;
+  if (connection.phase === 'offline_error' || connection.phase === 'server_error' || connection.phase === 'client_error') {
+    return <View style={styles.box}><ConnectionErrorState compact variant={connection.phase === 'offline_error' ? 'offline' : 'server_error'} onAction={() => void connection.handleRetry()}/></View>;
+  }
+  if (!row) return null;
   const shared = row.unitType === 'shared_bed';
   const reason = inventoryMessage(row);
   const blocked = row.blockers.length > 0;

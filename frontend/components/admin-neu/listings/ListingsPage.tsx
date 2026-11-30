@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { DashboardSkeleton } from "@/components/network/SkeletonPulse";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { H } from "../h";
 import { NeuButton, NeuSurface } from "../NeuPrimitives";
 import { ListingActionDialog } from "./ListingActionDialog";
@@ -23,6 +26,14 @@ function firstParam(value: string | string[] | undefined): string | null {
 export function ListingsPage() {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const state = useAdminListings();
+  const connection = useConnectionLoadState({
+    isLoading: state.status === "loading",
+    isError: state.status === "error",
+    error: state.error,
+    fetchStatus: state.fetchStatus,
+    hasData: state.hasData,
+    onRetry: () => state.retry(),
+  });
   const [draft, setDraft] = useState<ListingEditPatch | null>(null);
 
   useEffect(() => {
@@ -147,29 +158,24 @@ export function ListingsPage() {
         </NeuSurface>
       ) : null}
 
-      {state.status === "loading" ? (
-        <NeuSurface inset className="px-6 py-16 text-center text-sm text-clay-700">
-          Loading listings…
+      {connection.phase === "skeleton" ? (
+        <DashboardSkeleton statCount={0} rows={5} />
+      ) : null}
+
+      {connection.phase === "offline_error" ||
+      connection.phase === "server_error" ||
+      connection.phase === "client_error" ? (
+        <NeuSurface inset className="px-6 py-8">
+          <ConnectionErrorState
+            variant={
+              connection.phase === "offline_error" ? "offline" : "server_error"
+            }
+            onAction={() => void connection.handleRetry()}
+          />
         </NeuSurface>
       ) : null}
 
-      {state.status === "error" ? (
-        <NeuSurface inset className="px-6 py-16 text-center">
-          <H as="p" className="font-display text-lg font-semibold text-clay-900">
-            Could not load listings
-          </H>
-          <H as="p" className="mx-auto mt-2 max-w-sm text-sm text-clay-700">
-            {state.errorMessage ?? "Unknown error"}
-          </H>
-          <H className="mt-4 flex justify-center">
-            <NeuButton tone="moss" onClick={state.retry}>
-              Retry
-            </NeuButton>
-          </H>
-        </NeuSurface>
-      ) : null}
-
-      {state.status === "ready" ? (
+      {connection.phase === "ready" ? (
         <ListingsTable
           listings={state.items}
           selectedId={state.selectedId}

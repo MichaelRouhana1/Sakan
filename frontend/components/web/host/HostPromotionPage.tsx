@@ -7,6 +7,9 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch,
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { api } from '@/lib/api';
+import { ConnectionErrorState } from '@/components/network/ConnectionErrorState';
+import { DashboardSkeleton } from '@/components/network/SkeletonPulse';
+import { combineFetchStatus, useConnectionLoadState } from '@/features/network/useConnectionLoadState';
 import { eventId } from '@/features/promotions/activity';
 import { useListingPromotions, usePromotionCatalog, usePromotionMutation, usePromotionOptions } from '@/features/promotions/usePromotions';
 import { canUndoPromotion, formatPromotionCredits as credits, OPEN_PROMOTION_STATUSES, promotionDate, promotionExpiresDuringRun, promotionMode, promotionPriceSaving, promotionRemainingLabel, PROMOTION_STATUS_LABELS } from '@/features/promotions/promotionPresentation';
@@ -60,6 +63,15 @@ export function HostPromotionPage({ listingId, published, initialProduct }: { li
   const [message, setMessage] = useState('');
   const purchaseKey = useRef(eventId());
   const cat = catalog.data, data = options.data;
+  const hasData = Boolean(cat && data);
+  const connection = useConnectionLoadState({
+    isLoading: catalog.isLoading || options.isLoading,
+    isError: !hasData && (catalog.isError || options.isError),
+    error: catalog.error ?? options.error,
+    fetchStatus: combineFetchStatus(catalog.fetchStatus, options.fetchStatus),
+    hasData,
+    onRetry: () => Promise.all([catalog.refetch(), options.refetch(), campaigns.refetch()]),
+  });
   const product = cat?.products.find(p => p.id === productId) ?? cat?.products[0];
   const market = data?.markets.find(m => m.key === marketKey) ?? data?.markets[0];
   const mode = product ? promotionMode(product, market) : 'start';
@@ -73,8 +85,13 @@ export function HostPromotionPage({ listingId, published, initialProduct }: { li
     <Button secondary label="Back to listings" onPress={() => router.push('/hosting/listing' as never)} />
     <View style={s.heading}><Text style={s.eyebrow}>{published ? 'YOUR LISTING IS LIVE' : 'LISTING PROMOTION'}</Text><Text accessibilityRole="header" style={[s.title, !wide && { fontSize: 30, lineHeight: 36 }]}>{published ? 'Give your new listing a head start.' : 'A little more visibility.'}</Text><Text style={s.lede}>Choose shared top slots or a daily lift in normal results. Renters still contact you on WhatsApp.</Text></View>
     {message ? <Text accessibilityRole="alert" style={s.notice}>{message}</Text> : null}
-    {(catalog.isLoading || options.isLoading) && <ActivityIndicator color={Studently.color.primary} />}
-    {(catalog.isError || options.isError) && <View style={s.panel}><Text style={s.body}>We couldn’t load promotion options.</Text><Button label="Try again" onPress={() => { void catalog.refetch(); void options.refetch(); }} /></View>}
+    {connection.phase === 'skeleton' ? <DashboardSkeleton statCount={2} rows={3} /> : null}
+    {connection.phase === 'offline_error' || connection.phase === 'server_error' || connection.phase === 'client_error' ? (
+      <ConnectionErrorState
+        variant={connection.phase === 'offline_error' ? 'offline' : 'server_error'}
+        onAction={() => void connection.handleRetry()}
+      />
+    ) : null}
     {cat && data && product && <View style={[s.columns, wide && { flexDirection: 'row' }]}>
       <View style={[s.panel, { flex: 2 }]}>
         <Text style={s.eyebrow}>{data.listingTitle}</Text>

@@ -1,4 +1,5 @@
-import axios from "axios";
+import { onlineManager } from "@tanstack/react-query";
+import axios, { AxiosError } from "axios";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
@@ -37,6 +38,13 @@ export function setAuthTokenGetter(
 }
 
 api.interceptors.request.use(async (config) => {
+  if (!onlineManager.isOnline()) {
+    throw new AxiosError(
+      "Network Error",
+      AxiosError.ERR_NETWORK,
+      config,
+    );
+  }
   if ((config as typeof config & { authRetried?: boolean }).authRetried) return config;
   if (authTokenGetter) {
     const token = await authTokenGetter();

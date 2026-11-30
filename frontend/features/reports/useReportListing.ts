@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { api } from "@/lib/api";
+import { classifyRequestError } from "@/lib/networkError";
 import { reportKeys } from "./keys";
 
 export type ReportReason =
@@ -36,6 +37,9 @@ export function useIsReported(listingId: string) {
 }
 
 export function reportErrorMessage(err: unknown): string {
+  if (classifyRequestError(err, onlineManager.isOnline()) === "offline") {
+    return "You’re offline. Connect to submit a report.";
+  }
   if (axios.isAxiosError(err)) {
     const message = err.response?.data?.error?.message;
     if (typeof message === "string" && message.length > 0) return message;

@@ -17,6 +17,8 @@ import {
 } from "@/components/campus/BenefitCard";
 import { CampusFormSelect } from "@/components/campus/CampusFormSelect";
 import { LText } from "@/components/lister/Typography";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ContentFadeReveal } from "@/components/network/SkeletonPulse";
 import { WebEmptyState } from "@/components/web/WebEmptyState";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
@@ -27,6 +29,7 @@ import {
 import { isCampusExclusive, type BenefitCategory } from "@/features/benefits/types";
 import { errorStatus, useBenefits } from "@/features/benefits/useBenefits";
 import { useCampusInstitutions } from "@/features/campus/useCampusInstitutions";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 
 type Scope = "all" | "lebanon" | "global";
 
@@ -192,6 +195,14 @@ export function StudentBenefitsPage() {
   };
 
   const unknownUniversity = errorStatus(benefits.error) === 404;
+  const connection = useConnectionLoadState({
+    isLoading: benefits.isLoading,
+    isError: benefits.isError && !unknownUniversity,
+    error: benefits.error,
+    fetchStatus: benefits.fetchStatus,
+    hasData: benefits.data !== undefined,
+    onRetry: () => Promise.all([benefits.refetch(), institutions.refetch()]),
+  });
   const hasFilters = Boolean(query.trim() || uni || category || scope !== "all");
 
   const renderGrid = (rows: typeof searched, offset: number) => (
@@ -430,7 +441,7 @@ export function StudentBenefitsPage() {
           )}
         </View>
 
-        {benefits.isLoading ? (
+        {connection.phase === "skeleton" ? (
           <View style={[styles.grid, compact && styles.gridCompact]}>
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <View
@@ -453,13 +464,14 @@ export function StudentBenefitsPage() {
             actionLabel="Show all universities"
             onAction={clearFilters}
           />
-        ) : benefits.isError ? (
-          <WebEmptyState
-            icon="cloud-offline-outline"
-            title="Couldn't load benefits"
-            message="Check your connection and try again."
-            actionLabel="Retry"
-            onAction={() => void benefits.refetch()}
+        ) : connection.phase === "offline_error" ||
+          connection.phase === "server_error" ||
+          connection.phase === "client_error" ? (
+          <ConnectionErrorState
+            variant={
+              connection.phase === "offline_error" ? "offline" : "server_error"
+            }
+            onAction={() => void connection.handleRetry()}
           />
         ) : searched.length === 0 ? (
           <WebEmptyState
@@ -474,7 +486,7 @@ export function StudentBenefitsPage() {
             onAction={hasFilters ? clearFilters : undefined}
           />
         ) : (
-          <View style={styles.results}>
+          <ContentFadeReveal style={styles.results}>
             {exclusive.length > 0 ? (
               <View style={styles.section}>
                 <View style={styles.sectionHead}>
@@ -522,7 +534,7 @@ export function StudentBenefitsPage() {
                 {renderGrid(open, exclusive.length)}
               </View>
             ) : null}
-          </View>
+          </ContentFadeReveal>
         )}
       </View>
   );

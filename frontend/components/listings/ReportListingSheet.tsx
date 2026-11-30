@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ReportReasonOptions } from "@/components/listings/ReportReasonOptions";
 import { LText } from "@/components/lister/Typography";
 import { Studently } from "@/constants/theme";
+import { useNetwork } from "@/features/network/NetworkProvider";
 import {
   reportErrorMessage,
   useReportListing,
@@ -45,6 +46,7 @@ export function ReportListingSheet({
   onClose,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { isOffline } = useNetwork();
   const reduceMotion = useReducedMotion();
   const report = useReportListing();
   const translateY = useRef(new Animated.Value(420)).current;
@@ -202,7 +204,16 @@ export function ReportListingSheet({
                 }}
               />
 
-              {error ? (
+              {isOffline ? (
+                <LText
+                  variant="caption"
+                  tone="muted"
+                  style={styles.error}
+                  accessibilityRole="alert"
+                >
+                  You’re offline. Connect to submit a report.
+                </LText>
+              ) : error ? (
                 <LText
                   variant="caption"
                   tone="danger"
@@ -216,15 +227,15 @@ export function ReportListingSheet({
               <View style={styles.actions}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="File report"
-                  accessibilityState={{ disabled: !chosen || busy }}
+                  accessibilityLabel={isOffline ? "File report, unavailable while offline" : "File report"}
+                  accessibilityState={{ disabled: !chosen || busy || isOffline }}
                   accessibilityHint="Sends your selected reason"
-                  disabled={!chosen || busy}
+                  disabled={!chosen || busy || isOffline}
                   onPress={submit}
                   style={({ pressed }) => [
                     styles.submit,
-                    chosen && styles.submitReady,
-                    pressed && chosen && styles.submitPressed,
+                    chosen && !isOffline && styles.submitReady,
+                    pressed && chosen && !isOffline && styles.submitPressed,
                   ]}
                 >
                   {busy ? (
@@ -237,7 +248,7 @@ export function ReportListingSheet({
                       variant="subtitle"
                       style={[
                         styles.submitLabel,
-                        chosen && styles.submitLabelReady,
+                        chosen && !isOffline && styles.submitLabelReady,
                       ]}
                     >
                       File report

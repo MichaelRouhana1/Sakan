@@ -11,6 +11,13 @@ const BG = "#F9FAFB";
 /** Applies the stored palette before first paint. Key matches brandPalette.ts. */
 const BRAND_PALETTE_BOOT = `(function(){try{if(localStorage.getItem("studently-brand-palette")==="ocean")document.documentElement.setAttribute("data-palette","ocean");}catch(e){}})();`;
 
+/**
+ * Registers BEFORE Expo's setupHMR / error overlay listeners so @clerk/shared's
+ * unawaited loadScript rejection (clerk/javascript#10483) does not trigger a
+ * RedBox when loading offline. Strictly matches `failed_to_load_clerk_js` only.
+ */
+const CLERK_OFFLINE_GUARD_BOOT = `(function(){try{if(window.__STUDENTLY_CLERK_GUARD_INSTALLED)return;window.__STUDENTLY_CLERK_GUARD_INSTALLED=true;window.addEventListener("unhandledrejection",function(e){var r=e&&e.reason;var hit=false;if(typeof r==="string"){hit=r.indexOf("failed_to_load_clerk_js")!==-1;}else if(r&&typeof r==="object"){hit=r.code==="failed_to_load_clerk_js"||(typeof r.message==="string"&&r.message.indexOf("failed_to_load_clerk_js")!==-1)||(typeof r.stack==="string"&&r.stack.indexOf("failed_to_load_clerk_js")!==-1)||((r.clerkRuntimeError===true||r.name==="ClerkRuntimeError")&&typeof r.message==="string"&&/Failed to load Clerk JS/i.test(r.message));}if(!hit)return;e.preventDefault();e.stopImmediatePropagation();window.__STUDENTLY_CLERK_LOAD_FAILED=true;try{window.dispatchEvent(new CustomEvent("studently:clerk-load-failed"));}catch(_){}console.warn("[Clerk] Clerk JS could not load while offline; will retry automatically on reconnect.");},true);}catch(e){}})();`;
+
 /** Homepage motion + tokens — kept in +html so Expo Router does not treat it as a route module. */
 const STUDENTLY_HOME_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap');
@@ -211,6 +218,7 @@ export default function Root({ children }: { children: ReactNode }) {
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <script dangerouslySetInnerHTML={{ __html: BRAND_PALETTE_BOOT }} />
+        <script dangerouslySetInnerHTML={{ __html: CLERK_OFFLINE_GUARD_BOOT }} />
         <meta
           name="description"
           content="Studently — Lebanon rental classifieds. Find rooms and apartments by area or university, then connect on WhatsApp."

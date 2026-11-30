@@ -1,4 +1,5 @@
 import { DesktopDesignProvider, useDesktopDesign } from "@/components/ui/DesktopDesign";
+import { DesktopScaleToggle } from "@/components/ui/DesktopScaleToggle";
 import { WebTopNav } from "@/components/web/WebTopNav";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -46,6 +47,10 @@ import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
 import { useHomePopular } from "@/features/listings/useHomePopular";
 import { useListings } from "@/features/listings/useListings";
 import { useUniversities } from "@/features/universities/useUniversities";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ExploreRailSkeleton } from "@/components/network/SkeletonPulse";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { homeBrowseHref, type BrowseDestination } from "@/lib/browseSearchUrl";
 import { searchDestination } from '@/features/search/selection';
 import { useSearchSuggestions } from '@/features/search/useSearchSuggestions';
@@ -223,14 +228,17 @@ function SectionHeader({
 function HomeNav({
   solid,
   onRequestAuth,
+  showScaleToggle = false,
 }: {
   solid: boolean;
   onRequestAuth: () => void;
+  showScaleToggle?: boolean;
 }) {
   const mobile = useWindowDimensions().width < 900;
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const { isSignedIn, hasClerkSession, user, logout } = useAuthSession();
+  const { isOffline } = useNetwork();
   const [menuOpen, setMenuOpen] = useState(false);
   const displayName = user
     ? [user.firstName, user.lastName].filter(Boolean).join(" ") ||
@@ -283,6 +291,7 @@ function HomeNav({
 
         <View style={[styles.navRight, mobile && mobileHeaderStyles.links]}>
           {!mobile && <>
+          {showScaleToggle ? <DesktopScaleToggle tone={solid ? "ink" : "hero"} /> : null}
           <ProductSwitchControl
             variant="toCampus"
             style={styles.homeHostCta}
@@ -415,11 +424,22 @@ function HomeNav({
                     <>
                       <View style={styles.homeMenuDivider} />
                       <Pressable
-                        style={styles.homeMenuItem}
+                        disabled={isOffline}
+                        accessibilityRole="button"
+                        accessibilityLabel={isOffline ? "Logout, unavailable while offline" : "Logout"}
+                        accessibilityState={{ disabled: isOffline }}
+                        style={[styles.homeMenuItem, isOffline && { opacity: 0.48 }]}
                         onPress={handleLogoutClick}
                       >
                         <Ionicons name="log-out-outline" size={designSize(18)} color="#334155" />
-                        <Text style={styles.homeMenuText}>Logout</Text>
+                        <View>
+                          <Text style={styles.homeMenuText}>Logout</Text>
+                          {isOffline ? (
+                            <Text style={{ fontSize: 11, color: Studently.color.inkMuted }}>
+                              Connect to log out
+                            </Text>
+                          ) : null}
+                        </View>
                       </Pressable>
                     </>
                   ) : null}
@@ -518,6 +538,14 @@ function HomePageContent() {
     sort: "newest",
     pageSize: HOME_LISTING_LIMIT,
     areas: railPill === "All areas" ? undefined : [railPill],
+  });
+  const homeConnection = useConnectionLoadState({
+    isLoading: homeListings.isLoading,
+    isError: homeListings.isError,
+    error: homeListings.error,
+    fetchStatus: homeListings.fetchStatus,
+    hasData: homeListings.data !== undefined,
+    onRetry: () => homeListings.refetch(),
   });
 
   const openAuth = () => setAuthModalOpen(true);
@@ -659,7 +687,7 @@ function HomePageContent() {
       >
         {/* ─── 1. HERO ─── */}
         <View style={[styles.hero, isNarrow && styles.heroNarrow]}>
-          {isDesktop && <HomeNav solid={false} onRequestAuth={openAuth}/>}
+          {isDesktop && <HomeNav solid={false} showScaleToggle={!navSolid} onRequestAuth={openAuth}/>}
           <View style={styles.heroMedia}>
             <Image
               source={{ uri: HERO.heroImage }}
@@ -859,15 +887,16 @@ function HomePageContent() {
                 })}
               </ScrollView>
             }
-            status={homeListings.isLoading ? (
-              <Text style={styles.sectionSub} accessibilityLiveRegion="polite">Loading places…</Text>
-            ) : homeListings.isError ? (
-              <View style={{ gap: designSize(8), alignItems: "flex-start" }}>
-                <Text style={styles.sectionSub} accessibilityRole="alert">Places could not be loaded.</Text>
-                <Pressable accessibilityRole="button" onPress={() => { void homeListings.refetch(); }} style={styles.railPill}>
-                  <Text style={styles.railPillText}>Try again</Text>
-                </Pressable>
-              </View>
+            status={homeConnection.phase === "skeleton" ? (
+              <ExploreRailSkeleton columns={isNarrow ? 2 : 4} sections={1} />
+            ) : homeConnection.phase === "offline_error" ||
+              homeConnection.phase === "server_error" ||
+              homeConnection.phase === "client_error" ? (
+              <ConnectionErrorState
+                compact
+                variant={homeConnection.phase === "offline_error" ? "offline" : "server_error"}
+                onAction={() => void homeConnection.handleRetry()}
+              />
             ) : railListings.length === 0 ? (
               <Text style={styles.sectionSub}>No live listings in this area yet.</Text>
             ) : undefined}
@@ -1164,6 +1193,7 @@ function HomePageContent() {
       <FindMyPlaceFab
         visibleOn="/"
         onPress={() => router.push({ pathname: "/search", params: { guide: "1" } })}
+        hidden={homeConnection.phase !== "ready"}
       />
       <StudentlyAuthModal
         visible={authModalOpen}
@@ -1178,10 +1208,11 @@ const baseStyles = StyleSheet.create({
   root: {
     flex: 1,
     width: "100%",
+    minHeight: 0,
     ...(IS_WEB
       ? {
-          height: "100vh" as unknown as number,
-          minHeight: "100vh" as unknown as number,
+          height: "100%" as unknown as number,
+          maxHeight: "100%" as unknown as number,
         }
       : {}),
     backgroundColor: "#fff",
@@ -1189,9 +1220,10 @@ const baseStyles = StyleSheet.create({
   scroll: {
     flex: 1,
     width: "100%",
+    minHeight: 0,
     ...(IS_WEB
       ? ({
-          height: "100vh" as unknown as number,
+          height: "100%" as unknown as number,
           overflowY: "scroll",
         } as object)
       : {}),

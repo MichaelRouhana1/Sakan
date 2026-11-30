@@ -1,7 +1,6 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { SEARCH_PHOTO_ASPECT, cardPhotoHeight } from "@/lib/listingPhotoFrames";
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { useEffect, useRef, useState } from "react";
 import {
   Platform,
@@ -16,6 +15,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useCarouselListScroll } from "@/components/listings/carouselListScroll";
+import { ListingPhotoImage } from "@/components/listings/ListingPhotoImage";
 import { useCoarsePointer } from "@/lib/useCoarsePointer";
 import { resolveMediaUrls } from "@/lib/mediaUrl";
 import { studentlyShadow } from "@/lib/studentlyShadow";
@@ -212,8 +212,8 @@ export function ListingCardCarousel({
                   { width: count > 1 ? `${100 / count}%` : "100%" },
                 ]}
               >
-                <Image
-                  source={{ uri: url }}
+                <ListingPhotoImage
+                  uri={url}
                   style={styles.webImage}
                   contentFit="cover"
                   cachePolicy="memory-disk"
@@ -273,8 +273,8 @@ export function ListingCardCarousel({
                 isWeb ? ({ scrollSnapAlign: "start" } as ViewStyle) : null,
               ]}
             >
-              <Image
-                source={{ uri: url }}
+              <ListingPhotoImage
+                uri={url}
                 style={{
                   width: cardWidth,
                   height: cardHeight,
@@ -288,8 +288,8 @@ export function ListingCardCarousel({
         </ScrollView>
       ) : count > 0 ? (
         <Pressable style={StyleSheet.absoluteFill} onPress={onPressCard}>
-          <Image
-            source={{ uri: photos[0] }}
+          <ListingPhotoImage
+            uri={photos[0]}
             style={[
               cardWidth > 0 && cardHeight > 0
                 ? { width: cardWidth, height: cardHeight }
@@ -301,11 +301,15 @@ export function ListingCardCarousel({
           />
         </Pressable>
       ) : (home || nativeHome) && onPressCard ? (
-        <Pressable tabIndex={-1} style={[StyleSheet.absoluteFill, styles.fallback]} onPress={onPressCard} />
+        <Pressable tabIndex={-1} style={[StyleSheet.absoluteFill, styles.fallback]} onPress={onPressCard}>
+          <ListingPhotoImage uri={null} style={StyleSheet.absoluteFill} contentFit="cover" />
+        </Pressable>
       ) : (
         <View
           style={[StyleSheet.absoluteFill, styles.fallback, { pointerEvents: "none" }]}
-        />
+        >
+          <ListingPhotoImage uri={null} style={StyleSheet.absoluteFill} contentFit="cover" />
+        </View>
       )}
 
       <View

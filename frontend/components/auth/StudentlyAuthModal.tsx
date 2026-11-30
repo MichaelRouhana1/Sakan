@@ -17,7 +17,12 @@ import * as WebBrowser from "expo-web-browser";
 import { api } from "@/lib/api";
 import { StudentlyLogo } from "@/components/common/StudentlyLogo";
 import { PasswordStrengthMeter } from "@/components/auth/PasswordStrengthMeter";
+import { CompactConnectionToast } from "@/components/network/ConnectionToast";
+import { AuthModalSkeleton, ContentFadeReveal } from "@/components/network/SkeletonPulse";
 import { Studently } from "@/constants/theme";
+import { NETWORK_COPY, OFFLINE_MANUAL_RETRY_FEEDBACK_MS } from "@/features/network/networkConfig";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { classifyRequestError } from "@/lib/networkError";
 import { studentlyShadow } from "@/lib/studentlyShadow";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { UserApiError } from "@/features/auth/userApi";
@@ -184,16 +189,19 @@ function ClerkOAuthSection({
   lastUsedProvider,
   setLoading,
   setError,
+  onOfflineError,
   onOAuthComplete,
 }: {
   loading: boolean;
   lastUsedProvider: AuthProvider | null;
   setLoading: (value: boolean) => void;
   setError: (value: string | null) => void;
+  onOfflineError: () => void;
   onOAuthComplete: (provider: AuthProvider) => Promise<void>;
 }) {
   const clerk = useClerk();
   const { logout } = useAuthSession();
+  const { isOnline } = useNetwork();
   const { startOAuthFlow: startGoogleOAuth } = useOAuth({
     strategy: "oauth_google",
   });
@@ -252,6 +260,15 @@ function ClerkOAuthSection({
       );
     } catch (err: unknown) {
       console.error("OAuth error:", err);
+      const errKind = classifyRequestError(err, isOnline);
+      if (errKind === "offline") {
+        onOfflineError();
+        return;
+      }
+      if (errKind === "server_error") {
+        setError(`${NETWORK_COPY.serverTitle}. ${NETWORK_COPY.serverBody}`);
+        return;
+      }
       if (isAlreadySignedInError(err)) {
         try {
           await activateClerkSession(clerk);
@@ -342,10 +359,22 @@ export function StudentlyAuthModal({
   title = "Sign in to Studently",
 }: Props) {
   const clerkEnabled = useClerkEnabled();
+  const { isOffline, refreshConnectivity } = useNetwork();
+  const [retryingOffline, setRetryingOffline] = useState(false);
 
   if (!visible) return null;
 
   if (!clerkEnabled) {
+    const handleFallbackRetry = async () => {
+      setRetryingOffline(true);
+      const onlineNow = await refreshConnectivity();
+      if (onlineNow) {
+        setRetryingOffline(false);
+        return;
+      }
+      setTimeout(() => setRetryingOffline(false), OFFLINE_MANUAL_RETRY_FEEDBACK_MS);
+    };
+
     return (
       <Modal
         visible={visible}
@@ -355,11 +384,40 @@ export function StudentlyAuthModal({
       >
         <View style={styles.backdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-          <View style={styles.modalCard}>
+          <View
+            testID="auth-modal-card"
+            style={[styles.modalCard, isOffline && styles.modalCardOffline]}
+          >
+            <Pressable
+              onPress={onClose}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              style={styles.closeBtn}
+            >
+              <Ionicons name="close" size={20} color="#64748B" />
+            </Pressable>
             <View style={styles.contentPadding}>
-              <Text style={styles.title}>{title}</Text>
-              <Text style={styles.errorText}>{CLERK_SETUP_MESSAGE}</Text>
+              <View style={styles.modalHeader}>
+                <StudentlyLogo size={64} style={{ alignSelf: "center", marginBottom: 12 }} />
+                <Text style={styles.title}>{title}</Text>
+              </View>
+              {isOffline ? (
+                <AuthModalSkeleton />
+              ) : (
+                <Text style={styles.errorText}>{CLERK_SETUP_MESSAGE}</Text>
+              )}
             </View>
+            {visible && isOffline ? (
+              <View style={styles.modalToastWrap}>
+                <CompactConnectionToast
+                  visible={visible}
+                  message={NETWORK_COPY.toastOffline}
+                  onRetry={() => void handleFallbackRetry()}
+                  retrying={retryingOffline}
+                />
+              </View>
+            ) : null}
           </View>
         </View>
       </Modal>
@@ -384,6 +442,8 @@ function StudentlyAuthModalClerk({
 }: Props) {
   const clerk = useClerk();
   const { syncWithBackend } = useAuthSession();
+  const { isOnline, isOffline, refreshConnectivity, subscribeReconnect } =
+    useNetwork();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -400,10 +460,26 @@ function StudentlyAuthModalClerk({
   const [passwordDeferred, setPasswordDeferred] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [modalErrorKind, setModalErrorKind] = useState<
+    "offline" | "server_error" | null
+  >(null);
+  const [retryingOffline, setRetryingOffline] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [lastUsedProvider, setLastUsedProvider] = useState<AuthProvider | null>(
     null,
   );
+
+  // Auto-recover when the connection returns while the modal is open.
+  useEffect(() => {
+    if (!visible) return;
+    return subscribeReconnect(() => {
+      setModalErrorKind(null);
+      setRetryingOffline(false);
+      setError((prev) =>
+        prev && prev.startsWith(NETWORK_COPY.serverTitle) ? null : prev,
+      );
+    });
+  }, [visible, subscribeReconnect]);
 
   useEffect(() => {
     if (!visible) return;
@@ -418,6 +494,8 @@ function StudentlyAuthModalClerk({
 
   const handleClose = () => {
     setError(null);
+    setModalErrorKind(null);
+    setRetryingOffline(false);
     setFieldErrors({});
     setLoading(false);
     setPassword("");
@@ -434,6 +512,35 @@ function StudentlyAuthModalClerk({
     setCodeNotice(null);
     setEmail("");
     onClose();
+  };
+
+  const handleModalOfflineRetry = async () => {
+    setRetryingOffline(true);
+    const onlineNow = await refreshConnectivity();
+    if (onlineNow) {
+      setModalErrorKind(null);
+      setError(null);
+      setRetryingOffline(false);
+      return;
+    }
+    setTimeout(() => {
+      setRetryingOffline(false);
+    }, OFFLINE_MANUAL_RETRY_FEEDBACK_MS);
+  };
+
+  const handleTransportFailure = (err: unknown): boolean => {
+    const kind = classifyRequestError(err, isOnline);
+    if (kind === "offline") {
+      setModalErrorKind("offline");
+      setError(null);
+      return true;
+    }
+    if (kind === "server_error") {
+      setModalErrorKind("server_error");
+      setError(`${NETWORK_COPY.serverTitle}. ${NETWORK_COPY.serverBody}`);
+      return true;
+    }
+    return false;
   };
 
   const openSignInCodeStep = async (signIn: NonNullable<NonNullable<typeof clerk.client>["signIn"]>) => {
@@ -490,6 +597,7 @@ function StudentlyAuthModalClerk({
     try {
       await finishAuth(provider);
     } catch (err) {
+      if (handleTransportFailure(err)) return;
       if (err instanceof UserApiError) {
         setError(err.message);
       } else if (err instanceof Error) {
@@ -562,11 +670,13 @@ function StudentlyAuthModalClerk({
       });
       await completeSignInAttempt(result);
     } catch (err) {
+      if (handleTransportFailure(err)) return;
       if (isAlreadySignedInError(err)) {
         try {
           await finishExistingSession("email");
           return;
         } catch (inner) {
+          if (handleTransportFailure(inner)) return;
           if (inner instanceof UserApiError) {
             setError(inner.message);
             return;
@@ -623,6 +733,7 @@ function StudentlyAuthModalClerk({
           : await signIn.attemptSecondFactor({ strategy: "email_code", code });
       await completeSignInAttempt(result);
     } catch (err) {
+      if (handleTransportFailure(err)) return;
       if (isAlreadySignedInError(err)) {
         try {
           await finishExistingSession("email");
@@ -668,6 +779,7 @@ function StudentlyAuthModalClerk({
         `We sent a new code to ${email.trim().toLowerCase()}. Earlier codes no longer work.`,
       );
     } catch (err) {
+      if (handleTransportFailure(err)) return;
       const attempt = verificationAttemptError(err);
       if (attempt.lock || clerkErrorCode(err) === "too_many_requests") {
         setFieldErrors({ code: attempt.message });
@@ -697,6 +809,7 @@ function StudentlyAuthModalClerk({
       setCodeNotice(null);
       setSignUpStep("verify");
     } catch (err) {
+      if (handleTransportFailure(err)) return;
       setError(clerkErrorMessage(err, "Could not start sign-up."));
     } finally {
       setLoading(false);
@@ -759,6 +872,7 @@ function StudentlyAuthModalClerk({
       }
       setError("Sign-up is not complete. Try again.");
     } catch (err) {
+      if (handleTransportFailure(err)) return;
       if (isAlreadySignedInError(err)) {
         try {
           await finishExistingSession("email");
@@ -861,6 +975,7 @@ function StudentlyAuthModalClerk({
       });
       await completeSignInAttempt(signedIn);
     } catch (err) {
+      if (handleTransportFailure(err)) return;
       if (isAlreadySignedInError(err)) {
         try {
           await finishExistingSession("email");
@@ -897,6 +1012,7 @@ function StudentlyAuthModalClerk({
         `We sent a new code to ${email.trim().toLowerCase()}. Earlier codes no longer work.`,
       );
     } catch (err) {
+      if (handleTransportFailure(err)) return;
       const code = clerkErrorCode(err);
       if (
         code === "resource_not_found" ||
@@ -986,6 +1102,13 @@ function StudentlyAuthModalClerk({
         : "Continue"
       : "Sign in";
 
+  const showOfflineState = isOffline || modalErrorKind === "offline";
+  const hasTypedInput =
+    email.trim().length > 0 ||
+    password.length > 0 ||
+    verificationCode.length > 0;
+  const showOfflineSkeleton = showOfflineState && !hasTypedInput;
+
   return (
     <Modal
       visible={visible}
@@ -996,7 +1119,10 @@ function StudentlyAuthModalClerk({
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
 
-        <View style={styles.modalCard}>
+        <View
+          testID="auth-modal-card"
+          style={[styles.modalCard, showOfflineSkeleton && styles.modalCardOffline]}
+        >
           <Pressable
             onPress={handleClose}
             hitSlop={10}
@@ -1009,21 +1135,33 @@ function StudentlyAuthModalClerk({
 
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.contentPadding}
+            contentContainerStyle={[
+              styles.contentPadding,
+              showOfflineSkeleton && styles.contentPaddingOffline,
+            ]}
           >
             <View style={styles.modalHeader}>
               <StudentlyLogo size={64} style={{ alignSelf: "center", marginBottom: 12 }} />
               <Text style={styles.title}>{modalTitle}</Text>
-              <Text style={styles.subtitle}>{modalSubtitle}</Text>
+              {!showOfflineSkeleton ? (
+                <Text style={styles.subtitle}>{modalSubtitle}</Text>
+              ) : null}
             </View>
 
-            <View style={styles.body}>
+            {showOfflineSkeleton ? (
+              <AuthModalSkeleton />
+            ) : (
+            <ContentFadeReveal style={styles.body}>
                 {showOAuth ? (
                   <ClerkOAuthSection
-                    loading={loading}
+                    loading={loading || showOfflineState}
                     lastUsedProvider={lastUsedProvider}
                     setLoading={setLoading}
                     setError={setError}
+                    onOfflineError={() => {
+                      setModalErrorKind("offline");
+                      setError(null);
+                    }}
                     onOAuthComplete={handleOAuthComplete}
                   />
                 ) : null}
@@ -1198,6 +1336,7 @@ function StudentlyAuthModalClerk({
 
                 <Pressable
                   onPress={() => {
+                    if (showOfflineState) return;
                     if (verifyingSignIn) {
                       void handleVerifySignIn();
                       return;
@@ -1212,10 +1351,10 @@ function StudentlyAuthModalClerk({
                     }
                     void handleEmailSignIn();
                   }}
-                  disabled={primaryDisabled}
+                  disabled={primaryDisabled || showOfflineState}
                   style={({ pressed }) => [
                     styles.primaryBtn,
-                    primaryDisabled && styles.btnDisabled,
+                    (primaryDisabled || showOfflineState) && styles.btnDisabled,
                     pressed && styles.pressed,
                   ]}
                 >
@@ -1281,10 +1420,22 @@ function StudentlyAuthModalClerk({
                     </Pressable>
                   </>
                 ) : null}
-              </View>
+              </ContentFadeReveal>
+            )}
           </ScrollView>
 
-          {authMode === "signIn" || signUpStep === "email" ? (
+          {visible && showOfflineState ? (
+            <View style={styles.modalToastWrap}>
+              <CompactConnectionToast
+                visible={visible}
+                message={NETWORK_COPY.toastOffline}
+                onRetry={() => void handleModalOfflineRetry()}
+                retrying={retryingOffline}
+              />
+            </View>
+          ) : null}
+
+          {!showOfflineSkeleton && (authMode === "signIn" || signUpStep === "email") ? (
             <View style={styles.footerCard}>
               <Text style={styles.footerText}>
                 {authMode === "signUp"
@@ -1333,6 +1484,10 @@ const styles = StyleSheet.create({
     position: "relative",
     maxHeight: "92%",
   },
+  modalCardOffline: {
+    minHeight: 500,
+    justifyContent: "space-between",
+  },
   closeBtn: {
     position: "absolute",
     top: 20,
@@ -1344,6 +1499,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     paddingTop: 32,
     paddingBottom: 24,
+  },
+  contentPaddingOffline: {
+    paddingBottom: 16,
+  },
+  modalToastWrap: {
+    paddingHorizontal: 16,
+    paddingBottom: 18,
+    paddingTop: 8,
+    backgroundColor: "#FFFFFF",
   },
   modalHeader: {
     alignItems: "center",

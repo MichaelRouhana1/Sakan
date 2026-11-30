@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { api } from "@/lib/api";
+import { shouldRetryQuery } from "@/lib/queryClient";
 import type { HostAnalyticsListing } from "@/features/listings/hostAnalytics";
 import { listingKeys } from "@/features/listings/keys";
 
@@ -28,7 +29,7 @@ export function useListingAnalytics(id: string, enabled = true) {
     retry: (failureCount, error) => {
       const status = errorStatus(error);
       if (status === 401 || status === 403 || status === 404) return false;
-      return failureCount < 1;
+      return shouldRetryQuery(failureCount, error);
     },
   });
 }

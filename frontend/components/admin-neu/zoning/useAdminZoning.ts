@@ -1,4 +1,6 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import type { FetchStatus } from "@tanstack/react-query";
+import { useNetwork } from "@/features/network/NetworkProvider";
 import {
   activateAdminArea,
   createAdminCustomArea,
@@ -30,7 +32,14 @@ const DEFAULT_GOV = new Set(["gov-beirut", "gov-mount-lebanon"]);
 const DEFAULT_DIST = new Set(["dist-beirut", "dist-matn"]);
 
 export function useAdminZoning() {
+  const { isOnline, subscribeReconnect } = useNetwork();
+  const isOnlineRef = useRef(isOnline);
+  isOnlineRef.current = isOnline;
   const [status, setStatus] = useState<LoadStatus>("loading");
+  const [errorObj, setErrorObj] = useState<unknown>(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const hasLoadedRef = useRef(false);
+  hasLoadedRef.current = hasLoaded;
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [tree, setTree] = useState<AdminGovernorate[]>([]);
   const [origin, setOrigin] = useState<OriginFilter>("all");
@@ -71,12 +80,23 @@ export function useAdminZoning() {
   }
 
   const load = useCallback(async () => {
+    if (!isOnlineRef.current) {
+      setStatus(hasLoadedRef.current ? "ready" : "loading");
+      return;
+    }
+    setErrorObj(null);
     setErrorMessage(null);
     setStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     try {
       setTree(await listAdminZones());
+      setHasLoaded(true);
       setStatus("ready");
     } catch (err) {
+      if (hasLoadedRef.current) {
+        setStatus("ready");
+        return;
+      }
+      setErrorObj(err);
       setStatus("error");
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to load zoning",
@@ -87,6 +107,12 @@ export function useAdminZoning() {
   useEffect(() => {
     void load();
   }, [load, reloadToken]);
+
+  useEffect(() => {
+    return subscribeReconnect(() => {
+      if (!hasLoadedRef.current) setReloadToken((n) => n + 1);
+    });
+  }, [subscribeReconnect]);
 
   useEffect(() => {
     if (!flash) return;
@@ -407,6 +433,13 @@ export function useAdminZoning() {
   return {
     status,
     errorMessage,
+    error: errorObj,
+    hasData: hasLoaded,
+    fetchStatus: (!isOnline && !hasLoaded
+      ? "paused"
+      : status === "loading"
+        ? "fetching"
+        : "idle") as FetchStatus,
     retry: () => setReloadToken((n) => n + 1),
     flash,
     flashTone,

@@ -65,9 +65,12 @@ import {
 import { ListingDetailUnitSpecs } from "@/components/listings/detail/ListingDetailUnitSpecs";
 import { OtherPlaceUnits } from "@/components/listings/detail/OtherPlaceUnits";
 import { ReportListingSheet } from "@/components/listings/ReportListingSheet";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ListingDetailSkeleton } from "@/components/network/SkeletonPulse";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { useListing } from "@/features/listings/useListing";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { useNearbyListings } from "@/features/listings/useNearbyListings";
 import { useRecordListingView } from "@/features/listings/useRecordListingView";
 import { useRecordRecentlyViewed } from "@/features/listings/useRecentlyViewedListings";
@@ -154,12 +157,27 @@ export function ListingDetailMobile({
   const galleryH = mobileHeroHeight(winH);
   const headerHeight = insets.top + MOBILE_DETAIL_HEADER_ROW_HEIGHT;
   const { session } = useAuthSession();
-  const { data: fetchedListing, isLoading, isError } = useListing(listingId ?? "", {
+  const {
+    data: fetchedListing,
+    isLoading,
+    isError,
+    error,
+    fetchStatus,
+    refetch,
+  } = useListing(listingId ?? "", {
     enabled: !deferBelowFold || !initialListing,
   });
   const listing =
     fetchedListing ??
     (initialListing && initialListing.id === listingId ? initialListing : undefined);
+  const connection = useConnectionLoadState({
+    isLoading,
+    isError,
+    error,
+    fetchStatus,
+    hasData: Boolean(listing),
+    onRetry: () => refetch(),
+  });
   const inquiry = useWhatsAppInquiry(listing);
   const saved = useIsSaved(listingId ?? "");
   const toggleSaved = useToggleSaved();
@@ -238,7 +256,7 @@ export function ListingDetailMobile({
 
   useRecordListingView(
     listingId ?? "",
-    Boolean(listingId) && !isError && !deferBelowFold,
+    Boolean(listing) && !isError && !deferBelowFold && !connection.isOffline,
   );
   useRecordRecentlyViewed(
     listingId ?? "",
@@ -642,17 +660,58 @@ export function ListingDetailMobile({
     };
   });
 
-  if (isLoading && !listing) {
+  const fallbackTopBar = (
+    <View style={[styles.fallbackHeader, { paddingTop: Math.max(insets.top, 8) + 6 }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        onPress={goBack}
+        style={({ pressed }) => [styles.fallbackBackBtn, pressed && styles.fallbackBackBtnPressed]}
+      >
+        <Ionicons name="chevron-back" size={22} color={Studently.color.ink} />
+      </Pressable>
+    </View>
+  );
+
+  if (connection.phase === "skeleton") {
     return (
-      <ListerScreen>
-        <View style={styles.center}>
-          <ActivityIndicator color={Studently.color.primary} />
+      <ListerScreen edges={["left", "right"]}>
+        <View style={styles.flex}>
+          <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+            <ListingDetailSkeleton variant="mobile" />
+          </ScrollView>
+          <View style={styles.fallbackFloatingHeader} pointerEvents="box-none">
+            {fallbackTopBar}
+          </View>
         </View>
       </ListerScreen>
     );
   }
 
-  if ((isError && !listing) || !listing) {
+  if (
+    connection.phase === "offline_error" ||
+    connection.phase === "server_error"
+  ) {
+    return (
+      <ListerScreen edges={["left", "right"]}>
+        <View style={styles.flex}>
+          {fallbackTopBar}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            contentContainerStyle={styles.connectionErrorScroll}
+          >
+            <ConnectionErrorState
+              variant={connection.phase === "offline_error" ? "offline" : "server_error"}
+              onAction={() => void connection.handleRetry()}
+            />
+          </ScrollView>
+        </View>
+      </ListerScreen>
+    );
+  }
+
+  if (connection.phase === "client_error" || !listing) {
     return (
       <ListerScreen>
         <View style={styles.center}>
@@ -1139,6 +1198,35 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: Studently.space.lg,
+  },
+  fallbackFloatingHeader: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  fallbackHeader: {
+    paddingHorizontal: 14,
+    paddingBottom: 8,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  fallbackBackBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.94)",
+    borderWidth: 1,
+    borderColor: "rgba(197,205,216,0.85)",
+  },
+  fallbackBackBtnPressed: {
+    opacity: 0.78,
+  },
+  connectionErrorScroll: {
+    flexGrow: 1,
+    justifyContent: "flex-start",
   },
   tabsPlaceholder: {
     opacity: 0,

@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -19,6 +18,7 @@ import Reanimated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { LText } from "@/components/lister/Typography";
+import { ListingPhotoImage } from "@/components/listings/ListingPhotoImage";
 import { Studently } from "@/constants/theme";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import type { ListingPhoto } from "@/types/listing";
@@ -94,18 +94,12 @@ export function ListingGallery({
   if (urls.length === 0) {
     return (
       <View style={[styles.placeholder, { height }]}>
-        <LinearGradient
-          colors={[Studently.color.bgWash, Studently.color.primaryMist]}
+        <ListingPhotoImage
+          uri={null}
           style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          accessibilityLabel="Listing photo placeholder"
         />
-        <Ionicons
-          name="image-outline"
-          size={36}
-          color={Studently.color.inkFaint}
-        />
-        <LText variant="caption" tone="faint">
-          No photos yet
-        </LText>
       </View>
     );
   }
@@ -113,8 +107,8 @@ export function ListingGallery({
   return (
     <View style={[{ touchAction: "pan-x" } as any, styles.wrap, { height }]}>
       {index === 0 && urls[0] ? (
-        <Image
-          source={{ uri: urls[0] }}
+        <ListingPhotoImage
+          uri={urls[0]}
           style={[StyleSheet.absoluteFill, { width, height }]}
           contentFit="cover"
           cachePolicy="memory-disk"
@@ -151,9 +145,9 @@ export function ListingGallery({
           setIndex(next);
         }}
         renderItem={({ item, index: slideIndex }) => (
-          <Image
+          <ListingPhotoImage
             testID="detail-hero-image"
-            source={{ uri: item }}
+            uri={item}
             style={{ width, height }}
             contentFit="cover"
             cachePolicy="memory-disk"

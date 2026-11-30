@@ -9,6 +9,8 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { SkeletonBone } from "@/components/network/SkeletonPulse";
 import { Studently } from "@/constants/theme";
 import {
   loggedOutToastTitle,
@@ -18,6 +20,8 @@ import {
   useClerkDeviceSessions,
   type DeviceSessionsState,
 } from "@/features/auth/useDeviceSessions";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { publishListingFeedback } from "@/features/saved/savedToast";
 import { useClerkEnabled } from "@/lib/clerkEnabled";
 
@@ -71,9 +75,12 @@ export function DeviceHistoryMobileSection({
     return (
       <DeviceHistoryMobileView
         variant={variant}
+        enabled={false}
         state={{
           status: "empty",
           sessions: [],
+          error: null,
+          fetchStatus: "idle",
           errorMessage: null,
           actionError: null,
           revokingId: null,
@@ -108,6 +115,7 @@ function ClerkBackedMobileDeviceHistory({
   return (
     <DeviceHistoryMobileView
       variant={variant}
+      enabled={enabled}
       state={state}
       onLoggedOut={onLoggedOut}
     />
@@ -116,25 +124,38 @@ function ClerkBackedMobileDeviceHistory({
 
 function DeviceHistoryMobileView({
   variant,
+  enabled,
   state,
   onLoggedOut,
 }: {
   variant: "modal" | "inline";
+  enabled: boolean;
   state: DeviceSessionsState;
   onLoggedOut?: (toastMessage: string) => void;
 }) {
+  const { isOffline } = useNetwork();
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const {
     status,
     sessions,
-    errorMessage,
+    error,
+    fetchStatus,
     actionError,
     revokingId,
-    refreshing,
     refresh,
     revokeSession,
     clearActionError,
   } = state;
+  const connection = useConnectionLoadState({
+    enabled,
+    isLoading: status === "loading",
+    isError: status === "error",
+    error,
+    fetchStatus,
+    hasData: sessions.length > 0,
+    onRetry: () => refresh(),
+    claimPersistentToast: false,
+  });
 
   useEffect(() => {
     if (confirmingId && !sessions.some((s) => s.id === confirmingId)) {
@@ -176,7 +197,9 @@ function DeviceHistoryMobileView({
       </View>
 
       <Text style={styles.sectionSub}>
-        Devices currently signed in to your account.
+        {isOffline
+          ? "You’re offline. Connect to refresh or log out other devices."
+          : "Devices currently signed in to your account."}
       </Text>
 
       {actionError ? (
@@ -199,7 +222,7 @@ function DeviceHistoryMobileView({
         </View>
       ) : null}
 
-      {status === "loading" ? (
+      {connection.phase === "skeleton" ? (
         <View
           style={styles.sectionRuleTop}
           accessibilityLabel="Loading signed-in devices"
@@ -209,48 +232,19 @@ function DeviceHistoryMobileView({
         </View>
       ) : null}
 
-      {status === "error" ? (
-        <View style={styles.stateErrorCard} accessibilityRole="alert">
-          <View style={styles.stateErrorCopy}>
-            <Ionicons
-              name="alert-circle-outline"
-              size={20}
-              color={Studently.color.danger}
-              style={styles.stateIcon}
-            />
-            <View style={styles.stateTextBlock}>
-              <Text style={styles.stateErrorTitle}>
-                Couldn’t load devices
-              </Text>
-              <Text style={styles.stateErrorBody}>
-                {errorMessage ||
-                  "Check your connection and try again."}
-              </Text>
-            </View>
-          </View>
-          <Pressable
-            onPress={() => {
-              hapticSelection();
-              void refresh();
-            }}
-            disabled={refreshing}
-            accessibilityRole="button"
-            accessibilityLabel="Try again loading devices"
-            style={({ pressed }) => [
-              styles.retryBtn,
-              pressed && styles.retryBtnPressed,
-            ]}
-          >
-            {refreshing ? (
-              <ActivityIndicator size="small" color={SURFACE.ink} />
-            ) : (
-              <Text style={styles.retryBtnText}>Try again</Text>
-            )}
-          </Pressable>
-        </View>
+      {connection.phase === "offline_error" ||
+      connection.phase === "server_error" ||
+      connection.phase === "client_error" ? (
+        <ConnectionErrorState
+          compact={isInline}
+          variant={
+            connection.phase === "offline_error" ? "offline" : "server_error"
+          }
+          onAction={() => void connection.handleRetry()}
+        />
       ) : null}
 
-      {status === "empty" ? (
+      {connection.phase === "ready" && status === "empty" ? (
         <View style={styles.emptyCard}>
           <Ionicons
             name="laptop-outline"
@@ -328,14 +322,19 @@ function DeviceHistoryMobileView({
                         clearActionError();
                         setConfirmingId(item.id);
                       }}
-                      disabled={anyRevoking}
+                      disabled={anyRevoking || isOffline}
                       hitSlop={6}
                       accessibilityRole="button"
-                      accessibilityLabel={`Log out of ${item.title}`}
+                      accessibilityLabel={
+                        isOffline
+                          ? `Log out of ${item.title}, unavailable while offline`
+                          : `Log out of ${item.title}`
+                      }
+                      accessibilityState={{ disabled: anyRevoking || isOffline }}
                       style={({ pressed }) => [
                         styles.logoutTrigger,
-                        pressed && styles.logoutTriggerPressed,
-                        anyRevoking && styles.disabledControl,
+                        pressed && !isOffline && styles.logoutTriggerPressed,
+                        (anyRevoking || isOffline) && styles.disabledControl,
                       ]}
                     >
                       <Text style={styles.logoutTriggerText}>Log out</Text>
@@ -410,10 +409,10 @@ function SkeletonRow({ last }: { last: boolean }) {
   return (
     <View style={[styles.row, !last && styles.rowBorderBottom]}>
       <View style={styles.rowMain}>
-        <View style={styles.skeletonIcon} />
+        <SkeletonBone style={styles.skeletonIcon} />
         <View style={styles.skeletonCopy}>
-          <View style={styles.skeletonLineWide} />
-          <View style={styles.skeletonLineNarrow} />
+          <SkeletonBone style={styles.skeletonLineWide} />
+          <SkeletonBone style={styles.skeletonLineNarrow} />
         </View>
       </View>
     </View>

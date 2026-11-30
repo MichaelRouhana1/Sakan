@@ -2,7 +2,6 @@ import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   RefreshControl,
@@ -12,6 +11,11 @@ import {
   View,
 } from "react-native";
 import Animated from "react-native-reanimated";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import {
+  ContentFadeReveal,
+  DashboardSkeleton,
+} from "@/components/network/SkeletonPulse";
 import {
   CollapsingHeaderBar,
   useCollapsingHeader,
@@ -34,6 +38,7 @@ import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { openNewCreateListing } from "@/features/auth/useEnsureSession";
 import type { HostAnalyticsListing } from "@/features/listings/hostAnalytics";
 import { useHostAnalytics } from "@/features/listings/useHostAnalytics";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { useBreakpoint } from "@/lib/breakpoints";
 
 export function HostAnalyticsPage() {
@@ -49,8 +54,8 @@ export function HostAnalyticsPage() {
     extraTopOffset: 16,
     enabled: mobileHeaderEnabled,
   });
-  const { isSignedIn } = useAuthSession();
-  const { data, isLoading, isError, refetch, isFetching } =
+  const { isSignedIn, hasClerkSession, isLoading: authLoading, syncWithBackend } = useAuthSession();
+  const { data, isLoading, isError, error, fetchStatus, refetch, isFetching } =
     useHostAnalytics(isSignedIn);
 
   const listings = useMemo(
@@ -59,6 +64,20 @@ export function HostAnalyticsPage() {
   );
   const totals = data?.totals;
   const hasData = data != null;
+  const connection = useConnectionLoadState({
+    enabled: isSignedIn || hasClerkSession,
+    isLoading: authLoading || (isSignedIn && isLoading) || (hasClerkSession && !isSignedIn),
+    isError,
+    error,
+    fetchStatus: !isSignedIn && hasClerkSession ? "paused" : fetchStatus,
+    hasData,
+    onRetry: async () => {
+      if (!isSignedIn && hasClerkSession) {
+        await syncWithBackend().catch(() => null);
+      }
+      await refetch();
+    },
+  });
 
   function openListing(listing: HostAnalyticsListing) {
     const href =
@@ -98,28 +117,19 @@ export function HostAnalyticsPage() {
           </Text>
         </View>
 
-        {isLoading && !hasData ? (
-          <ActivityIndicator
-            color={Studently.color.primary}
-            style={styles.loader}
+        {connection.phase === "skeleton" ? (
+          <DashboardSkeleton statCount={3} rows={4} />
+        ) : connection.phase === "offline_error" ||
+          connection.phase === "server_error" ||
+          connection.phase === "client_error" ? (
+          <ConnectionErrorState
+            variant={
+              connection.phase === "offline_error" ? "offline" : "server_error"
+            }
+            onAction={() => void connection.handleRetry()}
           />
-        ) : isError && !hasData ? (
-          <View style={styles.empty} accessibilityRole="alert">
-            <Text style={styles.emptyTitle}>Couldn’t load analytics</Text>
-            <Text style={styles.emptyBody}>
-              Check that the API is reachable, then try again.
-            </Text>
-            <Pressable
-              onPress={() => void refetch()}
-              style={styles.retryBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Retry loading analytics"
-            >
-              <Text style={styles.retryText}>Retry</Text>
-            </Pressable>
-          </View>
         ) : (
-          <>
+          <ContentFadeReveal>
             {totals ? (
               <View style={[styles.stats, compact && styles.statsCompact]}>
                 <HostAnalyticsStatCard
@@ -177,23 +187,7 @@ export function HostAnalyticsPage() {
                 />
               </View>
             )}
-
-            {isError ? (
-              <View style={styles.inlineError} accessibilityRole="alert">
-                <Text style={styles.emptyBody}>
-                  Couldn’t refresh analytics. Showing the last loaded numbers.
-                </Text>
-                <Pressable
-                  onPress={() => void refetch()}
-                  style={styles.retryBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="Retry loading analytics"
-                >
-                  <Text style={styles.retryText}>Retry</Text>
-                </Pressable>
-              </View>
-            ) : null}
-          </>
+          </ContentFadeReveal>
         )}
 
         {isFetching && !isLoading ? (

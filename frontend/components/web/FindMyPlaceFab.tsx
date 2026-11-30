@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { Studently } from "@/constants/theme";
 import { useIsMobileTransitionOverlayOpen } from "@/features/listings/mobileListingTransitionStore";
+import { useNetwork } from "@/features/network/NetworkProvider";
 import { studentlyShadow } from "@/lib/studentlyShadow";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
@@ -119,6 +120,8 @@ function FabBody({
   
   const reduce = useReducedMotion();
   const { width } = useWindowDimensions();
+  const { toast, hasModalToastHost } = useNetwork();
+  const effectiveHidden = hidden || (width < 768 && toast.visible && !hasModalToastHost);
   const [intro, setIntro] = useState(true);
   const [primed, setPrimed] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -151,34 +154,36 @@ function FabBody({
   useEffect(() => {
     const el = bubbleRef.current;
     if (!el) return;
-    el.style.opacity = open ? "1" : "0";
-    el.style.transform = open
+    const bubbleVisible = open && !effectiveHidden;
+    el.style.opacity = bubbleVisible ? "1" : "0";
+    el.style.visibility = effectiveHidden ? "hidden" : "visible";
+    el.style.transform = bubbleVisible
       ? "translateY(-50%) scale(1)"
       : "translate(8px, -50%) scale(0.92)";
-    el.style.pointerEvents = open && !hidden ? "auto" : "none";
-  }, [open, hidden]);
+    el.style.pointerEvents = bubbleVisible ? "auto" : "none";
+  }, [open, effectiveHidden]);
 
   useEffect(() => {
-    if (!hidden) return;
+    if (!effectiveHidden) return;
     const host = bubbleRef.current?.parentElement;
     if (host instanceof HTMLElement && document.activeElement === host) {
       host.blur();
     }
-  }, [hidden]);
+  }, [effectiveHidden]);
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={LABEL}
-      accessibilityElementsHidden={hidden}
-      importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
-      focusable={!hidden}
+      accessibilityElementsHidden={effectiveHidden}
+      importantForAccessibility={effectiveHidden ? "no-hide-descendants" : "auto"}
+      focusable={!effectiveHidden}
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={[styles.anchor, hidden && styles.anchorHidden]}
+      style={[styles.anchor, effectiveHidden && styles.anchorHidden]}
     >
       {createElement(
         "div",
@@ -268,6 +273,7 @@ const baseStyles = StyleSheet.create({
   } as ViewStyle,
   anchorHidden: {
     opacity: 0,
+    visibility: "hidden" as unknown as undefined,
     pointerEvents: "none",
   },
   circle: {
