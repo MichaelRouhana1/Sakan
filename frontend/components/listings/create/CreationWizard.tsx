@@ -5,12 +5,17 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, findNodeHandle, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StudentlyAuthModal } from '@/components/auth/StudentlyAuthModal';
 import { LButton } from '@/components/lister/Button';
 import { PhotoPickerGrid } from '@/components/listings/PhotoPickerGrid';
+import { ConnectionErrorState } from '@/components/network/ConnectionErrorState';
+import { FormScreenSkeleton } from '@/components/network/SkeletonPulse';
+import { DraftRestoreBanner } from '@/components/forms/DraftRestoreBanner';
+import { useConnectionLoadState } from '@/features/network/useConnectionLoadState';
+import { formatDraftAge } from '@/lib/formDraftStorage';
 import { SelectableCard } from './SelectableCard';
 import { CreateStepPlaceType } from './CreateStepPlaceType';
 import { SegmentedPills } from './SegmentedPills';
@@ -71,9 +76,31 @@ export function CreationWizard(props: { draftId?: string; placeId?: string; fres
   const auth = useAuthSession();
   const [authOpen, setAuthOpen] = useState(false);
   const layoutWidth = useLayoutWidth();
-  if (auth.isLoading) return <View style={s.center}><ActivityIndicator color={Studently.color.primary} accessibilityLabel="Loading your account" /></View>;
+  const authConnection = useConnectionLoadState({
+    enabled: auth.hasClerkSession,
+    isLoading: auth.isLoading || (auth.hasClerkSession && !auth.session),
+    isError: Boolean(auth.userError) && !auth.session,
+    error: auth.userError,
+    fetchStatus: auth.userFetchStatus,
+    hasData: Boolean(auth.session),
+    onRetry: () => auth.syncWithBackend().catch(() => null),
+  });
+  if (authConnection.phase === 'skeleton' || (auth.isLoading && !auth.hasClerkSession)) {
+    return <View style={s.root}>
+      <View style={[s.header, layoutWidth < 600 && s.headerStacked]}><Text style={s.brandText}>studently<Text style={s.brandDot}>.</Text></Text><DesktopScaleToggle /></View>
+      <ScrollView contentContainerStyle={s.center}><FormScreenSkeleton rows={4} /></ScrollView>
+    </View>;
+  }
+  if (authConnection.phase === 'offline_error' || authConnection.phase === 'server_error' || authConnection.phase === 'client_error') {
+    return <View style={s.root}>
+      <View style={[s.header, layoutWidth < 600 && s.headerStacked]}><Text style={s.brandText}>studently<Text style={s.brandDot}>.</Text></Text><DesktopScaleToggle /></View>
+      <ScrollView contentContainerStyle={s.center}>
+        <ConnectionErrorState variant={authConnection.phase === 'offline_error' ? 'offline' : 'server_error'} onAction={() => void authConnection.handleRetry()} />
+      </ScrollView>
+    </View>;
+  }
   if (!auth.isSignedIn || !auth.session) return <View style={s.root}>
-    <View style={[s.header, layoutWidth < 600 && s.headerStacked]}><Text style={s.brandText}>studently<Text style={s.brandDot}>.</Text></Text></View>
+    <View style={[s.header, layoutWidth < 600 && s.headerStacked]}><Text style={s.brandText}>studently<Text style={s.brandDot}>.</Text></Text><DesktopScaleToggle /></View>
     <CreationWizardStage screen="place-type"><View style={[s.formCard, layoutWidth < 1024 && s.formStacked, layoutWidth < 600 && s.formNarrow]}>
       <Text style={s.eyebrow}>Your place, together</Text><Text style={[s.title, layoutWidth < 1024 && s.titleCompact, layoutWidth < 600 && s.titleNarrow]}>A place for their next chapter.</Text>
       <Text style={s.intro}>Sign in to save your place and units, then pick up from any device.</Text>
@@ -91,6 +118,14 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   
   const flow = useCreationWizard(props);
   const { state, record, send, persist, saveState } = flow;
+  const loadConnection = useConnectionLoadState({
+    isLoading: !state || !record,
+    isError: Boolean(flow.loadError) && (!state || !record),
+    error: flow.loadErrorObj,
+    fetchStatus: flow.loadFetchStatus,
+    hasData: Boolean(state && record),
+    onRetry: () => flow.retryLoad(),
+  });
   const [utilitiesLook, setUtilitiesLook] = useUtilitiesLook();
   const [rulesLook, setRulesLook] = useRulesLook();
   const [layoutLook, setLayoutLook] = useLayoutLook();
@@ -145,8 +180,32 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
     document.addEventListener('keydown', handler);
     return () => { clearTimeout(timer); document.removeEventListener('keydown', handler); previous?.focus(); };
   }, [removeId]);
-  if (flow.loadError) return <View style={s.center}><Text accessibilityRole="alert" style={s.errorText}>{flow.loadError}</Text><LButton label="Retry loading draft" onPress={flow.retryLoad} /><Link label="Back to your listings" onPress={exit} /></View>;
-  if (!state || !record) return <View style={s.center}><ActivityIndicator color={Studently.color.primary} accessibilityLabel="Loading your draft" /></View>;
+  if (loadConnection.phase === 'skeleton') {
+    return <View style={[s.root, { paddingTop: insets.top }]}>
+      <View style={[s.header, !split && s.headerStacked]}>
+        <View style={[s.headerSide, s.headerLeft, !split && s.headerSideMobile]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to your listings" onPress={exit} style={[s.saveExit, !split && s.saveExitPill]}><Text style={[s.saveExitText, !split && s.saveExitPillText]}>Back</Text></Pressable>
+          <DesktopScaleToggle />
+        </View>
+      </View>
+      <ScrollView contentContainerStyle={s.center}><FormScreenSkeleton rows={4} /></ScrollView>
+    </View>;
+  }
+  if (loadConnection.phase === 'offline_error' || loadConnection.phase === 'server_error') {
+    return <View style={[s.root, { paddingTop: insets.top }]}>
+      <View style={[s.header, !split && s.headerStacked]}>
+        <View style={[s.headerSide, s.headerLeft, !split && s.headerSideMobile]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to your listings" onPress={exit} style={[s.saveExit, !split && s.saveExitPill]}><Text style={[s.saveExitText, !split && s.saveExitPillText]}>Back</Text></Pressable>
+          <DesktopScaleToggle />
+        </View>
+      </View>
+      <ScrollView contentContainerStyle={s.center}>
+        <ConnectionErrorState variant={loadConnection.phase === 'offline_error' ? 'offline' : 'server_error'} onAction={() => void loadConnection.handleRetry()} />
+      </ScrollView>
+    </View>;
+  }
+  if (flow.loadError) return <View style={s.center}><Text accessibilityRole="alert" style={s.errorText}>{flow.loadError}</Text><LButton label="Retry loading draft" onPress={() => void loadConnection.handleRetry()} /><Link label="Back to your listings" onPress={exit} /></View>;
+  if (!state || !record) return <View style={s.center}><FormScreenSkeleton rows={4} /></View>;
   const meta = META[screen];
   const index = state.units.findIndex(u => u.id === activeId);
   const isPlace = PLACE_SCREENS.includes(screen as typeof PLACE_SCREENS[number]);
@@ -206,6 +265,21 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
       {flow.changedElsewhere && screen !== 'success' ? <View style={s.notice} accessibilityRole="alert"><Text style={s.noticeText}>Updated on another device. Reload?</Text><Link label="Reload" onPress={() => void flow.reload()} /><Link label="Dismiss" onPress={flow.dismissNotice} /></View> : null}
       <CreationWizardStage screen={screen} unitId={activeId} placeName={state.place.data.buildingName} unitCount={state.units.length} scrollRef={content}>
         <EnterAnimationContext.Provider value={false}><Animated.View key={`${screen}:${activeId}`} entering={reduced ? undefined : FadeIn.duration(160)} style={[screen === 'card' && split ? s.cardCard : s.formCard, screen === 'review' && s.reviewCard, screen === 'card' && !split && s.cardCardFull, !split && s.formStacked, narrow && s.formNarrow, !split && screen === 'place-type' && s.formPlaceTypeMobile]} testID={`screen-${screen}`}>
+          {flow.draftPrompt && screen !== 'success' ? (
+            <DraftRestoreBanner
+              title="Continue where you left off?"
+              subtitle={
+                flow.draftPrompt.newer === 'local'
+                  ? `We saved newer unsaved changes on this device (${formatDraftAge(flow.draftPrompt.localSavedAt)}).`
+                  : 'Your saved draft is newer than the copy on this device.'
+              }
+              primaryLabel="Continue"
+              secondaryLabel={flow.draftPrompt.newer === 'local' ? 'Start over' : 'Use device copy'}
+              onContinue={flow.continueDraftPrompt}
+              onStartOver={flow.discardDraftPrompt}
+              style={{ marginBottom: 16 }}
+            />
+          ) : null}
           <Text style={[s.eyebrow, !split && screen === 'place-type' && s.eyebrowCompact]}>{isPlace ? `Place · ${PLACE_SCREENS.indexOf(screen as typeof PLACE_SCREENS[number]) + 1} of ${PLACE_SCREENS.length}` : isUnit ? `Unit ${index + 1} · ${UNIT_SCREENS.indexOf(screen as typeof UNIT_SCREENS[number]) + 1} of ${UNIT_SCREENS.length}` : screen === 'another' ? `${state.units.length} ${state.units.length === 1 ? 'unit' : 'units'} added` : 'Your place, together'}</Text>
           {(() => {
             const subtitle = meta.subtitle;
@@ -357,7 +431,7 @@ function UnitRow({ unit, index, complete, credits, narrow, onEdit, onRemove }: {
 }
 
 const base_s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFFFFF', ...(Platform.OS === 'web' ? { height: '100dvh' as unknown as number, overflow: 'hidden' } : {}) },
+  root: { flex: 1, minHeight: 0, backgroundColor: '#FFFFFF', ...(Platform.OS === 'web' ? { height: '100%' as unknown as number, overflow: 'hidden' } : {}) },
   center: { flex: 1, minHeight: 400, padding: 32, gap: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Platform.OS === 'web' ? 32 : 24, paddingTop: Platform.OS === 'web' ? 20 : 0, paddingBottom: 12, gap: 16, backgroundColor: Lister.color.surface }, headerStacked: { paddingTop: 12, paddingBottom: 12 },
   brandText: { fontFamily: Studently.type.bodyBold, fontSize: 29, letterSpacing: -1.3, color: '#242321' }, brandDot: { color: '#EA3F4A' },

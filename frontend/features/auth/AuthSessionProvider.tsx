@@ -23,6 +23,7 @@ import { useClerkEnabled } from "@/lib/clerkEnabled";
 import { useNetwork } from "@/features/network/NetworkProvider";
 import { classifyRequestError, isTransportError } from "@/lib/networkError";
 import { queryClient } from "@/lib/queryClient";
+import { clearAllFormDraftsOnLogout } from "@/lib/formDraftStorage";
 import {
   clearSession,
   consumePendingAuthProvider,
@@ -188,13 +189,15 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
       }
       // ignore non-network Clerk sign-out errors
     }
+    const signingOutUserId = session?.userId ?? userRef.current?.id ?? null;
     await clearSession();
+    await clearAllFormDraftsOnLogout(signingOutUserId);
     clearClerkBrowserCache();
     setSessionState(null);
     setUser(null);
     needsUserRefreshRef.current = false;
     queryClient.clear();
-  }, [reportOfflineFailure]);
+  }, [reportOfflineFailure, session?.userId]);
 
   useEffect(() => {
     if (!isClerkLoaded) return;

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type FetchStatus } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { normalizeListing } from '@/features/listings/normalizeListing';
 import { placeToDraft } from '@/features/listings/create/placeToDraft';
@@ -28,15 +28,32 @@ import { stepFieldErrors } from "@/features/listings/create/validators";
 import { useListing } from "@/features/listings/useListing";
 import { mapListingToDraft } from "./mapListingToDraft";
 import { isWithinStructuralWindow } from "./structuralFields";
+import { useFormDraft } from "@/features/forms/useFormDraft";
+import type { StoredFormDraft } from "@/lib/formDraftStorage";
+
+function editDraftComparable(d: CreateListingDraft): string {
+  const { sharedValues: _sv, expectedPlaceUpdatedAt: _ep, ...rest } = d;
+  return JSON.stringify(rest);
+}
 
 export type EditListingMeta = {
   loading: boolean;
+  isError: boolean;
+  error: unknown;
+  fetchStatus: FetchStatus;
+  hasData: boolean;
+  refetch: () => Promise<unknown>;
   missing: boolean;
   forbidden: boolean;
   notLive: boolean;
   structuralLocked: boolean;
   baseline: CreateListingDraft | null;
   title: string;
+  pendingLocalDraft: StoredFormDraft<CreateListingDraft> | null;
+  continueLocalDraft: () => void;
+  discardLocalDraft: () => void;
+  clearLocalDraft: () => Promise<void>;
+  markSavedBaseline: (saved: CreateListingDraft) => void;
 };
 
 const EditMetaContext = createContext<EditListingMeta | null>(null);
@@ -178,14 +195,59 @@ export function EditListingProvider({
     listing && ownerId && listing.posterId !== ownerId,
   );
   const notLive = Boolean(listing && !forbidden && listing.status !== "active");
+
+  const draftDirty = Boolean(
+    baseline && editDraftComparable(draft) !== editDraftComparable(baseline),
+  );
+
+  const localDraft = useFormDraft<CreateListingDraft>({
+    userId: ownerId,
+    formId: `edit-listing:${listingId}`,
+    enabled: Boolean(baseline && !forbidden && !notLive),
+    value: draft,
+    isDirty: draftDirty,
+    isRestorable: (saved) =>
+      Boolean(
+        baseline && editDraftComparable(saved) !== editDraftComparable(baseline),
+      ),
+    onRestore: (saved) => {
+      if (!baseline) return;
+      const merged: CreateListingDraft = {
+        ...saved,
+        sharedValues: baseline.sharedValues,
+        expectedPlaceUpdatedAt: baseline.expectedPlaceUpdatedAt,
+      };
+      dispatch({ type: "hydrate", draft: merged });
+    },
+    onDiscard: () => {
+      if (baseline) {
+        dispatch({ type: "hydrate", draft: baseline });
+      }
+    },
+  });
+
+  const markSavedBaseline = useCallback((saved: CreateListingDraft) => {
+    setBaseline(saved);
+  }, []);
+
   const meta: EditListingMeta = {
     loading: listingQuery.isLoading || sessionLoading,
+    isError: listingQuery.isError,
+    error: listingQuery.error,
+    fetchStatus: sessionLoading ? "fetching" : listingQuery.fetchStatus,
+    hasData: Boolean(listing),
+    refetch: () => ownerQuery.refetch(),
     missing: listingQuery.isError || (!listingQuery.isLoading && !listing),
     forbidden,
     notLive,
     structuralLocked,
     baseline,
     title: listing?.title?.trim() || listing?.area || "Listing",
+    pendingLocalDraft: localDraft.pendingDraft,
+    continueLocalDraft: localDraft.continueDraft,
+    discardLocalDraft: localDraft.startOver,
+    clearLocalDraft: localDraft.clearSavedDraft,
+    markSavedBaseline,
   };
 
   return (

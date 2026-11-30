@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useUser } from "@clerk/expo";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -11,11 +11,17 @@ import {
   View,
 } from "react-native";
 import { PasswordStrengthMeter } from "@/components/auth/PasswordStrengthMeter";
+import { DraftRestoreBanner } from "@/components/forms/DraftRestoreBanner";
 import { LText } from "@/components/lister/Typography";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { syncIdentityFromClerk } from "@/features/auth/userApi";
+import { useFormDraft } from "@/features/forms/useFormDraft";
+import { NETWORK_COPY } from "@/features/network/networkConfig";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { formatDraftAge } from "@/lib/formDraftStorage";
+import { classifyRequestError } from "@/lib/networkError";
 import {
   parseLebanonNumber,
   toE164,
@@ -28,7 +34,15 @@ import {
 
 type PressState = { pressed: boolean; hovered?: boolean };
 type Field = "name" | "email" | "phone" | "password";
+type SafeDraftField = "name" | "email" | "phone";
 type VerifyKind = "email" | "phone" | null;
+type ProfileDraftPayload = {
+  field: SafeDraftField;
+  firstDraft: string;
+  lastDraft: string;
+  emailDraft: string;
+  phoneDraft: string;
+};
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -67,7 +81,8 @@ type Props = {
 export function ProfileIdentityPanel({ stacked }: Props) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  const { user, refreshUser } = useAuthSession();
+  const { user, session, refreshUser } = useAuthSession();
+  const { isOnline, isOffline, reportOfflineFailure } = useNetwork();
   const { user: clerkUser } = useUser();
 
   const firstName =
@@ -94,6 +109,49 @@ export function ProfileIdentityPanel({ stacked }: Props) {
   const [nextPassword, setNextPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
+  const basePhoneDisplay = phone ? displayPhone(phone) : "";
+  const safeOpenField: SafeDraftField | null =
+    open === "name" || open === "email" || open === "phone" ? open : null;
+  const profileDraftValue = useMemo<ProfileDraftPayload>(
+    () => ({
+      field: safeOpenField ?? "name",
+      firstDraft,
+      lastDraft,
+      emailDraft,
+      phoneDraft,
+    }),
+    [safeOpenField, firstDraft, lastDraft, emailDraft, phoneDraft],
+  );
+  const profileDraftDirty = Boolean(
+    safeOpenField &&
+      ((safeOpenField === "name" &&
+        (firstDraft !== firstName || lastDraft !== lastName)) ||
+        (safeOpenField === "email" && emailDraft !== email) ||
+        (safeOpenField === "phone" && phoneDraft !== basePhoneDisplay)),
+  );
+  const localDraft = useFormDraft<ProfileDraftPayload>({
+    userId: session?.userId ?? user?.id,
+    formId: "profile-edit",
+    enabled: Boolean(session?.userId ?? user?.id),
+    value: profileDraftValue,
+    isDirty: profileDraftDirty,
+    isRestorable: (saved) =>
+      (saved.field === "name" &&
+        (saved.firstDraft !== firstName || saved.lastDraft !== lastName)) ||
+      (saved.field === "email" && saved.emailDraft !== email) ||
+      (saved.field === "phone" && saved.phoneDraft !== basePhoneDisplay),
+    onRestore: (saved) => {
+      setError(null);
+      setVerify(null);
+      setCode("");
+      setFirstDraft(saved.firstDraft);
+      setLastDraft(saved.lastDraft);
+      setEmailDraft(saved.emailDraft);
+      setPhoneDraft(saved.phoneDraft);
+      setOpen(saved.field);
+    },
+  });
+
   const resetDrafts = (field: Field | null) => {
     setError(null);
     setVerify(null);
@@ -105,8 +163,27 @@ export function ProfileIdentityPanel({ stacked }: Props) {
     setFirstDraft(firstName);
     setLastDraft(lastName);
     setEmailDraft(email);
-    setPhoneDraft(phone ? displayPhone(phone) : "");
+    setPhoneDraft(basePhoneDisplay);
     setOpen(field);
+  };
+
+  const handleSaveFailure = (err: unknown, fallback: string, retryFn: () => void) => {
+    const kind = classifyRequestError(err, isOnline);
+    if (kind === "offline" || kind === "server_error") {
+      reportOfflineFailure({
+        force: true,
+        message:
+          kind === "offline"
+            ? NETWORK_COPY.toastOffline
+            : NETWORK_COPY.toastServer,
+        onRetry: retryFn,
+      });
+    }
+    setError(
+      kind === "offline"
+        ? NETWORK_COPY.toastOffline
+        : clerkMessage(err, fallback),
+    );
   };
 
   const persist = async () => {
@@ -137,9 +214,12 @@ export function ProfileIdentityPanel({ stacked }: Props) {
     try {
       await clerkUser.update({ firstName: first, lastName: last || undefined });
       await persist();
+      await localDraft.clearSavedDraft();
       resetDrafts(null);
     } catch (err) {
-      setError(clerkMessage(err, "Could not update your name."));
+      handleSaveFailure(err, "Could not update your name.", () => {
+        void saveName();
+      });
     } finally {
       setBusy(false);
     }
@@ -193,9 +273,12 @@ export function ProfileIdentityPanel({ stacked }: Props) {
       await target.attemptVerification({ code: trimmed });
       await clerkUser.update({ primaryEmailAddressId: target.id });
       await persist();
+      await localDraft.clearSavedDraft();
       resetDrafts(null);
     } catch (err) {
-      setError(clerkMessage(err, "Incorrect code. Try again."));
+      handleSaveFailure(err, "Incorrect code. Try again.", () => {
+        void confirmEmail();
+      });
     } finally {
       setBusy(false);
     }
@@ -250,9 +333,12 @@ export function ProfileIdentityPanel({ stacked }: Props) {
       await target.attemptVerification({ code: trimmed });
       await clerkUser.update({ primaryPhoneNumberId: target.id });
       await persist();
+      await localDraft.clearSavedDraft();
       resetDrafts(null);
     } catch (err) {
-      setError(clerkMessage(err, "Incorrect code. Try again."));
+      handleSaveFailure(err, "Incorrect code. Try again.", () => {
+        void confirmPhone();
+      });
     } finally {
       setBusy(false);
     }
@@ -335,6 +421,14 @@ export function ProfileIdentityPanel({ stacked }: Props) {
       <LText variant="label" tone="muted">
         Personal information
       </LText>
+
+      {localDraft.pendingDraft && open == null ? (
+        <DraftRestoreBanner
+          subtitle={`We saved your unsaved profile edits (${formatDraftAge(localDraft.pendingDraft.savedAt)}).`}
+          onContinue={localDraft.continueDraft}
+          onStartOver={localDraft.startOver}
+        />
+      ) : null}
 
       <View style={[styles.grid, stacked && styles.gridStacked]}>
         <IdentityCell
@@ -488,7 +582,16 @@ export function ProfileIdentityPanel({ stacked }: Props) {
                 </View>
               ) : null}
 
-              {error ? (
+              {isOffline ? (
+                <LText
+                  accessibilityRole="alert"
+                  variant="caption"
+                  tone="muted"
+                  testID="identity-offline-hint"
+                >
+                  You’re offline. Connect to update your account.
+                </LText>
+              ) : error ? (
                 <LText
                   accessibilityRole="alert"
                   variant="caption"
@@ -500,13 +603,14 @@ export function ProfileIdentityPanel({ stacked }: Props) {
 
               <Pressable
                 onPress={() => void onSave()}
-                disabled={busy}
+                disabled={busy || isOffline}
                 accessibilityRole="button"
-                accessibilityLabel={saveLabel}
+                accessibilityLabel={isOffline ? `${saveLabel}, unavailable while offline` : saveLabel}
+                accessibilityState={{ disabled: busy || isOffline, busy }}
                 style={({ pressed, hovered }: PressState) => [
                   styles.save,
-                  (hovered || pressed) && styles.saveHover,
-                  busy && styles.saveBusy,
+                  !isOffline && (hovered || pressed) && styles.saveHover,
+                  (busy || isOffline) && styles.saveBusy,
                 ]}
               >
                 {busy ? (

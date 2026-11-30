@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAuthSession } from "@/features/auth/AuthSessionProvider";
+import { useFormDraft } from "@/features/forms/useFormDraft";
+import { NETWORK_COPY } from "@/features/network/networkConfig";
+import { useNetwork } from "@/features/network/NetworkProvider";
 import { labelListingType } from "@/lib/listingLabels";
 import { openWhatsAppUrl } from "@/lib/openWhatsAppUrl";
 import { handoffWhatsApp } from "@/lib/whatsappHandoff";
@@ -13,7 +17,17 @@ import {
 import { recordListingContactTap } from "@/features/listings/recordListingContactTap";
 import type { Listing } from "@/types/listing";
 
+function hasInquiryText(answers: WhatsAppInquiryAnswers): boolean {
+  return Boolean(
+    answers.moveInDate?.trim() ||
+      answers.household?.trim() ||
+      answers.rentAcceptance?.trim(),
+  );
+}
+
 export function useWhatsAppInquiry(listing?: Listing) {
+  const { session } = useAuthSession();
+  const { isOffline, reportOfflineFailure } = useNetwork();
   const [activeListingId, setActiveListingId] = useState<string | null>(null);
   const [answers, setAnswers] = useState<WhatsAppInquiryAnswers>({});
   const [isOpening, setIsOpening] = useState(false);
@@ -25,6 +39,17 @@ export function useWhatsAppInquiry(listing?: Listing) {
     hasUsableWhatsAppPhone(listing.whatsappNumber),
   );
   const visible = canContact && activeListingId !== null && activeListingId === listing?.id;
+  const isDirty = useMemo(() => hasInquiryText(answers), [answers]);
+  const localDraft = useFormDraft<WhatsAppInquiryAnswers>({
+    userId: session?.userId,
+    formId: `whatsapp-inquiry:${listing?.id ?? "none"}`,
+    enabled: Boolean(visible && listing?.id),
+    value: answers,
+    isDirty,
+    isRestorable: (saved) => hasInquiryText(saved),
+    onRestore: (saved) => setAnswers(saved),
+    onDiscard: () => setAnswers({}),
+  });
 
   const close = useCallback(() => {
     generation.current += 1;
@@ -72,6 +97,14 @@ export function useWhatsAppInquiry(listing?: Listing) {
 
   const submit = async (skip = false) => {
     if (!listing || !canContact || !visible) { close(); return; }
+    if (isOffline) {
+      setError(NETWORK_COPY.toastOffline);
+      reportOfflineFailure({
+        force: true,
+        message: NETWORK_COPY.toastOffline,
+      });
+      return;
+    }
     if (opening.current) return;
     opening.current = true;
     setIsOpening(true);
@@ -84,6 +117,7 @@ export function useWhatsAppInquiry(listing?: Listing) {
     });
     try {
       await handoffWhatsApp(url, listing.id, openWhatsAppUrl, recordListingContactTap);
+      await localDraft.clearSavedDraft();
       if (current === generation.current) close();
     } catch {
       if (current === generation.current) {
@@ -96,6 +130,9 @@ export function useWhatsAppInquiry(listing?: Listing) {
 
   return {
     open, close, visible, answers, isOpening, error, submit,
+    pendingDraft: localDraft.pendingDraft,
+    continueDraft: localDraft.continueDraft,
+    startOverDraft: localDraft.startOver,
     underOffer: listing?.availability === "pending",
     message: buildWhatsAppListingMessage(params),
     setAnswer: (field: keyof WhatsAppInquiryAnswers, value: string) => {

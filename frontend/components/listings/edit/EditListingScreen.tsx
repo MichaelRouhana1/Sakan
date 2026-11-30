@@ -22,6 +22,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import axios from "axios";
 import { LButton } from "@/components/lister/Button";
 import { LText } from "@/components/lister/Typography";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { FormScreenSkeleton } from "@/components/network/SkeletonPulse";
+import { DraftRestoreBanner } from "@/components/forms/DraftRestoreBanner";
+import { NETWORK_COPY } from "@/features/network/networkConfig";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
+import { formatDraftAge } from "@/lib/formDraftStorage";
+import { classifyRequestError } from "@/lib/networkError";
 import { CreateStepAmenities } from "@/components/listings/create/CreateStepAmenities";
 import { CreateStepContact } from "@/components/listings/create/CreateStepContact";
 import { CreateStepCopy } from "@/components/listings/create/CreateStepCopy";
@@ -96,7 +104,17 @@ export function EditListingScreen({
     DMSans_700Bold,
   });
   const insets = useSafeAreaInsets();
+  const { isOnline, reportOfflineFailure } = useNetwork();
   const meta = useEditListingMeta();
+  const connection = useConnectionLoadState({
+    isLoading: meta.loading,
+    isError: meta.isError,
+    error: meta.error,
+    fetchStatus: meta.fetchStatus,
+    hasData: meta.hasData,
+    onRetry: () => meta.refetch(),
+    claimPersistentToast: layout === "page",
+  });
   const { draft, setShowValidation } = useListingForm();
   const update = useUpdateListing(listingId);
   const archive = useArchiveListing();
@@ -243,9 +261,30 @@ export function EditListingScreen({
     setError(null);
     try {
       await update.mutateAsync(payload);
+      await meta.clearLocalDraft();
+      meta.markSavedBaseline(payload);
       setClaimBaseline(payload);
       setSaved(true);
     } catch (err) {
+      const kind = classifyRequestError(err, isOnline);
+      if (kind === "offline" || kind === "server_error") {
+        reportOfflineFailure({
+          force: true,
+          message:
+            kind === "offline"
+              ? NETWORK_COPY.toastOffline
+              : NETWORK_COPY.toastServer,
+          onRetry: () => {
+            void save(acknowledged);
+          },
+        });
+        setError(
+          kind === "offline"
+            ? NETWORK_COPY.toastOffline
+            : NETWORK_COPY.toastServer,
+        );
+        return;
+      }
       if (axios.isAxiosError(err)) {
         const code = err.response?.data?.error?.code;
         const message = err.response?.data?.error?.message;
@@ -274,18 +313,38 @@ export function EditListingScreen({
 
   const panel = layout === "panel";
 
-  if (!fontsLoaded || meta.loading) {
+  if (!fontsLoaded || connection.phase === "skeleton") {
     return (
       <View style={[styles.screen, panel && styles.screenPanel]}>
         {panel ? <EditPanelDismiss onClose={leave} /> : null}
-        <View style={styles.center}>
-          <ActivityIndicator color={Lister.color.primary} />
-        </View>
+        <ScrollView contentContainerStyle={styles.skeletonScroll}>
+          <FormScreenSkeleton rows={4} />
+        </ScrollView>
       </View>
     );
   }
 
-  if (meta.missing || meta.forbidden) {
+  if (
+    connection.phase === "offline_error" ||
+    connection.phase === "server_error"
+  ) {
+    return (
+      <View style={[styles.screen, panel && styles.screenPanel]}>
+        {panel ? <EditPanelDismiss onClose={leave} /> : null}
+        <ScrollView contentContainerStyle={styles.skeletonScroll}>
+          <ConnectionErrorState
+            compact={panel}
+            variant={
+              connection.phase === "offline_error" ? "offline" : "server_error"
+            }
+            onAction={() => void connection.handleRetry()}
+          />
+        </ScrollView>
+      </View>
+    );
+  }
+
+  if (connection.phase === "client_error" || meta.missing || meta.forbidden) {
     return (
       <View style={[styles.screen, panel && styles.screenPanel]}>
         {panel ? <EditPanelDismiss onClose={leave} /> : null}
@@ -442,6 +501,15 @@ export function EditListingScreen({
           onFormScroll(event);
         }}
       >
+        {meta.pendingLocalDraft ? (
+          <View style={{ paddingHorizontal: panel ? 20 : 16, paddingTop: 12 }}>
+            <DraftRestoreBanner
+              subtitle={`We saved your unsaved edits (${formatDraftAge(meta.pendingLocalDraft.savedAt)}).`}
+              onContinue={meta.continueLocalDraft}
+              onStartOver={meta.discardLocalDraft}
+            />
+          </View>
+        ) : null}
         {LISTING_FORM_SECTIONS.map((step, index) => {
           const Step = SECTIONS[index];
           return (
@@ -602,5 +670,9 @@ const baseStyles = StyleSheet.create({
   saveLabel: {
     color: Lister.color.surface,
     fontFamily: Lister.type.bodySemi,
+  },
+  skeletonScroll: {
+    flexGrow: 1,
+    padding: 20,
   },
 });
