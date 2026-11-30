@@ -34,6 +34,7 @@ import {
   CarouselListScrollContext,
   useCarouselListScrollController,
 } from "@/components/listings/carouselListScroll";
+import { useRegisterMobileFeedScroller } from "@/features/listings/mobileListingTransitionStore";
 import { ListingResultCard } from "@/components/web/ListingResultCard";
 import { WebEmptyState } from "@/components/web/WebEmptyState";
 import { isSearchLocationError } from '@/features/search/locationError';
@@ -112,6 +113,11 @@ export default function RenterSearchScreen() {
   const insets = useSafeAreaInsets();
   const floatingPillBottom = Math.max(insets.bottom + 16, 28);
   const carouselScroll = useCarouselListScrollController();
+  const feedScroller = useRegisterMobileFeedScroller({
+    scopeKey: "native-search",
+    listRef: carouselScroll.listRef,
+    bottomObstruction: floatingPillBottom + 56,
+  });
   const browse = useBrowseController();
   const { filters: browseFilters, mode, sort, setFilters: setBrowseFilters, setMode, setSort, params } = browse;
   const isFocused = useIsFocused();
@@ -298,6 +304,16 @@ export default function RenterSearchScreen() {
   );
 
   const listingsQuery = useSearchListings(listFilters, viewMode === "map");
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const refreshFromPull = async () => {
+    // iOS moves the list when the native refresh control starts programmatically.
+    setPullRefreshing(true);
+    try {
+      await listingsQuery.refetch({ cancelRefetch: false });
+    } finally {
+      setPullRefreshing(false);
+    }
+  };
   const rawListings = listingsQuery.data?.listings ?? [];
   const featured = listingsQuery.data?.featured ?? [];
   const ranked = { matches: listingsQuery.data?.matches ?? {} };
@@ -741,10 +757,19 @@ export default function RenterSearchScreen() {
           />
         </ScrollView>
       ) : (
+        <View
+          ref={feedScroller.stageRef}
+          collapsable={false}
+          onLayout={feedScroller.onStageLayout}
+          style={styles.listFadeWrap}
+        >
         <HideIosTabScrollFade style={styles.listFadeWrap}>
         <FlatList
           ref={carouselScroll.listRef}
           data={browseRows}
+          onScroll={feedScroller.onFeedScroll}
+          scrollEventThrottle={16}
+          onContentSizeChange={feedScroller.onFeedContentSizeChange}
           viewabilityConfig={{ itemVisiblePercentThreshold: 1 }}
           onViewableItemsChanged={({ viewableItems }) => {
             for (const row of viewableItems) if (row.isViewable && row.item.kind !== 'separator') void recordFeaturedImpression(row.item.listing, 'expo_viewport');
@@ -789,13 +814,16 @@ export default function RenterSearchScreen() {
             )
           }
           contentContainerStyle={[styles.listContent, { paddingBottom: 90 + insets.bottom }]}
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustContentInsets={false}
           showsVerticalScrollIndicator={false}
           nestedScrollEnabled
           directionalLockEnabled
-          refreshing={listingsQuery.isRefetching}
-          onRefresh={() => void listingsQuery.refetch()}
+          refreshing={pullRefreshing}
+          onRefresh={refreshFromPull}
         />
         </HideIosTabScrollFade>
+        </View>
       )}
 
       {/* FLOATING MAP TOGGLE — list only; map has its own List pill in the Modal */}

@@ -1,6 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
+import { useMobileCardTransitionAnchor } from "@/features/listings/mobileListingTransitionStore";
 import Svg, { Path } from "react-native-svg";
 import { ListingCardCarousel } from "@/components/listings/ListingCardCarousel";
 import { listingImageCornerBadge } from "@/components/listings/ListingRatingBadge";
@@ -52,14 +55,38 @@ export function HomePropertyCardNative({
   const isNew = badge?.label === "New";
   const hasBadge = hasRating || isNew;
 
+  const cardRef = useRef<View>(null);
+  const mediaRef = useRef<View>(null);
+  const {
+    isHidden: isHiddenForTransition,
+    cardTransitionStyle,
+    openWithTransition,
+  } = useMobileCardTransitionAnchor({
+    listing,
+    enabled: true,
+    scopeKey: "native-home",
+    cardRef,
+    mediaRef,
+  });
+
   const open = () => {
     rememberPlacement(listing);
+    if (openWithTransition()) return;
     router.push(`/(renter)/listing/${listing.id}` as never);
   };
 
   return (
-    <View style={styles.card} testID={testID}>
-      <View style={styles.media}>
+    <Animated.View
+      ref={cardRef}
+      collapsable={false}
+      style={[
+        styles.card,
+        cardTransitionStyle,
+        isHiddenForTransition && { opacity: 0 },
+      ]}
+      testID={testID}
+    >
+      <View ref={mediaRef} collapsable={false} style={styles.media}>
         <View style={styles.photoFrame}>
           <ListingCardCarousel
             urls={photos}
@@ -154,7 +181,7 @@ export function HomePropertyCardNative({
           </Text>
         ) : null}
       </Pressable>
-    </View>
+    </Animated.View>
   );
 }
 

@@ -6,9 +6,14 @@ import { BestMatchBeam } from "@/components/matcher/BestMatchBeam";
 import type { MatchPresentation } from "@/features/matcher/types";
 import { Ionicons } from "@expo/vector-icons";
 import { MapPin } from "lucide-react-native";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
+import {
+  isMobileListingTransitionViewport,
+  useMobileCardTransitionAnchor,
+} from "@/features/listings/mobileListingTransitionStore";
 import { LinearGradient } from "expo-linear-gradient";
 import { ListingAmberPillView } from "@/components/listings/ListingAmberPill";
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
@@ -380,7 +385,7 @@ function GridCardBody({ interactive, onOpen, label, footer, children }: {
           onPress={onOpen}
           style={({ hovered, pressed }) => [
             styles.gridBodyLink,
-            (hovered || pressed) && styles.cardHover,
+            Platform.OS === "web" && (hovered || pressed) && styles.cardHover,
           ]}
         >
           {children}
@@ -391,7 +396,10 @@ function GridCardBody({ interactive, onOpen, label, footer, children }: {
   }
   return (
     <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={onOpen}
-      style={({ hovered, pressed }) => [styles.gridBody, (hovered || pressed) && styles.cardHover]}>
+      style={({ hovered, pressed }) => [
+        styles.gridBody,
+        Platform.OS === "web" && (hovered || pressed) && styles.cardHover,
+      ]}>
       {children}
     </Pressable>
   );
@@ -414,7 +422,31 @@ export function ListingResultCard({
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const router = useRouter();
+  const pathname = usePathname();
+  const { width: viewportWidth } = useWindowDimensions();
   const impressionRef = useRef<View>(null);
+  const mediaRef = useRef<View>(null);
+  const mobileTransitionEnabled =
+    interactive && isMobileListingTransitionViewport(viewportWidth);
+  const {
+    isHidden: isHiddenForTransition,
+    cardTransitionStyle,
+    openWithTransition,
+  } = useMobileCardTransitionAnchor({
+    listing,
+    enabled: mobileTransitionEnabled,
+    scopeKey:
+      Platform.OS === "web"
+        ? pathname || "web-browse"
+        : pathname?.includes("saved")
+          ? "native-saved"
+          : "native-search",
+    cardRef: impressionRef,
+    mediaRef,
+  });
+  const CardRoot = (
+    Platform.OS === "web" ? View : Animated.View
+  ) as unknown as typeof Animated.View;
   useEffect(() => {
     if (Platform.OS !== 'web' || !interactive || listing.promotion?.type !== 'featured' || typeof IntersectionObserver === 'undefined') return;
     const node = impressionRef.current as unknown as Element | null;
@@ -465,6 +497,7 @@ export function ListingResultCard({
   const onOpen = () => {
     if (!interactive) return;
     rememberPlacement(listing);
+    if (openWithTransition()) return;
     router.push(`/(renter)/listing/${listing.id}`);
   };
   const onToggleSave = () => {
@@ -581,12 +614,15 @@ export function ListingResultCard({
       </>
     );
     return frameMatch(
-      <View
+      <CardRoot
         ref={impressionRef}
+        collapsable={false}
         onLayout={onCardLayout}
         style={[
           styles.card,
           styles.cardList,
+          Platform.OS !== "web" ? cardTransitionStyle : null,
+          isHiddenForTransition && styles.hiddenForTransition,
           Platform.OS === "web" && styles.listHoverShell,
           Platform.OS === "web" && listHovered && styles.listHoverShellActive,
         ]}
@@ -604,7 +640,7 @@ export function ListingResultCard({
           </View>
         ) : null}
         <View style={styles.listClip}>
-          <View style={[touchPanX, styles.mediaShell, styles.mediaList]}>
+          <View ref={mediaRef} collapsable={false} style={[touchPanX, styles.mediaShell, styles.mediaList]}>
             <ListingCardCarousel
               urls={urls}
               onPressCard={onOpen}
@@ -635,7 +671,7 @@ export function ListingResultCard({
             </Pressable>
           )}
         </View>
-      </View>
+      </CardRoot>
     );
   }
 
@@ -670,8 +706,24 @@ export function ListingResultCard({
   );
 
   return frameMatch(
-    <View ref={impressionRef} onLayout={onCardLayout} style={[styles.card, styles.cardGrid]} {...mapHoverHandlers}>
-      <View testID="listing-grid-media" style={[touchPanX, styles.gridMedia]}>
+    <CardRoot
+      ref={impressionRef}
+      collapsable={false}
+      onLayout={onCardLayout}
+      style={[
+        styles.card,
+        styles.cardGrid,
+        Platform.OS !== "web" ? cardTransitionStyle : null,
+        isHiddenForTransition && styles.hiddenForTransition,
+      ]}
+      {...mapHoverHandlers}
+    >
+      <View
+        ref={mediaRef}
+        collapsable={false}
+        testID="listing-grid-media"
+        style={[touchPanX, styles.gridMedia]}
+      >
         <ListingCardCarousel urls={urls} onPressCard={onOpen} />
 
         <FavoriteButton
@@ -739,11 +791,14 @@ export function ListingResultCard({
 
         {badgeOverflow !== "scroll-x" ? gridBadgeSlot : null}
       </GridCardBody>
-    </View>
+    </CardRoot>
     );
 }
 
 const baseStyles = StyleSheet.create({
+  hiddenForTransition: {
+    opacity: 0,
+  },
   card: {
     backgroundColor: Studently.color.surface,
     borderRadius: 16,

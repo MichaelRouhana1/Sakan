@@ -7,9 +7,13 @@ import {
 
 export type DiscoveryTab = "similar" | "recent";
 
-export function useListingDetailDiscovery(listingId: string) {
+export function useListingDetailDiscovery(
+  listingId: string,
+  options?: { enabled?: boolean },
+) {
+  const queryEnabled = Boolean(listingId) && (options?.enabled ?? true);
   const similar = useSimilarListings(listingId, {
-    enabled: Boolean(listingId),
+    enabled: queryEnabled,
   });
   const recent = useRecentlyViewedListings(listingId);
   const [tab, setTab] = useState<DiscoveryTab>("similar");

@@ -216,6 +216,7 @@ export function ListingCardCarousel({
                   source={{ uri: url }}
                   style={styles.webImage}
                   contentFit="cover"
+                  cachePolicy="memory-disk"
                 />
               </Pressable>
             ))}
@@ -280,6 +281,7 @@ export function ListingCardCarousel({
                   pointerEvents: "none",
                 }}
                 contentFit="cover"
+                cachePolicy="memory-disk"
               />
             </Pressable>
           ))}
@@ -295,6 +297,7 @@ export function ListingCardCarousel({
               { pointerEvents: "none" },
             ]}
             contentFit="cover"
+            cachePolicy="memory-disk"
           />
         </Pressable>
       ) : (home || nativeHome) && onPressCard ? (
@@ -306,8 +309,9 @@ export function ListingCardCarousel({
       )}
 
       <View
+        pointerEvents="box-none"
         {...(home ? { dataSet: { carouselOverlay: "" } } : {})}
-        style={[styles.overlay, { pointerEvents: "box-none" }]}
+        style={styles.overlay}
       >
         {arrowsVisible ? (
           <>

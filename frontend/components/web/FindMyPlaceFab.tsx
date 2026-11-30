@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { Studently } from "@/constants/theme";
+import { useIsMobileTransitionOverlayOpen } from "@/features/listings/mobileListingTransitionStore";
 import { studentlyShadow } from "@/lib/studentlyShadow";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
@@ -239,6 +240,7 @@ export function FindMyPlaceFab({
   visibleOn: "/" | "/search";
 }) {
   const pathname = usePathname();
+  const mobileOverlayOpen = useIsMobileTransitionOverlayOpen();
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -249,7 +251,7 @@ export function FindMyPlaceFab({
   // the bot portal, including when moving between home and search.
   if (!portalRoot || pathname !== visibleOn) return null;
   return createPortal(
-    <FabBody onPress={onPress} hidden={hidden} />,
+    <FabBody onPress={onPress} hidden={hidden || mobileOverlayOpen} />,
     portalRoot,
   );
 }

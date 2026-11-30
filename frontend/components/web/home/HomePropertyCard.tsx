@@ -1,7 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useId, useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
+import { useWindowDimensions } from "react-native";
 import { createPortal } from "react-dom";
+import {
+  isMobileListingTransitionViewport,
+  useMobileCardTransitionAnchor,
+} from "@/features/listings/mobileListingTransitionStore";
 import { ListingCardCarousel } from "@/components/listings/ListingCardCarousel";
 import { listingImageCornerBadge } from "@/components/listings/ListingRatingBadge";
 import { FavoriteButton } from "@/components/ui/FavoriteButton";
@@ -78,10 +83,21 @@ export function HomePropertyCard({ listing }: { listing: Listing }) {
   const link = useRef<HTMLAnchorElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const preview = useHomeCardPreview(card, link, panel);
+  const { width: viewportWidth } = useWindowDimensions();
+  const isMobileWeb = isMobileListingTransitionViewport(viewportWidth);
+  const { isHidden: isHiddenForTransition, openWithTransition } =
+    useMobileCardTransitionAnchor({
+      listing,
+      enabled: isMobileWeb,
+      scopeKey: "/",
+      cardRef: card,
+      mediaRef: media,
+    });
 
   const open = () => {
     preview.close();
     rememberPlacement(listing);
+    if (isMobileWeb && openWithTransition()) return;
     router.push(`/(renter)/listing/${listing.id}`);
   };
 
@@ -97,7 +113,12 @@ export function HomePropertyCard({ listing }: { listing: Listing }) {
   };
 
   return (
-    <article ref={card} className="home-property-card" {...preview.cardProps}>
+    <article
+      ref={card}
+      className="home-property-card"
+      style={isHiddenForTransition ? { opacity: 0 } : undefined}
+      {...preview.cardProps}
+    >
       <div ref={media} className="home-property-card__media">
         <div className="home-property-card__photo-frame" style={hasBadge ? { clipPath: `url(#${notchId})` } : undefined}>
           <ListingCardCarousel urls={photos} fill presentation="home" onPressCard={open} />

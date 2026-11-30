@@ -1,8 +1,15 @@
 import { FavoriteButton } from '@/components/ui/FavoriteButton';
 import { NATIVE_CARD_PHOTO_WIDTH, NATIVE_CARD_PHOTO_MIN_HEIGHT } from "@/lib/listingPhotoFrames";
 import { Ionicons } from "@expo/vector-icons";
+import { usePathname } from "expo-router";
 import { MapPin } from "lucide-react-native";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useRef } from "react";
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
+import {
+  isMobileListingTransitionViewport,
+  useMobileCardTransitionAnchor,
+} from "@/features/listings/mobileListingTransitionStore";
 import { ListingAmberPillView } from "@/components/listings/ListingAmberPill";
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
 import { ListingCardCarousel } from "@/components/listings/ListingCardCarousel";
@@ -79,13 +86,47 @@ export function ListingCard({ listing, onPress, showDistance }: Props) {
   const { data: isSaved = false } = useIsSaved(listing.id);
   const toggleSaved = useToggleSaved();
   const urls = photoUrls(listing);
+  const pathname = usePathname();
+  const { width: viewportWidth } = useWindowDimensions();
+  const cardRef = useRef<View>(null);
+  const mediaRef = useRef<View>(null);
+  const {
+    isHidden: isHiddenForTransition,
+    cardTransitionStyle,
+    openWithTransition,
+  } = useMobileCardTransitionAnchor({
+    listing,
+    enabled: Boolean(onPress) && isMobileListingTransitionViewport(viewportWidth),
+    scopeKey: pathname?.includes("saved") ? "native-saved" : pathname || "native-list",
+    cardRef,
+    mediaRef,
+  });
+
+  const handlePress = onPress
+    ? () => {
+        if (openWithTransition()) return;
+        onPress();
+      }
+    : undefined;
 
   return (
-    <View style={styles.card}>
-      <View style={[{ touchAction: "pan-x" } as any, styles.mediaShell]}>
+    <Animated.View
+      ref={cardRef}
+      collapsable={false}
+      style={[
+        styles.card,
+        cardTransitionStyle,
+        isHiddenForTransition && styles.hiddenForTransition,
+      ]}
+    >
+      <View
+        ref={mediaRef}
+        collapsable={false}
+        style={[{ touchAction: "pan-x" } as any, styles.mediaShell]}
+      >
         <ListingCardCarousel
           urls={urls}
-          onPressCard={onPress}
+          onPressCard={handlePress}
           alwaysShowArrows
           minHeight={NATIVE_CARD_PHOTO_MIN_HEIGHT}
         />
@@ -96,7 +137,7 @@ export function ListingCard({ listing, onPress, showDistance }: Props) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${title}, ${rentLabel} per month`}
-        onPress={onPress}
+        onPress={handlePress}
         style={({ pressed }) => [styles.middle, pressed && styles.pressed]}
       >
         <Text style={styles.title} numberOfLines={2}>
@@ -143,7 +184,7 @@ export function ListingCard({ listing, onPress, showDistance }: Props) {
       <View style={styles.rightCol}>
         <FavoriteButton saved={isSaved} onPress={() => toggleSaved.mutate(listing)} style={styles.heart}/>
 
-        <Pressable onPress={onPress} style={styles.priceBlock}>
+        <Pressable onPress={handlePress} style={styles.priceBlock}>
           <Text style={styles.priceFrom}>From</Text>
           <Text style={styles.price}>
             {rentLabel}
@@ -151,11 +192,14 @@ export function ListingCard({ listing, onPress, showDistance }: Props) {
           </Text>
         </Pressable>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  hiddenForTransition: {
+    opacity: 0,
+  },
   card: {
     borderRadius: 16,
     overflow: "hidden",

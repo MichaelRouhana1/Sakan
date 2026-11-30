@@ -16,6 +16,7 @@ import {
   CarouselListScrollContext,
   useCarouselListScrollController,
 } from "@/components/listings/carouselListScroll";
+import { useRegisterMobileFeedScroller } from "@/features/listings/mobileListingTransitionStore";
 import {
   CollapsingHeaderBar,
   useCollapsingHeader,
@@ -61,27 +62,50 @@ function SavedCard({
 
 export default function SavedScreen() {
   const { isSignedIn, isLoading: authLoading } = useAuthSession();
-  const { data, isLoading, isError, refetch, isFetching } = useSavedListings();
+  const { data, isLoading, isError, refetch } = useSavedListings();
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const refreshFromPull = async () => {
+    setPullRefreshing(true);
+    try {
+      await refetch({ cancelRefetch: false });
+    } finally {
+      setPullRefreshing(false);
+    }
+  };
   const carouselScroll = useCarouselListScrollController();
   const [authOpen, setAuthOpen] = useState(false);
   const header = useCollapsingHeader({ defaultThreshold: 64 });
+  const feedScroller = useRegisterMobileFeedScroller({
+    scopeKey: "native-saved",
+    listRef: carouselScroll.listRef as never,
+    bottomObstruction: 72,
+    getCurrentScrollOffset: () => header.scrollY.value,
+  });
 
   return (
     <CarouselListScrollContext.Provider value={carouselScroll.value}>
     <ListerScreen>
-      <View style={styles.listStage}>
+      <View
+        ref={feedScroller.stageRef}
+        collapsable={false}
+        onLayout={feedScroller.onStageLayout}
+        style={styles.listStage}
+      >
       <HideIosTabScrollFade style={styles.listFadeWrap}>
       <Animated.FlatList
         ref={carouselScroll.listRef as never}
         data={data ?? []}
         keyExtractor={(item) => item.id}
         onScroll={header.onScroll}
+        onContentSizeChange={feedScroller.onFeedContentSizeChange}
         scrollEventThrottle={header.scrollEventThrottle}
         contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
         nestedScrollEnabled
         directionalLockEnabled
-        onRefresh={() => void refetch()}
-        refreshing={isFetching && !isLoading}
+        onRefresh={refreshFromPull}
+        refreshing={pullRefreshing}
         ListHeaderComponent={
           <Enter>
             <View style={styles.header}>

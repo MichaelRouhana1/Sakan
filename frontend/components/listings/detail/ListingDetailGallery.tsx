@@ -9,6 +9,12 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import Reanimated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  type SharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ListingGallery } from "@/components/listings/ListingGallery";
 import { ListingPinMap } from "@/components/listings/detail/ListingPinMap";
@@ -28,6 +34,9 @@ type Props = {
   mode: GalleryMode;
   onModeChange: (mode: GalleryMode) => void;
   hideTopBar?: boolean;
+  transitionOpenness?: SharedValue<number>;
+  onHeroReady?: () => void;
+  onSlideIndexChange?: (index: number) => void;
 };
 
 function OverlayBtn({
@@ -77,6 +86,9 @@ export function ListingDetailGallery({
   mode,
   onModeChange,
   hideTopBar = false,
+  transitionOpenness,
+  onHeroReady,
+  onSlideIndexChange,
 }: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
@@ -87,6 +99,20 @@ export function ListingDetailGallery({
   );
   const hasPin = listing.lat != null && listing.lng != null;
   const showModePill = hasPin;
+
+  const chromeFadeStyle = useAnimatedStyle(() => {
+    if (!transitionOpenness) {
+      return { opacity: 1 };
+    }
+    return {
+      opacity: interpolate(
+        transitionOpenness.value,
+        [0.25, 0.72],
+        [0, 1],
+        Extrapolation.CLAMP,
+      ),
+    };
+  });
 
   const share = async () => {
     const title = listing.pbsaBuildingName?.trim() || listing.area;
@@ -121,9 +147,12 @@ export function ListingDetailGallery({
           coverUrl={listing.coverUrl}
           height={height}
           hideOverlays
+          transitionOpenness={transitionOpenness}
+          onHeroReady={onHeroReady}
           onIndexChange={(i, total) => {
-            setPhotoIndex(i);
-            setPhotoTotal(total);
+            setPhotoIndex((prev) => (prev === i ? prev : i));
+            setPhotoTotal((prev) => (prev === total ? prev : total));
+            onSlideIndexChange?.(i);
           }}
         />
       )}
@@ -145,7 +174,10 @@ export function ListingDetailGallery({
         </View>
       ) : null}
 
-      <View style={[styles.bottomRow, { pointerEvents: "box-none" }]}>
+      <Reanimated.View
+        pointerEvents="box-none"
+        style={[styles.bottomRow, chromeFadeStyle]}
+      >
         <View style={styles.dotsSlot}>
           {mode === "photos" && photoTotal > 1
             ? Array.from({ length: Math.min(photoTotal, 8) }).map((_, i) => (
@@ -193,7 +225,7 @@ export function ListingDetailGallery({
             </View>
           ) : null}
         </View>
-      </View>
+      </Reanimated.View>
     </View>
   );
 }
