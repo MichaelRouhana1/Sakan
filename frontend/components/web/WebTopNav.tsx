@@ -11,7 +11,8 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { DesktopSearchHeader, FloatingDesktopScaleControl } from "./DesktopSearchHeader";
+import { DesktopScaleToggle } from "@/components/ui/DesktopScaleToggle";
+import { DesktopSearchHeader } from "./DesktopSearchHeader";
 import { DESKTOP_SEARCH_HEADER as H } from "@/constants/desktopSearchMotion";
 import { ProductSwitchControl } from "@/components/campus/ProductSwitchControl";
 import { DownloadAppButton } from "@/components/web/DownloadAppButton";
@@ -27,6 +28,7 @@ import {
   WEB_NAV_HEIGHT,
 } from "@/constants/webLayout";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
+import { useNetwork } from "@/features/network/NetworkProvider";
 import { openCreateListing } from "@/features/auth/useEnsureSession";
 import { useHostingNavState } from "@/features/listings/useHostingNavState";
 import { campusFilterLabel } from "@/features/universities/useInstitutions";
@@ -57,6 +59,7 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
   const onBrowse = pathname.includes("/search");
   const universities = useUniversities();
   const { isSignedIn, hasClerkSession, user, logout } = useAuthSession();
+  const { isOffline } = useNetwork();
   const displayName = user
     ? [user.firstName, user.lastName].filter(Boolean).join(" ") ||
       user.email ||
@@ -196,6 +199,7 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
 
         <View nativeID={desktop ? "studently-header-controls" : undefined} style={[styles.links, mobile && mobileHeaderStyles.links]}>
           {!mobile && <>
+          {homeHeaderVisible ? <DesktopScaleToggle /> : null}
           <ProductSwitchControl variant="toCampus" />
           <DownloadAppButton />
 
@@ -350,9 +354,14 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
                     <>
                       <View style={styles.menuDivider} />
                       <Pressable
+                        disabled={isOffline}
+                        accessibilityRole="button"
+                        accessibilityLabel={isOffline ? "Logout, unavailable while offline" : "Logout"}
+                        accessibilityState={{ disabled: isOffline }}
                         style={({ pressed }) => [
                           styles.menuItem,
-                          pressed && styles.menuItemHover,
+                          !isOffline && pressed && styles.menuItemHover,
+                          isOffline && { opacity: 0.48 },
                         ]}
                         onPress={handleLogoutClick}
                       >
@@ -362,7 +371,14 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
                           color="#334155"
                           style={styles.menuIcon}
                         />
-                        <Text style={styles.menuText}>Logout</Text>
+                        <View>
+                          <Text style={styles.menuText}>Logout</Text>
+                          {isOffline ? (
+                            <Text style={{ fontSize: 11, color: Studently.color.inkMuted }}>
+                              Connect to log out
+                            </Text>
+                          ) : null}
+                        </View>
                       </Pressable>
                     </>
                   ) : null}
@@ -381,7 +397,7 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
       />
     </View>
   );
-  return desktop ? <><DesktopSearchHeader home={!!homeSearch} visible={homeHeaderVisible}>{content}</DesktopSearchHeader><FloatingDesktopScaleControl/></> : content;
+  return desktop ? <DesktopSearchHeader home={!!homeSearch} visible={homeHeaderVisible}>{content}</DesktopSearchHeader> : content;
 }
 
 const baseStyles = StyleSheet.create({

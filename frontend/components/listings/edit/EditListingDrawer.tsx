@@ -26,7 +26,7 @@ type Props = {
 };
 
 export function EditListingDrawer({ listingId, onClose, initialSection = null }: Props) {
-  const { styles: resolveStyles } = useDesktopDesign();
+  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const reduced = useReducedMotion();
   const railInset = useHostRailInset();
@@ -109,8 +109,15 @@ export function EditListingDrawer({ listingId, onClose, initialSection = null }:
 
   if (!portalRoot) return null;
 
+  const webTopStyle =
+    Platform.OS === "web"
+      ? ({
+          top: `calc(var(--sk-offline-bar-h, 0px) + var(--sk-service-bar-h, 0px) + ${designSize(WEB_NAV_HEIGHT)}px)`,
+        } as object)
+      : null;
+
   const sheet = (
-    <View style={[styles.root, railInset > 0 ? { left: railInset } : null]}>
+    <View style={[styles.root, webTopStyle, railInset > 0 ? { left: railInset } : null]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Close edit"
