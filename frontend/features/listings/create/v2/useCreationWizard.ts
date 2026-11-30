@@ -6,9 +6,13 @@ import { useQueryClient, type FetchStatus } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { eventId } from '@/features/promotions/activity';
 import { useAuthSession } from '@/features/auth/AuthSessionProvider';
-import { NETWORK_COPY } from '@/features/network/networkConfig';
+import { NETWORK_COPY, SERVICE_STATUS_COPY } from '@/features/network/networkConfig';
 import { useNetwork } from '@/features/network/NetworkProvider';
 import { classifyRequestError } from '@/lib/networkError';
+import {
+  getCurrentServiceStatus,
+  isMaintenanceModeError,
+} from '@/lib/serviceStatusBridge';
 import {
   clearFormDraft,
   readFormDraft,
@@ -166,7 +170,52 @@ export function useCreationWizard({ userId, draftId, placeId, fresh = false }: {
       }
       if (cancelled) return;
 
-      row = (await api.post('/api/listings/creation-drafts', { id: eventId(), payload })).data.data;
+      if (getCurrentServiceStatus().status === 'maintenance') {
+        const localRow: CreationDraftRecord = {
+          id: LOCAL_ONLY_DRAFT_ID,
+          revision: 0,
+          status: 'active',
+          payload,
+          result: null,
+          updatedAt: new Date().toISOString(),
+        };
+        apply(localRow);
+        if (localNew && hasWizardTypedProgress(localNew.data)) {
+          setDraftPrompt({
+            newer: 'local',
+            localDraft: localNew.data,
+            localSavedAt: localNew.savedAt,
+            serverUpdatedAt: null,
+          });
+        }
+        return;
+      }
+
+      try {
+        row = (await api.post('/api/listings/creation-drafts', { id: eventId(), payload })).data.data;
+      } catch (postErr) {
+        if (isMaintenanceModeError(postErr)) {
+          const localRow: CreationDraftRecord = {
+            id: LOCAL_ONLY_DRAFT_ID,
+            revision: 0,
+            status: 'active',
+            payload,
+            result: null,
+            updatedAt: new Date().toISOString(),
+          };
+          apply(localRow);
+          if (localNew && hasWizardTypedProgress(localNew.data)) {
+            setDraftPrompt({
+              newer: 'local',
+              localDraft: localNew.data,
+              localSavedAt: localNew.savedAt,
+              serverUpdatedAt: null,
+            });
+          }
+          return;
+        }
+        throw postErr;
+      }
       if (cancelled) return;
       apply(row);
       router.setParams({ draftId: row.id, placeId: undefined, new: undefined });
@@ -250,8 +299,8 @@ export function useCreationWizard({ userId, draftId, placeId, fresh = false }: {
       if (repaired !== current.current) { current.current = repaired; if (alive.current) setState(repaired); }
       const snapshot = current.current;
       const localKey = wizardStorageKey(stored.current.id);
-      // Local-only draft (created offline) stays safely on device.
-      if (stored.current.id === LOCAL_ONLY_DRAFT_ID) {
+      // Local-only draft (created offline or during maintenance) stays safely on device.
+      if (stored.current.id === LOCAL_ONLY_DRAFT_ID || getCurrentServiceStatus().status === 'maintenance') {
         await writeFormDraft(userId, localKey, persistable(snapshot));
         if (alive.current) setSaveState('saved');
         return stored.current;
@@ -276,8 +325,12 @@ export function useCreationWizard({ userId, draftId, placeId, fresh = false }: {
         // Keep a newer local backup on device whenever server save fails.
         await writeFormDraft(userId, localKey, persistable(snapshot), Date.now());
         if (alive.current) {
-          setSaveState('error');
-          if (axios.isAxiosError(e) && e.response?.status === 409) setChangedElsewhere(true);
+          if (isMaintenanceModeError(e)) {
+            setSaveState('saved');
+          } else {
+            setSaveState('error');
+            if (axios.isAxiosError(e) && e.response?.status === 409) setChangedElsewhere(true);
+          }
         }
         throw e;
       }
@@ -386,6 +439,11 @@ export function useCreationWizard({ userId, draftId, placeId, fresh = false }: {
 
   const publish = useCallback(async (quote: PublishQuote) => {
     if (publishLock.current || !current.current || !stored.current || stored.current.status !== 'active') return;
+    if (getCurrentServiceStatus().status === 'maintenance') {
+      flushLocalBackup(true);
+      setPublishError(SERVICE_STATUS_COPY.maintenanceFormNote);
+      return;
+    }
     publishLock.current = true; setPublishing(true); setPublishError(null);
     try {
       let attempt = current.current.pendingAttempt;
@@ -411,28 +469,32 @@ export function useCreationWizard({ userId, draftId, placeId, fresh = false }: {
     } catch(e) {
       // Preserve form state and flush local backup so nothing typed is ever lost.
       flushLocalBackup(true);
-      const kind = classifyRequestError(e, isOnlineRef.current);
-      const status = axios.isAxiosError(e) ? e.response?.status : undefined;
-      setPublishError(
-        kind === 'offline'
-          ? NETWORK_COPY.toastOffline
-          : errorMessage(e, 'We couldn’t confirm publishing. Retry safely to check the result.'),
-      );
-      if (kind === 'offline' || kind === 'server_error') {
-        reportOfflineFailure({
-          force: true,
-          message:
-            kind === 'offline'
-              ? NETWORK_COPY.toastOffline
-              : NETWORK_COPY.toastServer,
-          onRetry: () => {
-            void publish(quote);
-          },
-        });
-      }
-      if (status && status >= 400 && status < 500) {
-        send({ type: 'attempt', attempt: undefined }); await persist().catch(() => {});
-        if (status === 409) setChangedElsewhere(true);
+      if (isMaintenanceModeError(e)) {
+        setPublishError(SERVICE_STATUS_COPY.maintenanceFormNote);
+      } else {
+        const kind = classifyRequestError(e, isOnlineRef.current);
+        const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+        setPublishError(
+          kind === 'offline'
+            ? NETWORK_COPY.toastOffline
+            : errorMessage(e, 'We couldn’t confirm publishing. Retry safely to check the result.'),
+        );
+        if (kind === 'offline' || kind === 'server_error') {
+          reportOfflineFailure({
+            force: true,
+            message:
+              kind === 'offline'
+                ? NETWORK_COPY.toastOffline
+                : NETWORK_COPY.toastServer,
+            onRetry: () => {
+              void publish(quote);
+            },
+          });
+        }
+        if (status && status >= 400 && status < 500) {
+          send({ type: 'attempt', attempt: undefined }); await persist().catch(() => {});
+          if (status === 409) setChangedElsewhere(true);
+        }
       }
       invalidate();
     } finally { publishLock.current = false; if (alive.current) setPublishing(false); }

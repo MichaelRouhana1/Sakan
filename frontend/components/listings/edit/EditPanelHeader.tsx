@@ -25,6 +25,7 @@ type Props = ArchiveProps & {
   tone: Tone;
   message: string;
   pending: boolean;
+  saveDisabled?: boolean;
   onClose: () => void;
   onSave: () => void;
 };
@@ -72,6 +73,7 @@ export function EditPanelHeader({
   tone,
   message,
   pending,
+  saveDisabled = false,
   confirmArchive,
   archivePending,
   onRequestArchive,
@@ -84,26 +86,84 @@ export function EditPanelHeader({
   const reduced = useReducedMotion();
   const slip = slipFor(tone, structuralOpen, message);
   const saveLabel = tone === "disclaimer" ? "Confirm" : "Save";
+  const showFullBanner = tone === "error" || tone === "disclaimer";
 
   return (
-    <View accessibilityRole="header" style={styles.bar}>
-      <CloseButton onPress={onClose} />
-      <SlipNote slip={slip} />
-      {structuralOpen ? null : (
-        <UnitLockedChip
-          confirmArchive={confirmArchive}
-          archivePending={archivePending}
-          onRequestArchive={onRequestArchive}
-          onArchive={onArchive}
+    <View style={styles.headerWrap}>
+      <View accessibilityRole="header" style={styles.bar}>
+        <CloseButton onPress={onClose} />
+        {showFullBanner ? (
+          <View style={styles.barSpacer}>
+            <LText variant="caption" tone="muted" numberOfLines={1}>
+              Edit listing
+            </LText>
+          </View>
+        ) : (
+          <SlipNote slip={slip} />
+        )}
+        {structuralOpen ? null : (
+          <UnitLockedChip
+            confirmArchive={confirmArchive}
+            archivePending={archivePending}
+            onRequestArchive={onRequestArchive}
+            onArchive={onArchive}
+          />
+        )}
+        <SaveButton
+          label={saveLabel}
+          pending={pending}
+          disabled={saveDisabled}
+          reduced={reduced}
+          accessibilityLabel={
+            saveDisabled
+              ? "Saving is paused during maintenance"
+              : tone === "disclaimer"
+                ? "Confirm and save listing"
+                : "Save changes"
+          }
+          onPress={onSave}
         />
-      )}
-      <SaveButton
-        label={saveLabel}
-        pending={pending}
-        reduced={reduced}
-        accessibilityLabel={tone === "disclaimer" ? "Confirm and save listing" : "Save changes"}
-        onPress={onSave}
-      />
+      </View>
+      {showFullBanner ? (
+        <View
+          testID="edit-drawer-status-banner"
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={[
+            styles.statusStrip,
+            tone === "error" ? styles.statusStripError : styles.statusStripWarn,
+          ]}
+        >
+          <Ionicons
+            name={tone === "error" ? "alert-circle-outline" : "warning-outline"}
+            size={designSize(16)}
+            color={tone === "error" ? "#B42318" : "#9A5B04"}
+            style={styles.statusStripIcon}
+          />
+          <LText
+            style={[
+              styles.statusStripText,
+              tone === "error"
+                ? styles.statusStripTextError
+                : styles.statusStripTextWarn,
+            ]}
+          >
+            {slip.lead ? (
+              <LText
+                style={[
+                  styles.statusStripLead,
+                  tone === "error"
+                    ? styles.statusStripTextError
+                    : styles.statusStripTextWarn,
+                ]}
+              >
+                {slip.lead}
+              </LText>
+            ) : null}
+            {slip.body}
+          </LText>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -249,32 +309,35 @@ function SlipNote({ slip }: { slip: Slip }) {
 function SaveButton({
   label,
   pending,
+  disabled = false,
   reduced,
   accessibilityLabel,
   onPress,
 }: {
   label: string;
   pending: boolean;
+  disabled?: boolean;
   reduced: boolean;
   accessibilityLabel: string;
   onPress: () => void;
 }) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
+  const blocked = pending || disabled;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: pending, busy: pending }}
-      disabled={pending}
+      accessibilityState={{ disabled: blocked, busy: pending }}
+      disabled={blocked}
       onPress={onPress}
       style={({ pressed, hovered, focused }) => [
         styles.save,
         !reduced && styles.saveMotion,
-        hovered && !pending && styles.saveHover,
+        hovered && !blocked && styles.saveHover,
         focused && styles.saveFocus,
-        pressed && !pending && styles.savePressed,
-        pending && styles.saveBusy,
+        pressed && !blocked && styles.savePressed,
+        blocked && styles.saveBusy,
       ]}
     >
       <View style={styles.saveIcon}>
@@ -324,6 +387,11 @@ const webFocus =
     : null;
 
 const baseStyles = StyleSheet.create({
+  headerWrap: {
+    width: "100%",
+    zIndex: 8,
+    overflow: "visible",
+  },
   bar: {
     flexDirection: "row",
     alignItems: "center",
@@ -335,6 +403,50 @@ const baseStyles = StyleSheet.create({
     paddingHorizontal: 12,
     zIndex: 8,
     overflow: "visible",
+  },
+  barSpacer: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: "center",
+  },
+  statusStrip: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  statusStripError: {
+    backgroundColor: "#FEF3F2",
+    borderBottomColor: "#F5C2C0",
+  },
+  statusStripWarn: {
+    backgroundColor: "#FEF7E6",
+    borderBottomColor: "#EED18B",
+  },
+  statusStripIcon: {
+    marginTop: 1,
+    flexShrink: 0,
+  },
+  statusStripText: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: Lister.type.body,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  statusStripLead: {
+    fontFamily: Lister.type.bodySemi,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  statusStripTextError: {
+    color: "#912018",
+  },
+  statusStripTextWarn: {
+    color: "#7A4B00",
   },
   close: {
     width: 34,

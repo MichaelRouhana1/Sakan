@@ -7,6 +7,10 @@ import {
 } from "@tanstack/react-query";
 import { isSearchLocationError } from "@/features/search/locationError";
 import { classifyRequestError, type RequestErrorKind } from "@/lib/networkError";
+import {
+  isMaintenanceModeError,
+  triggerMaintenanceActionNotice,
+} from "@/lib/serviceStatusBridge";
 
 function isAxiosTimeoutError(error: unknown): boolean {
   return (
@@ -15,9 +19,10 @@ function isAxiosTimeoutError(error: unknown): boolean {
   );
 }
 
-/** Shared retry rule: never retry while offline, on Axios 15s timeouts, or on 4xx client errors. */
+/** Shared retry rule: never retry while offline, during maintenance, on Axios 15s timeouts, or on 4xx client errors. */
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
   if (!onlineManager.isOnline()) return false;
+  if (isMaintenanceModeError(error)) return false;
   if (isSearchLocationError(error)) return false;
   if (isAxiosTimeoutError(error)) return false;
   if (axios.isAxiosError(error)) {
@@ -72,6 +77,10 @@ export const queryClient = new QueryClient({
   }),
   mutationCache: new MutationCache({
     onError: (error) => {
+      if (isMaintenanceModeError(error)) {
+        triggerMaintenanceActionNotice();
+        return;
+      }
       const kind = classifyRequestError(error, onlineManager.isOnline());
       if (kind === "offline") {
         notifyFailure({ kind, error, source: "mutation" });

@@ -12,7 +12,9 @@ import {
 import { ReportReasonOptions } from "@/components/listings/ReportReasonOptions";
 import { LText } from "@/components/lister/Typography";
 import { Studently } from "@/constants/theme";
+import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
 import { useNetwork } from "@/features/network/NetworkProvider";
+import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
 import {
   reportErrorMessage,
   useReportListing,
@@ -39,6 +41,7 @@ export function ReportListingDialog({
   const styles = resolveStyles(baseStyles);
   
   const { isOffline } = useNetwork();
+  const { isMaintenance } = useServiceStatus();
   const report = useReportListing();
   const reduceMotion = useReducedMotion();
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -180,7 +183,13 @@ export function ReportListingDialog({
                 }}
               />
 
-              {isOffline ? (
+              {isMaintenance ? (
+                <MaintenanceReadOnlyNotice
+                  compact
+                  message="Reporting listings is paused during maintenance."
+                  style={styles.errorRow}
+                />
+              ) : isOffline ? (
                 <View style={styles.errorRow} accessibilityRole="alert">
                   <Ionicons
                     name="cloud-offline-outline"
@@ -217,16 +226,22 @@ export function ReportListingDialog({
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={isOffline ? "File report, unavailable while offline" : "File report"}
-                  accessibilityState={{ disabled: !chosen || busy || isOffline }}
+                  accessibilityLabel={
+                    isMaintenance
+                      ? "File report, paused during maintenance"
+                      : isOffline
+                        ? "File report, unavailable while offline"
+                        : "File report"
+                  }
+                  accessibilityState={{ disabled: !chosen || busy || isOffline || isMaintenance }}
                   accessibilityHint="Sends your selected reason"
-                  disabled={!chosen || busy || isOffline}
+                  disabled={!chosen || busy || isOffline || isMaintenance}
                   onPress={() => void submit()}
                   style={({ hovered, focused }) => [
                     styles.submit,
-                    chosen && !isOffline && styles.submitReady,
-                    chosen && !isOffline && hovered && !busy && styles.submitHover,
-                    focused && chosen && !isOffline && styles.closeFocus,
+                    chosen && !isOffline && !isMaintenance && styles.submitReady,
+                    chosen && !isOffline && !isMaintenance && hovered && !busy && styles.submitHover,
+                    focused && chosen && !isOffline && !isMaintenance && styles.closeFocus,
                   ]}
                 >
                   {busy ? (

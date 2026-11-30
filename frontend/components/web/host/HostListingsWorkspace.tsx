@@ -23,6 +23,8 @@ import { HostBedsControl } from '@/components/listings/HostBedsControl';
 import { HostInventoryControl } from '@/components/listings/HostInventoryControl';
 import { PlaceEditor } from '@/components/listings/edit/PlaceEditor';
 import { ConnectionErrorState } from '@/components/network/ConnectionErrorState';
+import { MaintenanceReadOnlyNotice } from '@/components/network/MaintenanceNotice';
+import { useServiceStatus } from '@/features/network/ServiceStatusProvider';
 import type { ConnectionLoadPhase } from '@/features/network/useConnectionLoadState';
 import { HostNotificationPreferences } from './HostNotificationPreferences';
 import { RenewUnitConfirmation, useListingClock } from './UnitRenewalControls';
@@ -51,6 +53,7 @@ export function HostListingsWorkspace({ listings, drafts, loading, failed, conne
   
   const router = useRouter();
   const focused = useIsFocused();
+  const { isMaintenance } = useServiceStatus();
   const params = useLocalSearchParams<{ filter?: string; q?: string; sort?: string }>();
   const [filter, setFilter] = useState<WorkspaceFilter>(() => workspaceFilters.find(value => value === params.filter) ?? 'All');
   const [search, setSearch] = useState(() => typeof params.q === 'string' ? params.q : '');
@@ -183,7 +186,7 @@ export function HostListingsWorkspace({ listings, drafts, loading, failed, conne
   return <View style={s.root} onLayout={event => setWidth(event.nativeEvent.layout.width)} testID="listings-workspace" aria-busy={loading || refreshing}>
     <Animated.ScrollView onScroll={mobileHeaderEnabled ? mobileHeader.onScroll : undefined} scrollEventThrottle={mobileHeaderEnabled ? mobileHeader.scrollEventThrottle : undefined} keyboardShouldPersistTaps="handled" stickyHeaderIndices={narrow ? undefined : [1]} refreshControl={<RefreshControl refreshing={manualRefresh && !loading} onRefresh={refetch} tintColor={Studently.color.primary} />} contentContainerStyle={s.scroll}>
       <View style={[s.summary, narrow && s.summaryNarrow]}>
-        <View style={s.headingRow}><View style={s.flex}>{!narrow ? <Text style={s.eyebrow}>HOST WORKSPACE</Text> : null}<Animated.Text style={[s.title, mobileHeaderEnabled && mobileHeader.largeTitleStyle]} onLayout={mobileHeaderEnabled ? mobileHeader.onLargeTitleLayout : undefined}>Your listings</Animated.Text></View><Button label="Add listing" icon="add" primary onPress={() => open({ kind: 'add' })} disabled={createDisabled} /></View>
+        <View style={s.headingRow}><View style={s.flex}>{!narrow ? <Text style={s.eyebrow}>HOST WORKSPACE</Text> : null}<Animated.Text style={[s.title, mobileHeaderEnabled && mobileHeader.largeTitleStyle]} onLayout={mobileHeaderEnabled ? mobileHeader.onLargeTitleLayout : undefined}>Your listings</Animated.Text></View><Button label="Add listing" icon="add" primary onPress={() => open({ kind: 'add' })} disabled={createDisabled || isMaintenance} /></View>
         <View style={s.summaryBottom}>
           <View style={s.metrics}>
             <Metric value={known ? counts.Live : null} label="Live" onPress={() => setFilter('Live')} />
@@ -201,6 +204,7 @@ export function HostListingsWorkspace({ listings, drafts, loading, failed, conne
       </View>
 
       <View style={[s.body, narrow && s.bodyNarrow]}>
+        {isMaintenance ? <MaintenanceReadOnlyNotice /> : null}
         {shortage ? <Notice warning text="No post credits. Each unit renewal needs 1 credit." action="Buy credits" onPress={() => router.push('/hosting/credits' as never)} /> : null}
         {failed && units.length === 0 && drafts.length === 0 ? (
           <ConnectionErrorState

@@ -13,6 +13,7 @@ import {
 import { PasswordStrengthMeter } from "@/components/auth/PasswordStrengthMeter";
 import { DraftRestoreBanner } from "@/components/forms/DraftRestoreBanner";
 import { LText } from "@/components/lister/Typography";
+import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
@@ -20,8 +21,10 @@ import { syncIdentityFromClerk } from "@/features/auth/userApi";
 import { useFormDraft } from "@/features/forms/useFormDraft";
 import { NETWORK_COPY } from "@/features/network/networkConfig";
 import { useNetwork } from "@/features/network/NetworkProvider";
+import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
 import { formatDraftAge } from "@/lib/formDraftStorage";
 import { classifyRequestError } from "@/lib/networkError";
+import { isMaintenanceModeError } from "@/lib/serviceStatusBridge";
 import {
   parseLebanonNumber,
   toE164,
@@ -83,6 +86,7 @@ export function ProfileIdentityPanel({ stacked }: Props) {
   const styles = resolveStyles(baseStyles);
   const { user, session, refreshUser } = useAuthSession();
   const { isOnline, isOffline, reportOfflineFailure } = useNetwork();
+  const { isMaintenance } = useServiceStatus();
   const { user: clerkUser } = useUser();
 
   const firstName =
@@ -168,6 +172,10 @@ export function ProfileIdentityPanel({ stacked }: Props) {
   };
 
   const handleSaveFailure = (err: unknown, fallback: string, retryFn: () => void) => {
+    if (isMaintenanceModeError(err)) {
+      setError(null);
+      return;
+    }
     const kind = classifyRequestError(err, isOnline);
     if (kind === "offline" || kind === "server_error") {
       reportOfflineFailure({
@@ -202,7 +210,7 @@ export function ProfileIdentityPanel({ stacked }: Props) {
   };
 
   const saveName = async () => {
-    if (!clerkUser) return;
+    if (!clerkUser || isMaintenance) return;
     const first = firstDraft.trim();
     const last = lastDraft.trim();
     if (!first) {
@@ -422,6 +430,8 @@ export function ProfileIdentityPanel({ stacked }: Props) {
         Personal information
       </LText>
 
+      {isMaintenance ? <MaintenanceReadOnlyNotice compact /> : null}
+
       {localDraft.pendingDraft && open == null ? (
         <DraftRestoreBanner
           subtitle={`We saved your unsaved profile edits (${formatDraftAge(localDraft.pendingDraft.savedAt)}).`}
@@ -582,7 +592,9 @@ export function ProfileIdentityPanel({ stacked }: Props) {
                 </View>
               ) : null}
 
-              {isOffline ? (
+              {isMaintenance ? (
+                <MaintenanceReadOnlyNotice compact />
+              ) : isOffline ? (
                 <LText
                   accessibilityRole="alert"
                   variant="caption"
@@ -603,14 +615,20 @@ export function ProfileIdentityPanel({ stacked }: Props) {
 
               <Pressable
                 onPress={() => void onSave()}
-                disabled={busy || isOffline}
+                disabled={busy || isOffline || isMaintenance}
                 accessibilityRole="button"
-                accessibilityLabel={isOffline ? `${saveLabel}, unavailable while offline` : saveLabel}
-                accessibilityState={{ disabled: busy || isOffline, busy }}
+                accessibilityLabel={
+                  isMaintenance
+                    ? `${saveLabel}, paused during maintenance`
+                    : isOffline
+                      ? `${saveLabel}, unavailable while offline`
+                      : saveLabel
+                }
+                accessibilityState={{ disabled: busy || isOffline || isMaintenance, busy }}
                 style={({ pressed, hovered }: PressState) => [
                   styles.save,
-                  !isOffline && (hovered || pressed) && styles.saveHover,
-                  (busy || isOffline) && styles.saveBusy,
+                  !isOffline && !isMaintenance && (hovered || pressed) && styles.saveHover,
+                  (busy || isOffline || isMaintenance) && styles.saveBusy,
                 ]}
               >
                 {busy ? (

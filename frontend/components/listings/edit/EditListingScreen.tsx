@@ -23,13 +23,16 @@ import axios from "axios";
 import { LButton } from "@/components/lister/Button";
 import { LText } from "@/components/lister/Typography";
 import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
 import { FormScreenSkeleton } from "@/components/network/SkeletonPulse";
 import { DraftRestoreBanner } from "@/components/forms/DraftRestoreBanner";
 import { NETWORK_COPY } from "@/features/network/networkConfig";
 import { useNetwork } from "@/features/network/NetworkProvider";
+import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
 import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { formatDraftAge } from "@/lib/formDraftStorage";
 import { classifyRequestError } from "@/lib/networkError";
+import { isMaintenanceModeError } from "@/lib/serviceStatusBridge";
 import { CreateStepAmenities } from "@/components/listings/create/CreateStepAmenities";
 import { CreateStepContact } from "@/components/listings/create/CreateStepContact";
 import { CreateStepCopy } from "@/components/listings/create/CreateStepCopy";
@@ -105,6 +108,7 @@ export function EditListingScreen({
   });
   const insets = useSafeAreaInsets();
   const { isOnline, reportOfflineFailure } = useNetwork();
+  const { isMaintenance } = useServiceStatus();
   const meta = useEditListingMeta();
   const connection = useConnectionLoadState({
     isLoading: meta.loading,
@@ -235,6 +239,7 @@ export function EditListingScreen({
   }
 
   async function save(acknowledged = false) {
+    if (isMaintenance) return;
     setSaved(false);
     const issues = listingFormIssues(draft);
     if (issues.length > 0) {
@@ -266,6 +271,10 @@ export function EditListingScreen({
       setClaimBaseline(payload);
       setSaved(true);
     } catch (err) {
+      if (isMaintenanceModeError(err)) {
+        setError(null);
+        return;
+      }
       const kind = classifyRequestError(err, isOnline);
       if (kind === "offline" || kind === "server_error") {
         reportOfflineFailure({
@@ -394,6 +403,7 @@ export function EditListingScreen({
           }
           message={statusLine}
           pending={update.isPending}
+          saveDisabled={isMaintenance}
           confirmArchive={confirmArchive}
           archivePending={archive.isPending}
           onRequestArchive={() => setConfirmArchive(true)}
@@ -440,14 +450,21 @@ export function EditListingScreen({
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={needsDisclaimer ? "Confirm and save listing" : "Save changes"}
-            disabled={update.isPending}
+            accessibilityLabel={
+              isMaintenance
+                ? "Saving is paused during maintenance"
+                : needsDisclaimer
+                  ? "Confirm and save listing"
+                  : "Save changes"
+            }
+            accessibilityState={{ disabled: update.isPending || isMaintenance }}
+            disabled={update.isPending || isMaintenance}
             onPress={() => void save(needsDisclaimer)}
             style={({ pressed, hovered }) => [
               styles.saveBtn,
-              hovered && !update.isPending && styles.saveBtnHover,
-              pressed && styles.saveBtnPressed,
-              update.isPending && styles.saveBtnBusy,
+              hovered && !update.isPending && !isMaintenance && styles.saveBtnHover,
+              pressed && !isMaintenance && styles.saveBtnPressed,
+              (update.isPending || isMaintenance) && styles.saveBtnBusy,
             ]}
           >
             {update.isPending ? (
@@ -501,6 +518,11 @@ export function EditListingScreen({
           onFormScroll(event);
         }}
       >
+        {isMaintenance ? (
+          <View style={{ paddingHorizontal: panel ? 20 : 16, paddingTop: 12 }}>
+            <MaintenanceReadOnlyNotice />
+          </View>
+        ) : null}
         {meta.pendingLocalDraft ? (
           <View style={{ paddingHorizontal: panel ? 20 : 16, paddingTop: 12 }}>
             <DraftRestoreBanner

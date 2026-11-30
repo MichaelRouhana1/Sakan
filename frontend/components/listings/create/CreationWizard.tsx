@@ -12,9 +12,11 @@ import { StudentlyAuthModal } from '@/components/auth/StudentlyAuthModal';
 import { LButton } from '@/components/lister/Button';
 import { PhotoPickerGrid } from '@/components/listings/PhotoPickerGrid';
 import { ConnectionErrorState } from '@/components/network/ConnectionErrorState';
+import { MaintenanceReadOnlyNotice } from '@/components/network/MaintenanceNotice';
 import { FormScreenSkeleton } from '@/components/network/SkeletonPulse';
 import { DraftRestoreBanner } from '@/components/forms/DraftRestoreBanner';
 import { useConnectionLoadState } from '@/features/network/useConnectionLoadState';
+import { useServiceStatus } from '@/features/network/ServiceStatusProvider';
 import { formatDraftAge } from '@/lib/formDraftStorage';
 import { SelectableCard } from './SelectableCard';
 import { CreateStepPlaceType } from './CreateStepPlaceType';
@@ -118,6 +120,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   
   const flow = useCreationWizard(props);
   const { state, record, send, persist, saveState } = flow;
+  const { isMaintenance } = useServiceStatus();
   const loadConnection = useConnectionLoadState({
     isLoading: !state || !record,
     isError: Boolean(flow.loadError) && (!state || !record),
@@ -265,6 +268,9 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
       {flow.changedElsewhere && screen !== 'success' ? <View style={s.notice} accessibilityRole="alert"><Text style={s.noticeText}>Updated on another device. Reload?</Text><Link label="Reload" onPress={() => void flow.reload()} /><Link label="Dismiss" onPress={flow.dismissNotice} /></View> : null}
       <CreationWizardStage screen={screen} unitId={activeId} placeName={state.place.data.buildingName} unitCount={state.units.length} scrollRef={content}>
         <EnterAnimationContext.Provider value={false}><Animated.View key={`${screen}:${activeId}`} entering={reduced ? undefined : FadeIn.duration(160)} style={[screen === 'card' && split ? s.cardCard : s.formCard, screen === 'review' && s.reviewCard, screen === 'card' && !split && s.cardCardFull, !split && s.formStacked, narrow && s.formNarrow, !split && screen === 'place-type' && s.formPlaceTypeMobile]} testID={`screen-${screen}`}>
+          {isMaintenance && screen !== 'success' ? (
+            <MaintenanceReadOnlyNotice style={{ marginBottom: 14 }} />
+          ) : null}
           {flow.draftPrompt && screen !== 'success' ? (
             <DraftRestoreBanner
               title="Continue where you left off?"
@@ -389,7 +395,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
         {!split ? <View style={s.footerProgress}>{progressControl}</View> : null}
         <CreateFooter borderless={!split} hideBack={screen === 'place-type' || screen === 'success' || (screen === 'layout' && Boolean(state.place.id) && index === 0 && !state.returnTo)} onBack={form.goBack}
           nextLabel={footerLabel} onNext={footerAction} nextLoading={screen === 'review' && flow.publishing}
-          nextDisabled={screen === 'success' ? false : screen === 'review' ? !state.pendingAttempt && (!quoteReady || !afford || quote.isError) : locked} />
+          nextDisabled={screen === 'success' ? false : screen === 'review' ? isMaintenance || (!state.pendingAttempt && (!quoteReady || !afford || quote.isError)) : locked} />
       </View>
       <Modal visible={Boolean(removeId)} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={() => setRemoveId(null)}>
         <View style={s.scrim}><View style={s.dialog} role="dialog" accessibilityViewIsModal accessibilityLabel="Remove unit" testID="remove-unit-dialog"><Text style={s.sectionTitle}>Remove this unit?</Text><Text style={s.body}>“{state.units.find(u => u.id === removeId)?.data.title || 'Untitled unit'}” will be removed from this draft.</Text><View style={s.dialogButtons}><Link label="Keep unit" onPress={() => setRemoveId(null)} /><LButton label="Remove unit" variant="danger" onPress={() => { if (removeId) send({ type: 'remove', id: removeId }); setRemoveId(null); }} style={s.primary} /></View></View></View>

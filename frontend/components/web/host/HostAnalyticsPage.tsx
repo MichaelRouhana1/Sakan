@@ -39,6 +39,8 @@ import { openNewCreateListing } from "@/features/auth/useEnsureSession";
 import type { HostAnalyticsListing } from "@/features/listings/hostAnalytics";
 import { useHostAnalytics } from "@/features/listings/useHostAnalytics";
 import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
+import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
+import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
 import { useBreakpoint } from "@/lib/breakpoints";
 
 export function HostAnalyticsPage() {
@@ -55,6 +57,7 @@ export function HostAnalyticsPage() {
     enabled: mobileHeaderEnabled,
   });
   const { isSignedIn, hasClerkSession, isLoading: authLoading, syncWithBackend } = useAuthSession();
+  const { isMaintenance } = useServiceStatus();
   const { data, isLoading, isError, error, fetchStatus, refetch, isFetching } =
     useHostAnalytics(isSignedIn);
 
@@ -169,13 +172,20 @@ export function HostAnalyticsPage() {
                   Start your first listing — it only takes a few minutes.
                 </Text>
                 <Pressable
+                  disabled={isMaintenance}
                   onPress={() => openNewCreateListing(router)}
-                  style={styles.retryBtn}
+                  style={[styles.retryBtn, isMaintenance && { opacity: 0.5 }]}
                   accessibilityRole="button"
-                  accessibilityLabel="Create a listing"
+                  accessibilityLabel={
+                    isMaintenance
+                      ? "Posting is paused during maintenance"
+                      : "Create a listing"
+                  }
+                  accessibilityState={{ disabled: isMaintenance }}
                 >
                   <Text style={styles.retryText}>Create a listing</Text>
                 </Pressable>
+                {isMaintenance ? <MaintenanceReadOnlyNotice compact /> : null}
               </View>
             ) : (
               <View style={styles.section}>

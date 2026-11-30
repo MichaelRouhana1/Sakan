@@ -2,6 +2,13 @@ import { onlineManager } from "@tanstack/react-query";
 import axios, { AxiosError } from "axios";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
+import {
+  extractMaintenanceMessage,
+  isMaintenanceModeError,
+  notifyMaintenanceModeResponse,
+  notifyServerFailure5xx,
+  notifyServerSuccess,
+} from "@/lib/serviceStatusBridge";
 
 /** Physical device: Metro host = dev machine LAN IP. Simulator/web: localhost. */
 export function resolveApiBaseUrl(): string {
@@ -62,16 +69,38 @@ function tokenSubject(token: string): string | null {
   } catch { return null; }
 }
 
-api.interceptors.response.use(response => response, async error => {
-  const config = error.config;
-  const getter = authTokenGetter;
-  if (error.response?.status !== 401 || !config || config.authRetried || !getter) throw error;
-  const previous = String(config.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
-  const token = await getter(true);
-  if (!token || getter !== authTokenGetter) throw error;
-  // Never replay one account's pending upload/write under another account.
-  if (previous && (!tokenSubject(previous) || tokenSubject(previous) !== tokenSubject(token))) throw error;
-  config.authRetried = true;
-  config.headers.set('Authorization', `Bearer ${token}`);
-  return api.request(config);
-});
+api.interceptors.response.use(
+  (response) => {
+    const reqUrl = String(response.config?.url ?? "");
+    if (!reqUrl.endsWith("/status")) {
+      notifyServerSuccess();
+    }
+    return response;
+  },
+  async (error) => {
+    const reqUrl = String(error?.config?.url ?? "");
+    if (isMaintenanceModeError(error)) {
+      notifyMaintenanceModeResponse(extractMaintenanceMessage(error));
+      throw error;
+    }
+    const status = error?.response?.status;
+    if (
+      typeof status === "number" &&
+      status >= 500 &&
+      !reqUrl.endsWith("/status")
+    ) {
+      notifyServerFailure5xx();
+    }
+    const config = error.config;
+    const getter = authTokenGetter;
+    if (error.response?.status !== 401 || !config || config.authRetried || !getter) throw error;
+    const previous = String(config.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+    const token = await getter(true);
+    if (!token || getter !== authTokenGetter) throw error;
+    // Never replay one account's pending upload/write under another account.
+    if (previous && (!tokenSubject(previous) || tokenSubject(previous) !== tokenSubject(token))) throw error;
+    config.authRetried = true;
+    config.headers.set('Authorization', `Bearer ${token}`);
+    return api.request(config);
+  },
+);

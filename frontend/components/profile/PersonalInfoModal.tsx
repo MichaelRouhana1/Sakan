@@ -23,13 +23,16 @@ import {
 } from "@/components/ui/CollapsingHeader";
 import { Studently } from "@/constants/theme";
 import { DraftRestoreBanner } from "@/components/forms/DraftRestoreBanner";
+import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { syncIdentityFromClerk } from "@/features/auth/userApi";
 import { useFormDraft } from "@/features/forms/useFormDraft";
 import { NETWORK_COPY } from "@/features/network/networkConfig";
 import { useNetwork } from "@/features/network/NetworkProvider";
+import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
 import { formatDraftAge } from "@/lib/formDraftStorage";
 import { classifyRequestError } from "@/lib/networkError";
+import { isMaintenanceModeError } from "@/lib/serviceStatusBridge";
 import { useClerkEnabled } from "@/lib/clerkEnabled";
 import {
   parseLebanonNumber,
@@ -207,6 +210,7 @@ function PersonalInfoBody({
   const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { isOnline, isOffline, reportOfflineFailure } = useNetwork();
+  const { isMaintenance } = useServiceStatus();
   const [notice, setNotice] = useState<string | null>(null);
   const [deviceToast, setDeviceToast] = useState<{ key: number; message: string } | null>(null);
   const deviceToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -273,6 +277,10 @@ function PersonalInfoBody({
     fallback: string,
     retryFn: () => void,
   ) => {
+    if (isMaintenanceModeError(err)) {
+      setError(null);
+      return;
+    }
     const kind = classifyRequestError(err, isOnline);
     if (kind === "offline" || kind === "server_error") {
       reportOfflineFailure({
@@ -405,7 +413,7 @@ function PersonalInfoBody({
   };
 
   const saveName = async () => {
-    if (!clerkUser) return;
+    if (!clerkUser || isMaintenance) return;
     const first = firstDraft.trim();
     const last = lastDraft.trim();
     if (!first) {
@@ -644,7 +652,7 @@ function PersonalInfoBody({
             : "Save";
 
   const canSubmit = (() => {
-    if (busy || isOffline) return false;
+    if (busy || isOffline || isMaintenance) return false;
     if (editing === "name") {
       const f = firstDraft.trim();
       const l = lastDraft.trim();
@@ -770,6 +778,10 @@ function PersonalInfoBody({
                 <Text style={styles.monogramText}>{initials}</Text>
               </View>
             </View>
+
+            {isMaintenance ? (
+              <MaintenanceReadOnlyNotice style={{ marginBottom: 14 }} />
+            ) : null}
 
             {localDraft.pendingDraft ? (
               <DraftRestoreBanner
@@ -1045,7 +1057,9 @@ function PersonalInfoBody({
                 </View>
               ) : null}
 
-              {isOffline ? (
+              {isMaintenance ? (
+                <MaintenanceReadOnlyNotice compact style={{ marginTop: 12 }} />
+              ) : isOffline ? (
                 <View style={styles.errorBanner} accessibilityRole="alert">
                   <Ionicons
                     name="cloud-offline-outline"

@@ -3,7 +3,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Studently } from "@/constants/theme";
+import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
 import { openNewCreateListing } from "@/features/auth/useEnsureSession";
+import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
 
 export type HostListingsLayout = "grid" | "list";
 
@@ -63,6 +65,8 @@ export function HostListingsToolbar({
   const styles = resolveStyles(baseStyles);
   
   const router = useRouter();
+  const { isMaintenance } = useServiceStatus();
+  const blocked = createDisabled || isMaintenance;
 
   return (
     <View style={styles.wrap}>
@@ -71,25 +75,33 @@ export function HostListingsToolbar({
         <View style={styles.actions}>
           <HostListingsLayoutButton layout={layout} onLayoutChange={onLayoutChange} />
           <View
-            {...(Platform.OS === "web" && createDisabled
-              ? { title: CREATE_LISTING_CAP_MESSAGE }
+            {...(Platform.OS === "web" && blocked
+              ? {
+                  title: isMaintenance
+                    ? "Posting and editing are paused during maintenance."
+                    : CREATE_LISTING_CAP_MESSAGE,
+                }
               : null)}
           >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
-                createDisabled ? CREATE_LISTING_CAP_MESSAGE : "Create listing"
+                isMaintenance
+                  ? "Posting is paused during maintenance"
+                  : createDisabled
+                    ? CREATE_LISTING_CAP_MESSAGE
+                    : "Create listing"
               }
-              accessibilityState={{ disabled: createDisabled }}
-              disabled={createDisabled}
+              accessibilityState={{ disabled: blocked }}
+              disabled={blocked}
               onPress={() => {
-                if (createDisabled) return;
+                if (blocked) return;
                 openNewCreateListing(router);
               }}
               style={({ pressed }) => [
                 styles.iconBtn,
-                pressed && !createDisabled && styles.pressed,
-                createDisabled && styles.disabled,
+                pressed && !blocked && styles.pressed,
+                blocked && styles.disabled,
               ]}
             >
               <Ionicons name="add" size={designSize(20)} color={Studently.color.ink} />
@@ -97,7 +109,9 @@ export function HostListingsToolbar({
           </View>
         </View>
       </View>
-      {createDisabled ? (
+      {isMaintenance ? (
+        <MaintenanceReadOnlyNotice compact />
+      ) : createDisabled ? (
         <Text style={styles.hint} accessibilityRole="text">
           {CREATE_LISTING_CAP_MESSAGE}
         </Text>

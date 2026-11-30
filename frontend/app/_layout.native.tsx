@@ -30,7 +30,12 @@ import { SaveAuthPrompt } from "@/features/saved/saveAuthPrompt";
 import { SavedListingToast } from "@/features/saved/SavedListingToast";
 import { InitialLoadingScreen } from "@/components/common/InitialLoadingScreen";
 import { NetworkProvider } from "@/features/network/NetworkProvider";
+import { ServiceStatusProvider } from "@/features/network/ServiceStatusProvider";
 import { OfflineStatusBar } from "@/components/network/OfflineStatusBar";
+import {
+  GlobalMaintenanceNotice,
+  ServiceStatusBanner,
+} from "@/components/network/ServiceStatusBanner";
 import { GlobalConnectionToast } from "@/components/network/ConnectionToast";
 import {
   AppErrorBoundary,
@@ -119,35 +124,39 @@ function RootLayoutNav() {
   return (
     <QueryClientProvider client={queryClient}>
       <NetworkProvider>
-        <SearchRecentsProvider>
-          <NotificationBootstrap />
-          <SaveAuthPrompt />
-          <GestureHandlerRootView style={{ flex: 1 }}>
-            <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-              <View style={{ flex: 1 }}>
-                <OfflineStatusBar />
+        <ServiceStatusProvider>
+          <SearchRecentsProvider>
+            <NotificationBootstrap />
+            <SaveAuthPrompt />
+            <GestureHandlerRootView style={{ flex: 1 }}>
+              <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
                 <View style={{ flex: 1 }}>
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      animation: "fade",
-                      gestureEnabled: false,
-                    }}
-                  >
-                    <Stack.Screen name="index" />
-                    <Stack.Screen name="(renter)" />
-                    <Stack.Screen name="(poster)" />
-                    <Stack.Screen name="hosting" />
-                    <Stack.Screen name="campus" />
-                    <Stack.Screen name="admin" />
-                  </Stack>
+                  <OfflineStatusBar />
+                  <ServiceStatusBanner />
+                  <View style={{ flex: 1 }}>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        animation: "fade",
+                        gestureEnabled: false,
+                      }}
+                    >
+                      <Stack.Screen name="index" />
+                      <Stack.Screen name="(renter)" />
+                      <Stack.Screen name="(poster)" />
+                      <Stack.Screen name="hosting" />
+                      <Stack.Screen name="campus" />
+                      <Stack.Screen name="admin" />
+                    </Stack>
+                  </View>
                 </View>
-              </View>
-            </ThemeProvider>
-            <GlobalConnectionToast />
-            <SavedListingToast />
-          </GestureHandlerRootView>
-        </SearchRecentsProvider>
+              </ThemeProvider>
+              <GlobalConnectionToast />
+              <GlobalMaintenanceNotice />
+              <SavedListingToast />
+            </GestureHandlerRootView>
+          </SearchRecentsProvider>
+        </ServiceStatusProvider>
       </NetworkProvider>
     </QueryClientProvider>
   );

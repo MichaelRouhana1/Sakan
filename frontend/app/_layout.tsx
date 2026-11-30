@@ -25,7 +25,12 @@ import { SaveAuthPrompt } from "@/features/saved/saveAuthPrompt";
 import { SavedListingToast } from "@/features/saved/SavedListingToast";
 import { InitialLoadingScreen } from "@/components/common/InitialLoadingScreen";
 import { NetworkProvider } from "@/features/network/NetworkProvider";
+import { ServiceStatusProvider } from "@/features/network/ServiceStatusProvider";
 import { OfflineStatusBar } from "@/components/network/OfflineStatusBar";
+import {
+  GlobalMaintenanceNotice,
+  ServiceStatusBanner,
+} from "@/components/network/ServiceStatusBanner";
 import { GlobalConnectionToast } from "@/components/network/ConnectionToast";
 import {
   AppErrorBoundary,
@@ -98,12 +103,14 @@ export default function RootLayout() {
     <AppErrorBoundary boundary="root">
       <QueryClientProvider client={queryClient}>
         <NetworkProvider>
-          <ResilientClerkProvider tokenCache={tokenCache}>
-            <AuthSessionProvider>
-              <DevCrashTrigger scope="root" />
-              <RootLayoutNav />
-            </AuthSessionProvider>
-          </ResilientClerkProvider>
+          <ServiceStatusProvider>
+            <ResilientClerkProvider tokenCache={tokenCache}>
+              <AuthSessionProvider>
+                <DevCrashTrigger scope="root" />
+                <RootLayoutNav />
+              </AuthSessionProvider>
+            </ResilientClerkProvider>
+          </ServiceStatusProvider>
         </NetworkProvider>
       </QueryClientProvider>
     </AppErrorBoundary>
@@ -129,6 +136,7 @@ function RootLayoutNav() {
       <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
         <View style={rootShellStyle}>
           <OfflineStatusBar />
+          <ServiceStatusBanner />
           <View style={{ flex: 1, minHeight: 0 }}>
             <Stack
               screenOptions={{
@@ -148,6 +156,7 @@ function RootLayoutNav() {
         </View>
       </ThemeProvider>
       <GlobalConnectionToast />
+      <GlobalMaintenanceNotice />
       <SavedListingToast />
     </SearchRecentsProvider>
   );

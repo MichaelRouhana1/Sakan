@@ -10,7 +10,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Path, Rect, Stop } from "react-native-svg";
-import { NETWORK_COPY } from "@/features/network/networkConfig";
+import { NETWORK_COPY, SERVICE_STATUS_COPY } from "@/features/network/networkConfig";
+import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
 import { Studently } from "@/constants/theme";
 
 type Props = {
@@ -125,8 +126,52 @@ export function ConnectionErrorState({
 }: Props) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { isUnhealthy, isMaintenance } = useServiceStatus();
   const isMobileLayout = Platform.OS !== "web" || width < 768;
   const isOffline = variant === "offline";
+  const suppressedByGlobalBanner = !isOffline && isUnhealthy;
+
+  // When the global degraded/maintenance banner is active, suppress repeated
+  // per-page "Something went wrong on our side" server-error blocks so only
+  // the single top banner owns the outage message.
+  if (suppressedByGlobalBanner) {
+    const quietCopy = isMaintenance
+      ? SERVICE_STATUS_COPY.maintenancePageNote
+      : SERVICE_STATUS_COPY.degradedPageNote;
+    return (
+      <View
+        testID="service-status-suppressed-state"
+        role="status"
+        style={[
+          styles.suppressedWrap,
+          compact && styles.suppressedWrapCompact,
+          style,
+        ]}
+      >
+        <Text style={styles.suppressedText}>{quietCopy}</Text>
+        {!compact ? (
+          <Pressable
+            testID="connection-error-action"
+            accessibilityRole="button"
+            accessibilityLabel={NETWORK_COPY.serverAction}
+            disabled={busy}
+            onPress={onAction}
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+              styles.button,
+              hovered && styles.buttonHover,
+              pressed && styles.buttonPressed,
+              busy && styles.buttonDisabled,
+            ]}
+          >
+            <Text style={styles.buttonText}>
+              {busy ? "Checking…" : NETWORK_COPY.serverAction}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
+
   const title = isOffline ? NETWORK_COPY.offlineTitle : NETWORK_COPY.serverTitle;
   const body = isOffline ? NETWORK_COPY.offlineBody : NETWORK_COPY.serverBody;
   const actionLabel = isOffline

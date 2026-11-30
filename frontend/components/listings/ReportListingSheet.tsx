@@ -14,7 +14,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ReportReasonOptions } from "@/components/listings/ReportReasonOptions";
 import { LText } from "@/components/lister/Typography";
 import { Studently } from "@/constants/theme";
+import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
 import { useNetwork } from "@/features/network/NetworkProvider";
+import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
 import {
   reportErrorMessage,
   useReportListing,
@@ -47,6 +49,7 @@ export function ReportListingSheet({
 }: Props) {
   const insets = useSafeAreaInsets();
   const { isOffline } = useNetwork();
+  const { isMaintenance } = useServiceStatus();
   const reduceMotion = useReducedMotion();
   const report = useReportListing();
   const translateY = useRef(new Animated.Value(420)).current;
@@ -204,7 +207,13 @@ export function ReportListingSheet({
                 }}
               />
 
-              {isOffline ? (
+              {isMaintenance ? (
+                <MaintenanceReadOnlyNotice
+                  compact
+                  message="Reporting listings is paused during maintenance."
+                  style={styles.error}
+                />
+              ) : isOffline ? (
                 <LText
                   variant="caption"
                   tone="muted"
@@ -227,15 +236,21 @@ export function ReportListingSheet({
               <View style={styles.actions}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={isOffline ? "File report, unavailable while offline" : "File report"}
-                  accessibilityState={{ disabled: !chosen || busy || isOffline }}
+                  accessibilityLabel={
+                    isMaintenance
+                      ? "File report, paused during maintenance"
+                      : isOffline
+                        ? "File report, unavailable while offline"
+                        : "File report"
+                  }
+                  accessibilityState={{ disabled: !chosen || busy || isOffline || isMaintenance }}
                   accessibilityHint="Sends your selected reason"
-                  disabled={!chosen || busy || isOffline}
+                  disabled={!chosen || busy || isOffline || isMaintenance}
                   onPress={submit}
                   style={({ pressed }) => [
                     styles.submit,
-                    chosen && !isOffline && styles.submitReady,
-                    pressed && chosen && !isOffline && styles.submitPressed,
+                    chosen && !isOffline && !isMaintenance && styles.submitReady,
+                    pressed && chosen && !isOffline && !isMaintenance && styles.submitPressed,
                   ]}
                 >
                   {busy ? (
@@ -248,7 +263,7 @@ export function ReportListingSheet({
                       variant="subtitle"
                       style={[
                         styles.submitLabel,
-                        chosen && !isOffline && styles.submitLabelReady,
+                        chosen && !isOffline && !isMaintenance && styles.submitLabelReady,
                       ]}
                     >
                       File report

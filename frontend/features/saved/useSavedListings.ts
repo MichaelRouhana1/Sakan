@@ -11,6 +11,12 @@ import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { api } from "@/lib/api";
 import { shouldRetryQuery } from "@/lib/queryClient";
 import {
+  getCurrentServiceStatus,
+  isMaintenanceModeError,
+  triggerMaintenanceActionNotice,
+} from "@/lib/serviceStatusBridge";
+import { SERVICE_STATUS_COPY } from "@/features/network/networkConfig";
+import {
   getLocalSavedListingIds,
   hasMigratedLocalSaved,
   markLocalSavedMigrated,
@@ -164,6 +170,10 @@ export function useToggleSaved() {
       }
       if (vars.seq !== toggleEpoch) return;
       queryClient.setQueryData(savedKeys.list(), confirmedList ?? []);
+      if (isMaintenanceModeError(error)) {
+        triggerMaintenanceActionNotice(SERVICE_STATUS_COPY.maintenanceActionNote);
+        return;
+      }
       if (isAuthStatusError(error)) requestSaveAuth();
     },
     onSettled: (_data, _err, vars) => {
@@ -179,6 +189,10 @@ export function useToggleSaved() {
 
   const mutate = (listing: Listing) => {
     if (authLoading) return;
+    if (getCurrentServiceStatus().status === "maintenance") {
+      triggerMaintenanceActionNotice(SERVICE_STATUS_COPY.maintenanceActionNote);
+      return;
+    }
     if (!isSignedIn) {
       requestSaveAuth();
       return;
