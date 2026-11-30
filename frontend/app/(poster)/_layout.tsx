@@ -6,6 +6,9 @@ import {
 } from "@expo-google-fonts/dm-sans";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
+import { RouteGroupErrorBoundary } from "@/components/network/AppErrorBoundary";
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/network/AppErrorBoundary";
 
 export default function PosterLayout() {
   // Keep <Stack> mounted on first render so Expo Router never dispatches
@@ -18,38 +21,40 @@ export default function PosterLayout() {
   });
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen
-        name="create"
-        options={{
-          headerShown: false,
-          animation: "slide_from_bottom",
-          presentation: "fullScreenModal",
-          gestureEnabled: false,
-        }}
-      />
-      <Stack.Screen
-        name="listing/[id]"
-        options={{
-          headerShown: false,
-          animation: "slide_from_right",
-        }}
-      />
-      <Stack.Screen
-        name="analytics/[id]"
-        options={{
-          headerShown: false,
-          animation: "slide_from_right",
-        }}
-      />
-      <Stack.Screen
-        name="edit/[id]"
-        options={{
-          headerShown: false,
-          animation: "slide_from_right",
-        }}
-      />
-    </Stack>
+    <RouteGroupErrorBoundary boundary="poster">
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="create"
+          options={{
+            headerShown: false,
+            animation: "slide_from_bottom",
+            presentation: "fullScreenModal",
+            gestureEnabled: false,
+          }}
+        />
+        <Stack.Screen
+          name="listing/[id]"
+          options={{
+            headerShown: false,
+            animation: "slide_from_right",
+          }}
+        />
+        <Stack.Screen
+          name="analytics/[id]"
+          options={{
+            headerShown: false,
+            animation: "slide_from_right",
+          }}
+        />
+        <Stack.Screen
+          name="edit/[id]"
+          options={{
+            headerShown: false,
+            animation: "slide_from_right",
+          }}
+        />
+      </Stack>
+    </RouteGroupErrorBoundary>
   );
 }

@@ -32,8 +32,12 @@ import { InitialLoadingScreen } from "@/components/common/InitialLoadingScreen";
 import { NetworkProvider } from "@/features/network/NetworkProvider";
 import { OfflineStatusBar } from "@/components/network/OfflineStatusBar";
 import { GlobalConnectionToast } from "@/components/network/ConnectionToast";
+import {
+  AppErrorBoundary,
+  DevCrashTrigger,
+} from "@/components/network/AppErrorBoundary";
 
-export { ErrorBoundary } from "expo-router";
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/network/AppErrorBoundary";
 
 export const unstable_settings = {
   anchor: "index",
@@ -88,11 +92,14 @@ export default function RootLayout() {
   }
 
   const tree = (
-    <ClerkEnabledProvider value={isClerkEnabled}>
-      <AuthSessionProvider>
-        <RootLayoutNav />
-      </AuthSessionProvider>
-    </ClerkEnabledProvider>
+    <AppErrorBoundary boundary="root">
+      <ClerkEnabledProvider value={isClerkEnabled}>
+        <AuthSessionProvider>
+          <DevCrashTrigger scope="root" />
+          <RootLayoutNav />
+        </AuthSessionProvider>
+      </ClerkEnabledProvider>
+    </AppErrorBoundary>
   );
 
   if (!isClerkEnabled) {

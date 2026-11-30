@@ -27,8 +27,12 @@ import { InitialLoadingScreen } from "@/components/common/InitialLoadingScreen";
 import { NetworkProvider } from "@/features/network/NetworkProvider";
 import { OfflineStatusBar } from "@/components/network/OfflineStatusBar";
 import { GlobalConnectionToast } from "@/components/network/ConnectionToast";
+import {
+  AppErrorBoundary,
+  DevCrashTrigger,
+} from "@/components/network/AppErrorBoundary";
 
-export { ErrorBoundary } from "expo-router";
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/network/AppErrorBoundary";
 
 export const unstable_settings = {
   // Browser history owns web back navigation. Prepending the home route also
@@ -91,15 +95,18 @@ export default function RootLayout() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <NetworkProvider>
-        <ResilientClerkProvider tokenCache={tokenCache}>
-          <AuthSessionProvider>
-            <RootLayoutNav />
-          </AuthSessionProvider>
-        </ResilientClerkProvider>
-      </NetworkProvider>
-    </QueryClientProvider>
+    <AppErrorBoundary boundary="root">
+      <QueryClientProvider client={queryClient}>
+        <NetworkProvider>
+          <ResilientClerkProvider tokenCache={tokenCache}>
+            <AuthSessionProvider>
+              <DevCrashTrigger scope="root" />
+              <RootLayoutNav />
+            </AuthSessionProvider>
+          </ResilientClerkProvider>
+        </NetworkProvider>
+      </QueryClientProvider>
+    </AppErrorBoundary>
   );
 }
 

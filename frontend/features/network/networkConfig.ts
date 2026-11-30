@@ -37,3 +37,10 @@ export const NETWORK_COPY = {
   serverAction: "Retry",
   toastRetry: "Retry",
 } as const;
+
+export const CRASH_COPY = {
+  title: "Something broke on this page",
+  body: "We hit an unexpected snag. Reload this page or head back home.",
+  reloadAction: "Reload",
+  homeAction: "Go home",
+} as const;

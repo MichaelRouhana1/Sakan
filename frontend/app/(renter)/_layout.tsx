@@ -8,7 +8,10 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
 import { MobileListingTransitionHost } from "@/components/listings/detail/MobileListingTransitionHost";
+import { RouteGroupErrorBoundary } from "@/components/network/AppErrorBoundary";
 import { Studently } from "@/constants/theme";
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/network/AppErrorBoundary";
 
 export default function RenterLayout() {
   const [loaded] = useFonts({
@@ -34,18 +37,20 @@ export default function RenterLayout() {
   }
 
   return (
-    <MobileListingTransitionHost>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen
-          name="listing/[id]"
-          options={{
-            headerShown: false,
-            animation: "slide_from_right",
-            gestureEnabled: true,
-          }}
-        />
-      </Stack>
-    </MobileListingTransitionHost>
+    <RouteGroupErrorBoundary boundary="renter">
+      <MobileListingTransitionHost>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="listing/[id]"
+            options={{
+              headerShown: false,
+              animation: "slide_from_right",
+              gestureEnabled: true,
+            }}
+          />
+        </Stack>
+      </MobileListingTransitionHost>
+    </RouteGroupErrorBoundary>
   );
 }

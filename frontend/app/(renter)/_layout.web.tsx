@@ -2,7 +2,10 @@ import { Slot } from "expo-router";
 import { useWindowDimensions } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { MobileListingTransitionHost } from "@/components/listings/detail/MobileListingTransitionHost";
+import { RouteGroupErrorBoundary } from "@/components/network/AppErrorBoundary";
 import { isMobileListingTransitionViewport } from "@/features/listings/mobileListingTransitionStore";
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/network/AppErrorBoundary";
 
 /**
  * Web-only layout for `(renter)` group.
@@ -14,14 +17,20 @@ export default function RenterWebLayout() {
   const isMobileWeb = isMobileListingTransitionViewport(width);
 
   if (!isMobileWeb) {
-    return <Slot />;
+    return (
+      <RouteGroupErrorBoundary boundary="renter">
+        <Slot />
+      </RouteGroupErrorBoundary>
+    );
   }
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, minHeight: "100dvh" as unknown as number }}>
-      <MobileListingTransitionHost>
-        <Slot />
-      </MobileListingTransitionHost>
-    </GestureHandlerRootView>
+    <RouteGroupErrorBoundary boundary="renter">
+      <GestureHandlerRootView style={{ flex: 1, minHeight: "100dvh" as unknown as number }}>
+        <MobileListingTransitionHost>
+          <Slot />
+        </MobileListingTransitionHost>
+      </GestureHandlerRootView>
+    </RouteGroupErrorBoundary>
   );
 }
