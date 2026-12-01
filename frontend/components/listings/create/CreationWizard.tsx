@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StudentlyAuthModal } from '@/components/auth/StudentlyAuthModal';
 import { LButton } from '@/components/lister/Button';
@@ -136,6 +136,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   const [reviewLook, setReviewLook] = useReviewLook();
   const [showValidation, setShowValidation] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
+  const [headerScrolled, setHeaderScrolled] = useState(false);
   const heading = useRef<Text>(null);
   const content = useRef<ScrollView>(null);
   const progress = useRef<ScrollView>(null);
@@ -163,7 +164,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
     enabled: Boolean(state?.units.length && screen === 'review' && record?.status === 'active'), retry: false, staleTime: 0,
     queryFn: async (): Promise<PublishQuote> => (await api.get('/api/listings/publish-quote', { params: { count: state!.units.length } })).data.data });
   useLayoutEffect(() => {
-    setShowValidation(false); setRemoveId(null); Keyboard.dismiss(); content.current?.scrollTo({ y: 0, animated: false });
+    setShowValidation(false); setRemoveId(null); setHeaderScrolled(false); Keyboard.dismiss(); content.current?.scrollTo({ y: 0, animated: false });
     if (Platform.OS === 'web') {
       const target = heading.current as unknown as HTMLElement | null;
       if (target) { target.style.outline = 'none'; target.focus({ preventScroll: true }); }
@@ -240,6 +241,17 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
           onLayout={x => progressLayout(u.id, x)} />)}
         <Phase label="Review" current={screen === 'review' || screen === 'success'} complete={record.status === 'published'} disabled={locked || !state.reviewVisited || screen === 'review'} onPress={() => send({ type: 'review' })} onLayout={x => progressLayout('review', x)} />
       </ScrollView></View>;
+  const placeStepIdx = PLACE_SCREENS.indexOf(screen as typeof PLACE_SCREENS[number]);
+  const unitStepIdx = UNIT_SCREENS.indexOf(screen as typeof UNIT_SCREENS[number]);
+  const mobileProgress: readonly [number, number, number] = isPlace
+    ? [(placeStepIdx + 1) / PLACE_SCREENS.length, 0, 0]
+    : isUnit
+      ? [1, (unitStepIdx + 1) / UNIT_SCREENS.length, 0]
+      : screen === 'another'
+        ? [1, 1, 0.33]
+        : screen === 'review'
+          ? [1, 1, 0.67]
+          : [1, 1, 1];
   const footerLabel = screen === 'success' ? 'Your listings' : screen === 'review' ? flow.publishing ? 'Publishing…' : state.pendingAttempt ? 'Retry publishing' : state.units.length > 1 ? 'Publish all' : 'Publish' : screen === 'another' ? 'Done — review units' : screen === 'card' ? state.returnTo ? 'Save unit' : 'Finish unit' : screen === 'building-photos' && !state.place.photos.length ? 'Skip for now' : 'Next';
   const footerAction = () => {
     if (screen === 'success') exit();
@@ -249,7 +261,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   };
   return <ListingFormContext.Provider value={form}>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.root, { paddingTop: insets.top }]} testID="creation-wizard">
-      <View style={[s.header, !split && s.headerStacked]} testID="wizard-header">
+      <View style={[s.header, !split && s.headerStacked, headerScrolled && s.headerScrolled]} testID="wizard-header">
         <View style={[s.headerSide, s.headerLeft, !split && s.headerSideMobile]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Save & exit" onPress={() => void saveExit()} style={[s.saveExit, !split && s.saveExitPill]}><Text style={[s.saveExitText, !split && s.saveExitPillText]}>Save & exit</Text></Pressable>
           <DesktopScaleToggle />
@@ -266,7 +278,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
         </View>
       </View>
       {flow.changedElsewhere && screen !== 'success' ? <View style={s.notice} accessibilityRole="alert"><Text style={s.noticeText}>Updated on another device. Reload?</Text><Link label="Reload" onPress={() => void flow.reload()} /><Link label="Dismiss" onPress={flow.dismissNotice} /></View> : null}
-      <CreationWizardStage screen={screen} unitId={activeId} placeName={state.place.data.buildingName} unitCount={state.units.length} scrollRef={content}>
+      <CreationWizardStage screen={screen} unitId={activeId} placeName={state.place.data.buildingName} unitCount={state.units.length} scrollRef={content} onScrolledChange={setHeaderScrolled}>
         <EnterAnimationContext.Provider value={false}><Animated.View key={`${screen}:${activeId}`} entering={reduced ? undefined : FadeIn.duration(160)} style={[screen === 'card' && split ? s.cardCard : s.formCard, screen === 'review' && s.reviewCard, screen === 'card' && !split && s.cardCardFull, !split && s.formStacked, narrow && s.formNarrow, !split && screen === 'place-type' && s.formPlaceTypeMobile]} testID={`screen-${screen}`}>
           {isMaintenance && screen !== 'success' ? (
             <MaintenanceReadOnlyNotice style={{ marginBottom: 14 }} />
@@ -391,8 +403,8 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
           {showValidation && errors.length ? <View style={s.errors} accessibilityRole="alert"><Text style={s.sectionLabel}>Check these details to continue</Text>{[...new Set(errors)].map(e => <Text key={e} style={s.errorText}>• {validationMessage(e)}</Text>)}{screen === 'review' ? state.units.filter(u => !unitComplete(state, u)).map((u,i) => <Link key={u.id} label={`Complete ${u.data.title || `unit ${i + 1}`}`} onPress={() => send({ type: 'editUnit', id: u.id })} />) : null}</View> : null}
         </Animated.View></EnterAnimationContext.Provider>
       </CreationWizardStage>
-      <View style={{ paddingBottom: insets.bottom, backgroundColor: Lister.color.surface }}>
-        {!split ? <View style={s.footerProgress}>{progressControl}</View> : null}
+      <View style={{ paddingBottom: !split ? Math.max(insets.bottom, 16) : insets.bottom, backgroundColor: Lister.color.surface }}>
+        {!split ? <MobileProgressBar segments={mobileProgress} reduced={reduced} /> : null}
         <CreateFooter borderless={!split} hideBack={screen === 'place-type' || screen === 'success' || (screen === 'layout' && Boolean(state.place.id) && index === 0 && !state.returnTo)} onBack={form.goBack}
           nextLabel={footerLabel} onNext={footerAction} nextLoading={screen === 'review' && flow.publishing}
           nextDisabled={screen === 'success' ? false : screen === 'review' ? isMaintenance || (!state.pendingAttempt && (!quoteReady || !afford || quote.isError)) : locked} />
@@ -404,6 +416,21 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   </ListingFormContext.Provider>;
 }
 
+function MobileProgressSegment({ progress, reduced }: { progress: number; reduced: boolean }) {
+  const clamped = Math.max(0, Math.min(1, progress));
+  const fill = useSharedValue(clamped);
+  useEffect(() => {
+    fill.value = reduced ? clamped : withTiming(clamped, { duration: 260, easing: Easing.out(Easing.cubic) });
+  }, [clamped, reduced, fill]);
+  const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
+  return <View style={base_s.mobileProgressSegment}><Animated.View style={[base_s.mobileProgressFill, fillStyle]} /></View>;
+}
+function MobileProgressBar({ segments, reduced }: { segments: readonly [number, number, number]; reduced: boolean }) {
+  const totalPct = Math.round(((segments[0] + segments[1] + segments[2]) / 3) * 100);
+  return <View testID="wizard-progress" accessibilityRole="progressbar" accessibilityLabel="Wizard progress" accessibilityValue={{ min: 0, max: 100, now: totalPct }} style={base_s.mobileProgressTrack}>
+    {segments.map((value, i) => <MobileProgressSegment key={i} progress={value} reduced={reduced} />)}
+  </View>;
+}
 function Link({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const s = resolveStyles(base_s);
@@ -439,13 +466,13 @@ function UnitRow({ unit, index, complete, credits, narrow, onEdit, onRemove }: {
 const base_s = StyleSheet.create({
   root: { flex: 1, minHeight: 0, backgroundColor: '#FFFFFF', ...(Platform.OS === 'web' ? { height: '100%' as unknown as number, overflow: 'hidden' } : {}) },
   center: { flex: 1, minHeight: 400, padding: 32, gap: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Platform.OS === 'web' ? 32 : 24, paddingTop: Platform.OS === 'web' ? 20 : 0, paddingBottom: 12, gap: 16, backgroundColor: Lister.color.surface }, headerStacked: { paddingTop: 12, paddingBottom: 12 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Platform.OS === 'web' ? 32 : 24, paddingTop: Platform.OS === 'web' ? 20 : 0, paddingBottom: 12, gap: 16, backgroundColor: Lister.color.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'transparent', zIndex: 10 }, headerStacked: { paddingTop: 12, paddingBottom: 12 }, headerScrolled: { borderBottomColor: '#E5E5E5', ...(Platform.OS === 'web' ? { boxShadow: '0 2px 6px rgba(0, 0, 0, 0.06)' } : Platform.OS === 'ios' ? { shadowColor: '#000000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 3 } : { elevation: 3, shadowColor: 'rgba(0, 0, 0, 0.2)' }) },
   brandText: { fontFamily: Studently.type.bodyBold, fontSize: 29, letterSpacing: -1.3, color: '#242321' }, brandDot: { color: '#EA3F4A' },
   headerSide: { width: 248, minHeight: 44, justifyContent: 'center', alignItems: 'flex-start' }, headerLeft: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'flex-start' }, headerSideMobile: { width: undefined }, headerStatusMobile: { width: undefined, flex: 1, minWidth: 0 }, headerProgress: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'center' },
   saveActions: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'flex-end' }, saveLabel: { fontFamily: Studently.type.body, fontSize: 12, lineHeight: 20, minWidth: 52, textAlign: 'right', color: '#6B6460' },
   saveExit: { paddingVertical: 10, paddingHorizontal: 4, cursor: 'pointer' }, saveExitText: { fontFamily: Lister.type.bodySemi, fontSize: 15, lineHeight: 20, color: Lister.color.ink, textDecorationLine: 'underline' },
   saveExitPill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 24, borderWidth: 1, borderColor: '#B0B0B0', backgroundColor: Lister.color.surface }, saveExitPillText: { fontSize: 14, textDecorationLine: 'none' },
-  progressWrap: { flex: 1, minWidth: 0 }, progressDesktop: { maxWidth: 720, transform: [{ translateY: 18 }] }, progress: { flexGrow: 1, gap: 5 }, footerProgress: { paddingHorizontal: 24, paddingTop: 12 },
+  progressWrap: { flex: 1, minWidth: 0, flexDirection: 'row' }, progressDesktop: { maxWidth: 720, transform: [{ translateY: 18 }] }, progress: { flexGrow: 1, gap: 5 }, mobileProgressTrack: { flexDirection: 'row', width: '100%', gap: 4, backgroundColor: '#FFFFFF' }, mobileProgressSegment: { flex: 1, height: 6, backgroundColor: '#DDDDDD', overflow: 'hidden' }, mobileProgressFill: { height: '100%', backgroundColor: '#222222' },
   phase: { flex: 1, minWidth: 68, minHeight: 44, justifyContent: 'center' }, phaseTick: { position: 'absolute', top: 2, left: 0, height: 3, borderRadius: 2, backgroundColor: Lister.color.border, width: '100%' }, phaseTickDone: { backgroundColor: Lister.color.primary }, phaseTickCurrent: { backgroundColor: Lister.color.primaryDeep },
   footerTick: { height: 2, borderRadius: 1, backgroundColor: '#DDDDDD' }, footerTickDone: { backgroundColor: '#222222' },
   phaseText: { fontFamily: Studently.type.body, fontSize: 12, lineHeight: 20, color: '#6B6460', textAlign: 'center' }, activePhaseText: { fontFamily: Studently.type.bodySemi, color: Lister.color.ink },

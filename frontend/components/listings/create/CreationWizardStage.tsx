@@ -1,5 +1,5 @@
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import {
   PhotoDragScrollContext,
@@ -25,6 +25,7 @@ type Props = {
   placeName?: string;
   unitCount?: number;
   scrollRef?: RefObject<ScrollView | null>;
+  onScrolledChange?: (scrolled: boolean) => void;
   children: ReactNode;
 };
 
@@ -36,7 +37,7 @@ export function CreationWizardStage(props: Props) {
   </WizardArtProvider>;
 }
 
-function Stage({ screen, unitId, placeName, unitCount = 1, scrollRef, children, onHeight }: Props & { onHeight: (height: number) => void }) {
+function Stage({ screen, unitId, placeName, unitCount = 1, scrollRef, onScrolledChange, children, onHeight }: Props & { onHeight: (height: number) => void }) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const s = resolveStyles(base_s);
   
@@ -48,6 +49,13 @@ function Stage({ screen, unitId, placeName, unitCount = 1, scrollRef, children, 
   const contentRef = useWizardScrollContentRef();
   const handleScroll = useWizardScrollHandler();
   const dragScroll = usePhotoDragScrollController(scrollRef);
+  const scrolledRef = useRef(false);
+  useEffect(() => {
+    if (scrolledRef.current) {
+      scrolledRef.current = false;
+      onScrolledChange?.(false);
+    }
+  }, [screen, unitId, onScrolledChange]);
   const final = screen === 'card' || screen === 'review' || screen === 'success';
   const rawFrame = final && Platform.OS === 'web' && split
     ? { width: Math.min(640, width * .33), height: Math.min(640, width * .33) }
@@ -74,6 +82,11 @@ function Stage({ screen, unitId, placeName, unitCount = 1, scrollRef, children, 
         onScroll={(event) => {
           dragScroll.onScroll(event);
           handleScroll(event);
+          const nextScrolled = event.nativeEvent.contentOffset.y > 4;
+          if (nextScrolled !== scrolledRef.current) {
+            scrolledRef.current = nextScrolled;
+            onScrolledChange?.(nextScrolled);
+          }
         }}
         scrollEventThrottle={16}
       >
