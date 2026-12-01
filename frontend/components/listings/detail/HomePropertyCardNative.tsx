@@ -29,10 +29,12 @@ export function HomePropertyCardNative({
   listing,
   testID,
   hideTitle = false,
+  onPressListing,
 }: {
   listing: Listing;
   testID?: string;
   hideTitle?: boolean;
+  onPressListing?: (listing: Listing) => void;
 }) {
   const { data: saved = false } = useIsSaved(listing.id);
   const toggleSaved = useToggleSaved();
@@ -63,7 +65,7 @@ export function HomePropertyCardNative({
     openWithTransition,
   } = useMobileCardTransitionAnchor({
     listing,
-    enabled: true,
+    enabled: !onPressListing,
     scopeKey: "native-home",
     cardRef,
     mediaRef,
@@ -71,6 +73,10 @@ export function HomePropertyCardNative({
 
   const open = () => {
     rememberPlacement(listing);
+    if (onPressListing) {
+      onPressListing(listing);
+      return;
+    }
     if (openWithTransition()) return;
     router.push(`/(renter)/listing/${listing.id}` as never);
   };

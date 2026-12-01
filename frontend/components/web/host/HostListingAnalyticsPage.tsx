@@ -1,7 +1,8 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { PromotionAction } from "./PromotionAction";
 import axios from "axios";
-import { Link, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
+import { safeBack } from "@/lib/safeBack";
 import type { ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -97,7 +98,7 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
     Platform.OS === "web" ? HOST_ANALYTICS_PATH : POSTER_ANALYTICS_TAB;
 
   function goOverview() {
-    router.push(analyticsHome as never);
+    safeBack(analyticsHome as never);
   }
 
   function openPublicListing() {
@@ -247,19 +248,17 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
     >
       <View style={[styles.page, compact && styles.pageCompact]}>
         <View style={styles.backRow}>
-          <Link href={analyticsHome as never} asChild>
-            <Pressable
-              onPress={goOverview}
-              accessibilityRole="link"
-              accessibilityLabel="Back to analytics"
-              style={({ pressed }) => [
-                styles.backLink,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.backLinkText}>Analytics</Text>
-            </Pressable>
-          </Link>
+          <Pressable
+            onPress={goOverview}
+            accessibilityRole="button"
+            accessibilityLabel="Back to analytics"
+            style={({ pressed }) => [
+              styles.backLink,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.backLinkText}>Analytics</Text>
+          </Pressable>
         </View>
 
         {!data ? (

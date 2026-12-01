@@ -176,7 +176,11 @@ export function HostListingsWorkspace({ listings, drafts, loading, failed, refre
     } catch (e) { setError(message(e)); }
   }
 
-  const walletCluster = <View style={[s.wallet, narrow && { gap: 8 }]}><View style={s.walletLabel}><Ionicons name="wallet-outline" size={designSize(17)} color={Studently.color.inkMuted} /><Text style={s.smallBold}>{credits.data ? `${credits.data.postCredits} post credits` : credits.isError ? 'Balance unavailable' : 'Checking credits…'}</Text></View><Pressable accessibilityRole="button" onPress={() => router.push('/hosting/credits' as never)} style={s.touch}><Text style={s.textLink}>Buy credits</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Reminder settings" onPress={() => open({ kind: 'reminders' })} style={s.touch}><Text style={s.captionLink}>Reminders</Text></Pressable></View>;
+  const openCredits = () => {
+    if (Platform.OS === 'web') router.push('/hosting/credits' as never);
+    else router.navigate('/(poster)/(tabs)/credits' as never);
+  };
+  const walletCluster = <View style={[s.wallet, narrow && { gap: 8 }]}><View style={s.walletLabel}><Ionicons name="wallet-outline" size={designSize(17)} color={Studently.color.inkMuted} /><Text style={s.smallBold}>{credits.data ? `${credits.data.postCredits} post credits` : credits.isError ? 'Balance unavailable' : 'Checking credits…'}</Text></View><Pressable accessibilityRole="button" onPress={openCredits} style={s.touch}><Text style={s.textLink}>Buy credits</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Reminder settings" onPress={() => open({ kind: 'reminders' })} style={s.touch}><Text style={s.captionLink}>Reminders</Text></Pressable></View>;
 
   return <View style={s.root} onLayout={event => setWidth(event.nativeEvent.layout.width)} testID="listings-workspace" aria-busy={loading || refreshing}>
     <Animated.ScrollView onScroll={mobileHeaderEnabled ? mobileHeader.onScroll : undefined} scrollEventThrottle={mobileHeaderEnabled ? mobileHeader.scrollEventThrottle : undefined} keyboardShouldPersistTaps="handled" stickyHeaderIndices={narrow ? undefined : [1]} refreshControl={<RefreshControl refreshing={manualRefresh && !loading} onRefresh={refetch} tintColor={Studently.color.primary} />} contentContainerStyle={s.scroll}>
@@ -199,7 +203,7 @@ export function HostListingsWorkspace({ listings, drafts, loading, failed, refre
       </View>
 
       <View style={[s.body, narrow && s.bodyNarrow]}>
-        {shortage ? <Notice warning text="No post credits. Each unit renewal needs 1 credit." action="Buy credits" onPress={() => router.push('/hosting/credits' as never)} /> : null}
+        {shortage ? <Notice warning text="No post credits. Each unit renewal needs 1 credit." action="Buy credits" onPress={openCredits} /> : null}
         {failed ? <Notice text={units.length ? 'Couldn’t refresh. Showing your last saved listings.' : 'Couldn’t load your listings.'} action="Retry" onPress={refetch} /> : null}
         {loading && units.length === 0 && drafts.length === 0 ? (cards ? <GridSkeleton /> : <WorkspaceSkeleton wide={wide} />) : units.length === 0 && drafts.length === 0 && !failed && filter !== 'Drafts' ? <Empty title="Add your first listing" detail="Start with a place, then add a whole apartment, private room or shared beds." action="Add listing" onPress={() => open({ kind: 'add' })} /> : !groups.length && !visibleDrafts.length && !failed ? <Empty title={filter === 'Drafts' && !search ? 'No drafts in progress.' : filter === 'Needs attention' && !search ? 'Nothing needs attention right now.' : 'No listings match these filters.'} detail={filter === 'Drafts' && !search ? 'New listings you save before publishing will appear here.' : filter === 'Needs attention' && !search ? 'Your listing times and auto-renew settings are looking good.' : 'Try another unit, place name or area.'} action={filter === 'Needs attention' && !search ? 'Show all' : 'Clear search and filters'} onPress={() => { setFilter('All'); setSearch(''); }} /> : null}
         {cards && (groups.length || visibleDrafts.length) ? <View style={s.cardStack} testID="unit-list">

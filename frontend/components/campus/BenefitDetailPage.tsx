@@ -2,6 +2,7 @@ import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign"
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
+import { safeBack } from "@/lib/safeBack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -332,7 +333,7 @@ export function BenefitDetailPage({ id }: Props) {
     [row],
   );
 
-  const backToList = () => router.push("/campus/benefits" as never);
+  const backToList = () => safeBack("/campus/benefits" as never);
 
   if (benefit.isLoading) {
     return (

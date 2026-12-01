@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, findNodeHandle, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, BackHandler, findNodeHandle, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StudentlyAuthModal } from '@/components/auth/StudentlyAuthModal';
@@ -31,6 +31,7 @@ import { Studently } from '@/constants/theme';
 import { PROPERTY_TYPE_OPTIONS, SPACE_TYPE_OPTIONS } from '@/constants/listingWizard';
 import { priceBasisForSpaceType } from '@/lib/bedsAvailability';
 import { HOST_CREDITS_PATH, HOST_LISTINGS_PATH } from '@/constants/hostRoutes';
+import { safeBack } from '@/lib/safeBack';
 import { useAuthSession } from '@/features/auth/AuthSessionProvider';
 import { ListingFormContext, type ListingFormApi } from '@/features/listings/forms/ListingFormContext';
 import { fieldErrorMessage } from '@/features/listings/create/validators';
@@ -62,7 +63,9 @@ function validationMessage(error: string): string {
   const unit = /^Unit (\d+): (.*)$/.exec(error);
   return unit ? `Unit ${unit[1]}: ${validationMessage(unit[2])}` : error.includes(' ') ? error : fieldErrorMessage(error);
 }
-function exit() { router.replace((Platform.OS === 'web' ? HOST_LISTINGS_PATH : '/(poster)/(tabs)') as never); }
+const HOST_HOME = (Platform.OS === 'web' ? HOST_LISTINGS_PATH : '/(poster)/(tabs)') as never;
+function exit() { safeBack(HOST_HOME); }
+function exitAfterPublish() { router.replace(HOST_HOME); }
 
 export function CreationWizard(props: { draftId?: string; placeId?: string; fresh?: boolean }) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
@@ -78,7 +81,7 @@ export function CreationWizard(props: { draftId?: string; placeId?: string; fres
       <Text style={s.eyebrow}>Your place, together</Text><Text style={[s.title, layoutWidth < 1024 && s.titleCompact, layoutWidth < 600 && s.titleNarrow]}>A place for their next chapter.</Text>
       <Text style={s.intro}>Sign in to save your place and units, then pick up from any device.</Text>
       <LButton label="Sign in to continue" onPress={() => setAuthOpen(true)} style={s.primary} />
-      <Link label="Back to Studently" onPress={() => router.replace('/' as never)} />
+      <Link label="Back to Studently" onPress={() => safeBack('/' as never)} />
     </View></CreationWizardStage>
     <StudentlyAuthModal visible={authOpen} onClose={() => setAuthOpen(false)} onSuccess={() => setAuthOpen(false)} title="Sign in to list your place" />
   </View>;
@@ -145,6 +148,21 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
     document.addEventListener('keydown', handler);
     return () => { clearTimeout(timer); document.removeEventListener('keydown', handler); previous?.focus(); };
   }, [removeId]);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (removeId) { setRemoveId(null); return true; }
+      if (!state || !record) { exit(); return true; }
+      if (screen === 'success') { exitAfterPublish(); return true; }
+      if (screen === 'place-type') {
+        void persist().then(exit).catch(() => {});
+        return true;
+      }
+      send({ type: 'back' });
+      return true;
+    });
+    return () => sub.remove();
+  }, [removeId, state, record, screen, persist, send]);
   if (flow.loadError) return <View style={s.center}><Text accessibilityRole="alert" style={s.errorText}>{flow.loadError}</Text><LButton label="Retry loading draft" onPress={flow.retryLoad} /><Link label="Back to your listings" onPress={exit} /></View>;
   if (!state || !record) return <View style={s.center}><ActivityIndicator color={Studently.color.primary} accessibilityLabel="Loading your draft" /></View>;
   const meta = META[screen];
@@ -180,7 +198,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
       </ScrollView></View>;
   const footerLabel = screen === 'success' ? 'Your listings' : screen === 'review' ? flow.publishing ? 'Publishing…' : state.pendingAttempt ? 'Retry publishing' : state.units.length > 1 ? 'Publish all' : 'Publish' : screen === 'another' ? 'Done — review units' : screen === 'card' ? state.returnTo ? 'Save unit' : 'Finish unit' : screen === 'building-photos' && !state.place.photos.length ? 'Skip for now' : 'Next';
   const footerAction = () => {
-    if (screen === 'success') exit();
+    if (screen === 'success') exitAfterPublish();
     else if (screen === 'review') goPublish();
     else if (screen === 'another') { setShowValidation(true); if (state.units.every(u => unitComplete(state, u))) send({ type: 'review' }); }
     else next();

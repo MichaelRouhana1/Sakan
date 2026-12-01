@@ -19,6 +19,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Zap } from "lucide-react-native";
 import { router } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
+import { safeBack } from "@/lib/safeBack";
 import { HideIosTabScrollFade } from "@/components/ui/HideIosTabScrollFade";
 import { LText } from "@/components/lister/Typography";
 import { LButton } from "@/components/lister/Button";
@@ -157,7 +158,19 @@ export default function RenterSearchScreen() {
   const [mapModalShown, setMapModalShown] = useState(false);
   const [carouselOpen, setCarouselOpen] = useState(false);
   const [mapSearchOpen, setMapSearchOpen] = useState(false);
-  const [mapListingId, setMapListingId] = useState<string | null>(null);
+  const [mapListingStack, setMapListingStack] = useState<string[]>([]);
+  const mapListingId = mapListingStack[mapListingStack.length - 1] ?? null;
+  const openMapListing = useCallback((id: string) => {
+    setMapListingStack([id]);
+  }, []);
+  const pushMapListing = useCallback((next: Listing) => {
+    setMapListingStack((prev) =>
+      prev[prev.length - 1] === next.id ? prev : [...prev, next.id],
+    );
+  }, []);
+  const popMapListing = useCallback(() => {
+    setMapListingStack((prev) => prev.slice(0, -1));
+  }, []);
   const mapFocusSeqRef = useRef(0);
   const [mapFocusListing, setMapFocusListing] = useState<{
     id: string;
@@ -424,7 +437,7 @@ export default function RenterSearchScreen() {
       {/* SEARCH HEADER */}
       <View style={styles.header}>
         <Pressable
-          onPress={() => router.back()}
+          onPress={() => safeBack("/(renter)/(tabs)/(explore)" as never)}
           style={({ pressed }) => [
             styles.headerIconBtn,
             pressed && styles.headerIconBtnPressed,
@@ -584,7 +597,7 @@ export default function RenterSearchScreen() {
           onRequestClose={() => {
             setFiltersOpen(false);
             setMapSearchOpen(false);
-            setMapListingId(null);
+            setMapListingStack([]);
             setMapFocusListing(null);
             setViewMode("list");
           }}
@@ -609,7 +622,7 @@ export default function RenterSearchScreen() {
               loading={listingsQuery.mapLoading}
               fillContainer
               onCarouselOpenChange={onCarouselOpenChange}
-              onOpenListing={(listing) => { rememberPlacement({ ...listing, promotion: undefined }); setMapListingId(listing.id); }}
+              onOpenListing={(listing) => { rememberPlacement({ ...listing, promotion: undefined }); openMapListing(listing.id); }}
             />
             ) : null}
             {!carouselOpen ? (
@@ -646,7 +659,7 @@ export default function RenterSearchScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Show list view"
                 onPress={() => {
-                  setMapListingId(null);
+                  setMapListingStack([]);
                   setMapFocusListing(null);
                   setFiltersOpen(false);
                   setMapSearchOpen(false);
@@ -714,12 +727,13 @@ export default function RenterSearchScreen() {
             visible={mapListingId != null}
             animationType="slide"
             presentationStyle="fullScreen"
-            onRequestClose={() => setMapListingId(null)}
+            onRequestClose={popMapListing}
           >
             {mapListingId ? (
               <RenterListingDetailScreen
                 listingId={mapListingId}
-                onClose={() => setMapListingId(null)}
+                onClose={popMapListing}
+                onSelectListing={pushMapListing}
               />
             ) : null}
           </Modal>

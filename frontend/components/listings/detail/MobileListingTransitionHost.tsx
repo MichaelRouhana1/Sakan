@@ -1,11 +1,12 @@
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { MapPin } from "lucide-react-native";
 import React, {
   startTransition,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -48,13 +49,21 @@ import { FavoriteButton } from "@/components/ui/FavoriteButton";
 import { Studently } from "@/constants/theme";
 import { studentlyShadow } from "@/lib/studentlyShadow";
 import { useIsSaved } from "@/features/saved/useSavedListings";
+import { listingKeys } from "@/features/listings/keys";
 import {
+  popListingHistory,
+  pushListingHistory,
+} from "@/features/listings/mobileListingTransitionQueue";
+import {
+  clearPendingMobileListingRequests,
+  consumeMobileListingCloseRequest,
+  consumeMobileListingOpenRequest,
   findCardAnchor,
   getHiddenTransitionCardOpacitySV,
   getHiddenTransitionCardSV,
   isMobileListingTransitionViewport,
+  registerMobileTransitionHost,
   setHiddenTransitionCard,
-  setMobileTransitionHostMounted,
   setMobileTransitionOverlayOpen,
   useMobileTransitionHostRequests,
   type CardAnchor,
@@ -73,6 +82,7 @@ import {
 } from "@/lib/listingCardMeta";
 import { labelListingType } from "@/lib/listingLabels";
 import { SEARCH_PHOTO_ASPECT } from "@/lib/listingPhotoFrames";
+import { queryClient } from "@/lib/queryClient";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import type { Listing } from "@/types/listing";
 
@@ -123,6 +133,7 @@ const PHASE_CLOSING_FALLBACK = 3;
 type ActiveSession = {
   openNonce: number;
   listing: Listing;
+  history: Listing[];
   instanceId?: string;
   scopeKey: string;
   cardPhotoAspectHeight?: number;
@@ -419,6 +430,9 @@ export function MobileListingTransitionHost({
         ? window.innerHeight || 844
         : 844;
 
+  const hostId = useId();
+  const pathname = usePathname();
+  const prevPathnameRef = useRef(pathname);
   const isMobile = isMobileListingTransitionViewport(width);
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -546,11 +560,8 @@ export function MobileListingTransitionHost({
 
   useEffect(() => {
     if (!isMobile) return;
-    setMobileTransitionHostMounted(true);
-    return () => {
-      setMobileTransitionHostMounted(false);
-    };
-  }, [isMobile]);
+    return registerMobileTransitionHost(hostId);
+  }, [isMobile, hostId]);
 
   useEffect(() => {
     setMobileTransitionOverlayOpen(Boolean(session));
@@ -601,6 +612,7 @@ export function MobileListingTransitionHost({
       }
       setHiddenTransitionCard(null);
       setMobileTransitionOverlayOpen(false);
+      clearPendingMobileListingRequests();
     };
   }, [cancelBelowFoldLoad]);
 
@@ -801,9 +813,21 @@ export function MobileListingTransitionHost({
 
     closingRef.current = false;
     pendingOpenRef.current = null;
+    clearPendingMobileListingRequests();
     setDeferBelowFold(false);
     setSession(null);
   }, [cancelBelowFoldLoad, overlayVisibleSV, setStatusBarLight]);
+
+  // If an external navigation changes the route while the overlay is open,
+  // dismiss cleanly without popping browser history over the new route.
+  useEffect(() => {
+    const prev = prevPathnameRef.current;
+    prevPathnameRef.current = pathname;
+    if (prev === pathname || !sessionRef.current) return;
+    pushedHistoryRef.current = false;
+    poppedByBrowserRef.current = false;
+    finishCloseUnmount();
+  }, [pathname, finishCloseUnmount]);
 
   const armCloseSafetyTimer = useCallback(
     (ms: number) => {
@@ -1239,30 +1263,73 @@ export function MobileListingTransitionHost({
     ],
   );
 
-  // Handle open requests from cards
-  useEffect(() => {
-    const req = requests.open;
-    if (!req || req.nonce === lastHandledOpenNonceRef.current || !isMobile) return;
-    lastHandledOpenNonceRef.current = req.nonce;
-
-    // If already open and user tapped a related/similar listing inside the detail sheet:
-    if (sessionRef.current && !closingRef.current) {
+  const pushListingInSession = useCallback(
+    (next: Listing) => {
+      const current = sessionRef.current;
+      if (!current || closingRef.current) return;
+      const detailKey = listingKeys.detail(next.id);
+      if (!queryClient.getQueryData(detailKey)) {
+        queryClient.setQueryData(detailKey, next);
+      }
       detailScrollYSV.value = 0;
+      scrollNodeRef.current?.scrollTo({ y: 0, animated: false });
       hasTargetCardSV.value = 0;
       targetCardKeySV.value = null;
       targetFreshRef.current = true;
       setHiddenTransitionCard(null);
       setDeferBelowFold(false);
-      setSession((prev) =>
-        prev ? { ...prev, listing: req.listing } : prev,
-      );
+      setSession((prev) => {
+        if (!prev) return prev;
+        const nextHistory = pushListingHistory(prev.history, next);
+        return { ...prev, listing: next, history: nextHistory };
+      });
       if (Platform.OS === "web" && typeof window !== "undefined") {
         window.history.replaceState(
-          { studentlyMobileListing: req.listing.id },
+          { studentlyMobileListing: next.id },
           "",
-          `/listing/${req.listing.id}`,
+          `/listing/${next.id}`,
         );
       }
+    },
+    [detailScrollYSV, hasTargetCardSV, targetCardKeySV],
+  );
+
+  const popListingInSession = useCallback((): boolean => {
+    const current = sessionRef.current;
+    if (!current || closingRef.current) return false;
+    const { nextHistory, popped } = popListingHistory(current.history);
+    if (!popped) return false;
+    const previous = nextHistory[nextHistory.length - 1]!;
+    detailScrollYSV.value = 0;
+    scrollNodeRef.current?.scrollTo({ y: 0, animated: false });
+    setDeferBelowFold(false);
+    setSession((prev) =>
+      prev ? { ...prev, listing: previous, history: nextHistory } : prev,
+    );
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      window.history.replaceState(
+        { studentlyMobileListing: previous.id },
+        "",
+        `/listing/${previous.id}`,
+      );
+    }
+    if (nextHistory.length === 1) {
+      void refreshCachedCloseTarget();
+    }
+    return true;
+  }, [detailScrollYSV, refreshCachedCloseTarget]);
+
+  // Handle open requests from cards (single active host consumes & clears atomically)
+  useEffect(() => {
+    const pending = requests.open;
+    if (!pending || pending.nonce === lastHandledOpenNonceRef.current || !isMobile) return;
+    const req = consumeMobileListingOpenRequest(hostId, pending.nonce);
+    if (!req) return;
+    lastHandledOpenNonceRef.current = req.nonce;
+
+    // If already open and user tapped a related/similar/sibling listing inside the detail sheet:
+    if (sessionRef.current && !closingRef.current) {
+      pushListingInSession(req.listing);
       return;
     }
 
@@ -1363,6 +1430,7 @@ export function MobileListingTransitionHost({
         setSession({
           openNonce: req.nonce,
           listing: req.listing,
+          history: [req.listing],
           instanceId: resolvedInstanceId,
           scopeKey,
         });
@@ -1412,6 +1480,7 @@ export function MobileListingTransitionHost({
       setSession({
         openNonce: req.nonce,
         listing: req.listing,
+        history: [req.listing],
         instanceId: resolvedInstanceId,
         scopeKey,
         cardPhotoAspectHeight: photoBottomFromCardTop / sx0,
@@ -1433,6 +1502,7 @@ export function MobileListingTransitionHost({
     })();
   }, [
     requests.open,
+    hostId,
     isMobile,
     reducedMotion,
     width,
@@ -1455,6 +1525,7 @@ export function MobileListingTransitionHost({
     panEngagedSV,
     panIgnoreHeaderSV,
     phaseSV,
+    pushListingInSession,
     setStatusBarLight,
     startOpenFlight,
     targetCardKeySV,
@@ -1464,23 +1535,26 @@ export function MobileListingTransitionHost({
     toY,
   ]);
 
-  // Handle external close requests
+  // Handle external close requests (single active host consumes & clears atomically)
   useEffect(() => {
-    const req = requests.close;
-    if (!req || req.nonce === lastHandledCloseNonceRef.current) return;
+    const pending = requests.close;
+    if (!pending || pending.nonce === lastHandledCloseNonceRef.current) return;
+    const req = consumeMobileListingCloseRequest(hostId, pending.nonce);
+    if (!req) return;
     lastHandledCloseNonceRef.current = req.nonce;
     void beginClose(req.reason);
-  }, [requests.close, beginClose]);
+  }, [requests.close, hostId, beginClose]);
 
   // Android hardware back handler
   useEffect(() => {
     if (Platform.OS !== "android" || !session) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (popListingInSession()) return true;
       void beginClose("hardware");
       return true;
     });
     return () => sub.remove();
-  }, [session, beginClose]);
+  }, [session, beginClose, popListingInSession]);
 
   // Mobile web browser back (`popstate`)
   useEffect(() => {
@@ -2185,6 +2259,7 @@ export function MobileListingTransitionHost({
   }
 
   const handleCloseFromHeader = () => {
+    if (popListingInSession()) return;
     void beginClose("back");
   };
 
@@ -2230,6 +2305,7 @@ export function MobileListingTransitionHost({
           markOpenHeroReady(session.openNonce);
         }}
         onClose={handleCloseFromHeader}
+        onSelectListing={pushListingInSession}
         transitionOpenness={transitionOpenness}
         dismissProgress={dismissProgress}
         cardPhotoInnerHeight={cardPhotoInnerHeightSV}

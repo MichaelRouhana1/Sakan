@@ -18,6 +18,7 @@ import {
 import { HostNotificationPreferences } from "@/components/web/host/HostNotificationPreferences";
 import { HOST_LISTINGS_PATH } from "@/constants/hostRoutes";
 import { Studently } from "@/constants/theme";
+import { safeBack } from "@/lib/safeBack";
 import {
   useExpiryDecision,
   useSubmitExpiryDecision,
@@ -46,6 +47,7 @@ export function HostExpiryDecisionPage({ listingId }: { listingId: string }) {
   const compact = useBreakpoint() !== "desktop" || Platform.OS !== "web";
   const query = useExpiryDecision(listingId, auth.isSignedIn);
   const decide = useSubmitExpiryDecision(listingId);
+  const hostHome = (Platform.OS === "web" ? HOST_LISTINGS_PATH : "/(poster)/(tabs)") as never;
   const [showImprove, setShowImprove] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -57,7 +59,7 @@ export function HostExpiryDecisionPage({ listingId }: { listingId: string }) {
       <View style={styles.center}>
         <Text style={styles.errorTitle}>This listing isn’t available here</Text>
         <Text style={styles.errorBody}>Only the listing owner can open its expiry decision.</Text>
-        <ActionButton label="Back to listings" onPress={() => router.replace(HOST_LISTINGS_PATH as never)} />
+        <ActionButton label="Back to listings" onPress={() => safeBack(hostHome)} />
       </View>
     );
   }
@@ -108,7 +110,7 @@ export function HostExpiryDecisionPage({ listingId }: { listingId: string }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to listings"
-          onPress={() => router.replace(HOST_LISTINGS_PATH as never)}
+          onPress={() => safeBack(hostHome)}
           style={styles.back}
         >
           <Ionicons name="arrow-back" size={designSize(18)} color={Studently.color.ink} />
@@ -155,7 +157,7 @@ export function HostExpiryDecisionPage({ listingId }: { listingId: string }) {
                   : `Expires ${new Date(data.cycleExpiresAt).toLocaleDateString()}.`}
               </Text>
             </View>
-            <ActionButton label="Back to listings" onPress={() => router.replace(HOST_LISTINGS_PATH as never)} small />
+            <ActionButton label="Back to listings" onPress={() => safeBack(hostHome)} small />
           </View>
         ) : (
           <View style={[styles.contentGrid, compact && styles.contentGridCompact]}>

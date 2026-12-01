@@ -4,6 +4,11 @@ import { makeMutable, useAnimatedStyle, type SharedValue } from "react-native-re
 import { DETAIL_MOBILE_BREAKPOINT } from "@/lib/listingPhotoFrames";
 import { queryClient } from "@/lib/queryClient";
 import { listingKeys } from "@/features/listings/keys";
+import {
+  createMobileListingTransitionQueue,
+  type TransitionCloseRequest,
+  type TransitionOpenRequest,
+} from "@/features/listings/mobileListingTransitionQueue";
 import type { Listing } from "@/types/listing";
 
 export type CardRect = {
@@ -31,17 +36,8 @@ export type RegisteredFeedScroller = {
   centerCardRect: (cardRect: CardRect, opts: { animated: boolean }) => number;
 };
 
-type OpenRequest = {
-  nonce: number;
-  listing: Listing;
-  instanceId?: string;
-  scopeKey?: string;
-};
-
-type CloseRequest = {
-  nonce: number;
-  reason: "back" | "hardware" | "popstate";
-};
+type OpenRequest = TransitionOpenRequest<Listing>;
+type CloseRequest = TransitionCloseRequest;
 
 /**
  * Mobile transition runs on iOS, Android, and mobile web (< 900px).
@@ -236,17 +232,13 @@ export type HiddenCardTarget = {
 
 const cardAnchors = new Map<string, RegisteredCardAnchor>();
 const feedScrollers = new Map<string, RegisteredFeedScroller>();
-let hostMountedCount = 0;
+const transitionQueue = createMobileListingTransitionQueue<Listing>();
 let activeScopeAndListing: HiddenCardTarget = null;
 let hiddenCardSVSingleton: SharedValue<HiddenCardTarget> | null = null;
 let hiddenCardOpacitySVSingleton: SharedValue<number> | null = null;
-let openRequestState: OpenRequest | null = null;
-let closeRequestState: CloseRequest | null = null;
-let requestSeq = 0;
 
 const hiddenListeners = new Set<() => void>();
 const overlayListeners = new Set<() => void>();
-const hostListeners = new Set<() => void>();
 
 function emitHiddenChange() {
   for (const fn of hiddenListeners) fn();
@@ -254,10 +246,6 @@ function emitHiddenChange() {
 
 function emitOverlayChange() {
   for (const fn of overlayListeners) fn();
-}
-
-function emitHostChange() {
-  for (const fn of hostListeners) fn();
 }
 
 /**
@@ -293,12 +281,20 @@ export function getHiddenTransitionCardOpacitySV(): SharedValue<number> | null {
   return hiddenCardOpacitySVSingleton;
 }
 
+export function registerMobileTransitionHost(hostId: string): () => void {
+  return transitionQueue.registerHost(hostId);
+}
+
+export function isActiveMobileTransitionHost(hostId: string): boolean {
+  return transitionQueue.isActiveHost(hostId);
+}
+
 export function setMobileTransitionHostMounted(mounted: boolean) {
-  hostMountedCount = Math.max(0, hostMountedCount + (mounted ? 1 : -1));
+  transitionQueue.setLegacyMounted(mounted);
 }
 
 export function isMobileTransitionHostMounted(): boolean {
-  return hostMountedCount > 0;
+  return transitionQueue.isMounted();
 }
 
 export function registerCardAnchor(entry: RegisteredCardAnchor): () => void {
@@ -443,47 +439,53 @@ export function openMobileListingTransition(
     queryClient.setQueryData(detailKey, listing);
   }
 
-  openRequestState = {
-    nonce: ++requestSeq,
-    listing,
-    instanceId: opts?.instanceId,
-    scopeKey: opts?.scopeKey,
-  };
-  emitHostChange();
-  return true;
+  return transitionQueue.enqueueOpen(listing, opts) !== null;
 }
 
 export function requestCloseMobileListingTransition(
   reason: CloseRequest["reason"] = "back",
 ) {
-  closeRequestState = {
-    nonce: ++requestSeq,
-    reason,
-  };
-  emitHostChange();
+  transitionQueue.enqueueClose(reason);
+}
+
+export function consumeMobileListingOpenRequest(
+  hostId: string,
+  nonce: number,
+): OpenRequest | null {
+  return transitionQueue.consumeOpen(hostId, nonce);
+}
+
+export function consumeMobileListingCloseRequest(
+  hostId: string,
+  nonce: number,
+): CloseRequest | null {
+  return transitionQueue.consumeClose(hostId, nonce);
+}
+
+export function clearPendingMobileListingRequests() {
+  transitionQueue.clearPending();
 }
 
 export function useMobileTransitionHostRequests() {
   const subscribe = useCallback((cb: () => void) => {
-    hostListeners.add(cb);
-    return () => {
-      hostListeners.delete(cb);
-    };
+    return transitionQueue.subscribe(cb);
   }, []);
 
   const snapshotRef = useRef<{
     open: OpenRequest | null;
     close: CloseRequest | null;
-  }>({ open: openRequestState, close: closeRequestState });
+  }>({ open: transitionQueue.getOpen(), close: transitionQueue.getClose() });
 
   const getSnapshot = useCallback(() => {
+    const nextOpen = transitionQueue.getOpen();
+    const nextClose = transitionQueue.getClose();
     if (
-      snapshotRef.current.open !== openRequestState ||
-      snapshotRef.current.close !== closeRequestState
+      snapshotRef.current.open !== nextOpen ||
+      snapshotRef.current.close !== nextClose
     ) {
       snapshotRef.current = {
-        open: openRequestState,
-        close: closeRequestState,
+        open: nextOpen,
+        close: nextClose,
       };
     }
     return snapshotRef.current;

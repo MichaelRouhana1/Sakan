@@ -90,6 +90,8 @@ function listingWhatsApp(listing: {
 type Props = {
   listingId?: string;
   onClose?: () => void;
+  /** Intercepts taps on Other units / Nearby / Similar cards (e.g. overlay or map modal history). */
+  onSelectListing?: (listing: Listing) => void;
   /** Pre-populated listing from the tapped card so Frame 0 renders hero + overview immediately. */
   initialListing?: Listing;
   /** True when hosted inside MobileListingTransitionHost. */
@@ -130,6 +132,7 @@ type Props = {
 export function ListingDetailMobile({
   listingId,
   onClose,
+  onSelectListing,
   initialListing,
   inTransitionSheet = false,
   transitionOpenness,
@@ -907,6 +910,7 @@ export function ListingDetailMobile({
                     onRetry={() => {
                       void coincident.refetch();
                     }}
+                    onSelectListing={onSelectListing}
                   />
                 </View>
               ) : null}
@@ -931,7 +935,10 @@ export function ListingDetailMobile({
                   style={styles.nearbyPad}
                   onLayout={onSectionLayout("nearby")}
                 >
-                  <ListingDetailNearbyRail listings={nearby} />
+                  <ListingDetailNearbyRail
+                    listings={nearby}
+                    onSelectListing={onSelectListing}
+                  />
                 </View>
               ) : null}
 
@@ -945,6 +952,7 @@ export function ListingDetailMobile({
                   <ListingDetailDiscoverySection
                     listingId={listing.id}
                     variant="card"
+                    onSelectListing={onSelectListing}
                   />
                 </View>
               ) : null}

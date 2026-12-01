@@ -23,6 +23,12 @@ export function homeBrowseHref(input: BrowseDestination): Href {
   const params=browseSearchParams(input);
   return Object.keys(params).length ? {pathname:'/search',params} as Href : '/search' as Href;
 }
+/** Native Expo Router path for Search inside `(renter)/(tabs)/(explore)`. */
+export function nativeBrowseHref(input: BrowseDestination): Href {
+  const params=browseSearchParams(input);
+  const pathname='/(renter)/(tabs)/(explore)/search';
+  return Object.keys(params).length ? {pathname,params} as Href : pathname as Href;
+}
 export function parseCsvParam(value: string|string[]|undefined): string[] {
   return (Array.isArray(value) ? value.join(',') : value ?? '').split(',').map(s=>s.trim()).filter(Boolean);
 }

@@ -3,12 +3,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AcademicCalendarPage } from "@/components/campus/AcademicCalendarPage";
 import { CampusTopNav } from "@/components/campus/CampusTopNav";
 import { Studently } from "@/constants/theme";
+import { useSafeHardwareBack } from "@/lib/safeBack";
 
 const Screen = Platform.OS === "web" ? View : SafeAreaView;
 
 export default function CampusCalendar() {
+  useSafeHardwareBack("/campus" as never);
   return (
-    <Screen style={styles.root} {...(Platform.OS === "web" ? {} : { edges: ["top"] })}>
+    <Screen style={styles.root} {...(Platform.OS === "web" ? {} : { edges: ["top", "bottom"] })}>
       <CampusTopNav />
       <ScrollView
         style={styles.body}

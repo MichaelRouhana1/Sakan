@@ -44,9 +44,9 @@ const typeDetails = {
   private_room: { icon: 'bed-outline', description: 'A room of your own, with shared spaces in the same place.' },
   shared_bed: { icon: 'people-outline', description: 'A bed in a room shared with other residents.' },
 } as const;
-type Props = { listing: Listing; siblings: Listing[]; loading?: boolean; error?: boolean; onRetry: () => void };
+type Props = { listing: Listing; siblings: Listing[]; loading?: boolean; error?: boolean; onRetry: () => void; onSelectListing?: (listing: Listing) => void };
 
-export function OtherPlaceUnits({ listing, siblings, loading, error, onRetry }: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+export function OtherPlaceUnits({ listing, siblings, loading, error, onRetry, onSelectListing }: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
   const [type, setType] = useState('all');
@@ -111,7 +111,7 @@ export function OtherPlaceUnits({ listing, siblings, loading, error, onRetry }: 
                         <LText style={styles.categoryDescription} tone="muted">{details.description}</LText>
                       </View>
                     </View>
-                    {units.map(unit => <UnitRow key={unit.id} unit={unit} compact={compact} />)}
+                    {units.map(unit => <UnitRow key={unit.id} unit={unit} compact={compact} onSelectListing={onSelectListing} />)}
                   </View>
                 );
               })}
@@ -123,7 +123,7 @@ export function OtherPlaceUnits({ listing, siblings, loading, error, onRetry }: 
   );
 }
 
-function UnitRow({ unit, compact }: { unit: Listing; compact: boolean }) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+function UnitRow({ unit, compact, onSelectListing }: { unit: Listing; compact: boolean; onSelectListing?: (listing: Listing) => void }) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
   const [focused, setFocused] = useState(false);
@@ -146,7 +146,13 @@ function UnitRow({ unit, compact }: { unit: Listing; compact: boolean }) {const 
       accessibilityLabel={`View ${unit.title || name}, ${formatFreshUsd(unit.monthlyRentUsd)} per ${basis} per month`}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      onPress={() => router.push(`/(renter)/listing/${unit.id}` as never)}
+      onPress={() => {
+        if (onSelectListing) {
+          onSelectListing(unit);
+          return;
+        }
+        router.push(`/(renter)/listing/${unit.id}` as never);
+      }}
       style={({ pressed, hovered }) => [styles.row, compact && styles.rowCompact, pointer, (pressed || hovered || focused) && styles.rowOn, focused && styles.rowFocused]}
     >
       <View style={[styles.thumb, compact && styles.thumbCompact]}>

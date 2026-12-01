@@ -51,7 +51,7 @@ export default function PosterListingDetailScreen() {
 
   const { data: listing, isLoading, isError, refetch } = useListing(id ?? "");
   const archive = useArchiveListing();
-  useSafeHardwareBack("/(renter)" as never);
+  useSafeHardwareBack("/(poster)/(tabs)" as never);
 
   if (isLoading) {
     return (
@@ -71,7 +71,7 @@ export default function PosterListingDetailScreen() {
           <LButton
             label="Back to listings"
             variant="secondary"
-            onPress={() => router.replace("/(renter)" as never)}
+            onPress={() => safeBack("/(poster)/(tabs)" as never)}
             style={{ marginTop: 16 }}
           />
         </View>
@@ -96,7 +96,7 @@ export default function PosterListingDetailScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Back to listings"
-            onPress={() => safeBack("/(renter)" as never)}
+            onPress={() => safeBack("/(poster)/(tabs)" as never)}
             style={styles.backBtn}
           >
             <Ionicons
@@ -205,7 +205,7 @@ export default function PosterListingDetailScreen() {
                   variant="ghost"
                   onPress={() => {
                     void archive.mutateAsync(listing.id).then(() => {
-                      router.replace("/(renter)" as never);
+                      safeBack("/(poster)/(tabs)" as never);
                     });
                   }}
                 />

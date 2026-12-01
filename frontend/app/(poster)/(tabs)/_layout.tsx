@@ -13,6 +13,7 @@ export default function PosterTabsLayout() {
       labelStyle={{ color: Lister.color.inkMuted }}
       minimizeBehavior="onScrollDown"
       disableTransparentOnScrollEdge
+      backBehavior="initialRoute"
       unstable_nativeProps={{ colorScheme: "light" }}
     >
       <NativeTabs.Trigger name="index">

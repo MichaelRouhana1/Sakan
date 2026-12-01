@@ -25,7 +25,8 @@ import { useCampusHousingStats } from "@/features/campus/useCampusHousingStats";
 import { useCampusInstitutions } from "@/features/campus/useCampusInstitutions";
 import { useProgramCosts } from "@/features/campus/useProgramCosts";
 import type { CostLine } from "@/features/campus/types";
-import { homeBrowseHref } from "@/lib/browseSearchUrl";
+import { homeBrowseHref, nativeBrowseHref } from "@/lib/browseSearchUrl";
+import { setStudentlyProduct } from "@/lib/studentlyProduct";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 function money(n: number): string {
@@ -271,11 +272,15 @@ export function TuitionCalculatorPage() {const { size: designSize, styles: resol
     "campus";
 
   const onSeeRooms = () => {
-    router.push(
-      homeBrowseHref({
-        universitySlugs: campusSlug ? [campusSlug] : undefined,
-      }) as never,
-    );
+    const dest = {
+      universitySlugs: campusSlug ? [campusSlug] : undefined,
+    };
+    if (Platform.OS === "web") {
+      router.push(homeBrowseHref(dest) as never);
+      return;
+    }
+    void setStudentlyProduct("housing");
+    router.replace(nativeBrowseHref(dest) as never);
   };
 
   const copyLink = async () => {

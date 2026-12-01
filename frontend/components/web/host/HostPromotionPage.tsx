@@ -1,6 +1,8 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HOST_LISTINGS_PATH } from '@/constants/hostRoutes';
 import { Studently } from '@/constants/theme';
+import { safeBack } from '@/lib/safeBack';
 import { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
@@ -68,9 +70,10 @@ export function HostPromotionPage({ listingId, published, initialProduct }: { li
     try { const result = await mutate.mutateAsync(input); setMessage(`${PROMOTION_STATUS_LABELS[result.status]}. ${result.refundedCredits ? `${credits(result.refundedCredits)} credits returned.` : ''}`); if (input.kind === 'create') purchaseKey.current = eventId(); }
     catch (error) { setMessage(axios.isAxiosError(error) ? error.response?.data?.error?.message ?? 'Could not save. Try again.' : 'Could not save. Try again.'); }
   }
+  const hostHome = (Platform.OS === 'web' ? HOST_LISTINGS_PATH : '/(poster)/(tabs)') as never;
   const current = data?.currentCampaign;
   return <ScrollView style={s.page} contentContainerStyle={[s.container, { paddingTop: Platform.OS === 'web' ? 24 : insets.top + 16, paddingBottom: insets.bottom + 100 }]}>
-    <Button secondary label="Back to listings" onPress={() => router.push('/hosting/listing' as never)} />
+    <Button secondary label="Back to listings" onPress={() => safeBack(hostHome)} />
     <View style={s.heading}><Text style={s.eyebrow}>{published ? 'YOUR LISTING IS LIVE' : 'LISTING PROMOTION'}</Text><Text accessibilityRole="header" style={[s.title, !wide && { fontSize: 30, lineHeight: 36 }]}>{published ? 'Give your new listing a head start.' : 'A little more visibility.'}</Text><Text style={s.lede}>Choose shared top slots or a daily lift in normal results. Renters still contact you on WhatsApp.</Text></View>
     {message ? <Text accessibilityRole="alert" style={s.notice}>{message}</Text> : null}
     {(catalog.isLoading || options.isLoading) && <ActivityIndicator color={Studently.color.primary} />}

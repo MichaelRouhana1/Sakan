@@ -31,6 +31,7 @@ export default function RenterTabsLayout() {
       labelStyle={{ color: Studently.color.inkMuted }}
       minimizeBehavior="onScrollDown"
       disableTransparentOnScrollEdge
+      backBehavior="initialRoute"
       unstable_nativeProps={{ colorScheme: "light" }}
     >
       <NativeTabs.Trigger name="(explore)">

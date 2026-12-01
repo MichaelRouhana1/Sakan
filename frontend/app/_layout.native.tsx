@@ -123,7 +123,13 @@ function RootLayoutNav() {
             <Stack.Screen name="index" />
             <Stack.Screen name="(renter)" />
             <Stack.Screen name="(poster)" />
-            <Stack.Screen name="hosting" />
+            <Stack.Screen
+              name="hosting"
+              options={{
+                animation: "slide_from_right",
+                gestureEnabled: true,
+              }}
+            />
             <Stack.Screen name="campus" />
             <Stack.Screen name="admin" />
           </Stack>

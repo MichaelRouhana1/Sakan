@@ -1,6 +1,6 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
-import { Link, usePathname, useRouter, type Href } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Modal,
@@ -17,6 +17,7 @@ import { StudentlyLogo } from "@/components/common/StudentlyLogo";
 import { DownloadAppButton } from "@/components/web/DownloadAppButton";
 import { WebProfileMenu } from "@/components/web/WebProfileMenu";
 import { Studently } from "@/constants/theme";
+import { safeBack } from "@/lib/safeBack";
 import {
   WEB_CONTENT_MAX,
   WEB_CONTENT_PAD_X,
@@ -49,7 +50,10 @@ export function CampusTopNav() {
   const onCalculator = pathname.includes("/calculator");
   const onCalendar = pathname.includes("/calendar");
   const onBenefits = pathname.includes("/benefits");
+  const onBenefitDetail = /^\/campus\/benefits\/[^/]+\/?$/.test(pathname);
   const onHome = pathname === "/campus" || pathname === "/campus/";
+  const showBack = compact && !onHome;
+  const hideBrandWord = compact && showBack && width < 430;
 
   const isActive = (match: (typeof NAV_ITEMS)[number]["match"]) => {
     if (match === "home") return onHome;
@@ -66,9 +70,36 @@ export function CampusTopNav() {
     if (!compact) setDrawerOpen(false);
   }, [compact]);
 
+  const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+
   const go = (href: string) => {
     setDrawerOpen(false);
+    if (normalizedPath === href) {
+      if (Platform.OS === "web" && typeof document !== "undefined") {
+        document.getElementById("studently-campus")?.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      return;
+    }
+    if (href === "/campus" && Platform.OS !== "web" && router.canGoBack()) {
+      router.dismissTo("/campus" as never);
+      return;
+    }
     router.push(href as never);
+  };
+
+  const goCampusHome = () => {
+    setDrawerOpen(false);
+    if (onHome) {
+      if (Platform.OS === "web" && typeof document !== "undefined") {
+        document.getElementById("studently-campus")?.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      return;
+    }
+    if (Platform.OS !== "web" && router.canGoBack()) {
+      router.dismissTo("/campus" as never);
+      return;
+    }
+    router.navigate("/campus" as never);
   };
 
   return (
@@ -80,26 +111,53 @@ export function CampusTopNav() {
           { paddingHorizontal: compact ? 16 : WEB_CONTENT_PAD_X },
         ]}
       >
-        <Link href={"/" as Href} asChild>
+        <View style={styles.brandGroup}>
+          {showBack ? (
+            <Pressable
+              onPress={() =>
+                safeBack((onBenefitDetail ? "/campus/benefits" : "/campus") as never)
+              }
+              accessibilityRole="button"
+              accessibilityLabel={
+                onBenefitDetail ? "Back to benefits" : "Back to Campus"
+              }
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.backBtn,
+                pressed && styles.menuBtnPressed,
+              ]}
+            >
+              <Ionicons name="chevron-back" size={22} color={Studently.color.ink} />
+            </Pressable>
+          ) : null}
+
           <Pressable
-            onPress={() => router.push("/" as never)}
+            onPress={goCampusHome}
             accessibilityRole="link"
-            accessibilityLabel="Studently home"
+            accessibilityLabel="Studently Campus home"
             style={styles.brandHit}
           >
-            <StudentlyLogo size={designSize(compact ? 36 : 40)} />
-            <Text style={[styles.brand, compact && styles.brandCompact]}>
-              Studently
-            </Text>
+            <StudentlyLogo size={designSize(compact ? 34 : 40)} />
+            {!hideBrandWord ? (
+              <Text style={[styles.brand, compact && styles.brandCompact]}>
+                Studently
+              </Text>
+            ) : null}
             <View style={styles.mark}>
               <Text style={styles.markText}>Campus</Text>
             </View>
           </Pressable>
-        </Link>
+        </View>
 
         {compact ? (
           <View style={styles.compactActions}>
-            <WebProfileMenu />
+            <ProductSwitchControl
+              variant="toHousing"
+              label="Housing"
+              style={styles.housingPill}
+              textStyle={styles.housingPillText}
+            />
+            {Platform.OS === "web" ? <WebProfileMenu /> : null}
             <Pressable
               onPress={() => setDrawerOpen(true)}
               accessibilityRole="button"
@@ -118,7 +176,7 @@ export function CampusTopNav() {
             {NAV_ITEMS.map((item) => (
               <Pressable
                 key={item.href}
-                onPress={() => router.push(item.href as never)}
+                onPress={() => go(item.href)}
                 accessibilityRole="link"
                 style={styles.navLinkHit}
               >
@@ -208,7 +266,7 @@ export function CampusTopNav() {
                 style={styles.drawerSwitch}
                 textStyle={styles.drawerSwitchText}
               />
-              <DownloadAppButton />
+              {Platform.OS === "web" ? <DownloadAppButton /> : null}
             </View>
           </View>
         </View>
@@ -249,8 +307,42 @@ const baseStyles = StyleSheet.create({
     boxSizing: "border-box",
   },
   innerCompact: {
-    gap: 12,
-    paddingVertical: 12,
+    gap: 8,
+    paddingVertical: 10,
+  },
+  brandGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Studently.color.surfaceMuted,
+    borderWidth: 1,
+    borderColor: Studently.color.border,
+    flexShrink: 0,
+    ...(Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null),
+  },
+  housingPill: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: Studently.radius.pill,
+    backgroundColor: Studently.color.surfaceMuted,
+    borderWidth: 1,
+    borderColor: Studently.color.border,
+    minHeight: 38,
+    justifyContent: "center",
+  },
+  housingPillText: {
+    fontSize: 13,
+    textDecorationLine: "none",
+    color: Studently.color.ink,
   },
   brandHit: {
     flexDirection: "row",

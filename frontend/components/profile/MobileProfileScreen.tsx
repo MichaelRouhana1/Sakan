@@ -308,7 +308,13 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
               }
               badge={savedCount > 0 ? String(savedCount) : undefined}
               onPress={() =>
-                requireAuth(() => router.push("/saved" as never))
+                requireAuth(() => {
+                  if (mode === "host") {
+                    router.replace("/(renter)/(tabs)/saved" as never);
+                    return;
+                  }
+                  router.navigate("/(renter)/(tabs)/saved" as never);
+                })
               }
               last
             />

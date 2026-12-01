@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { StudentlyAuthModal } from "@/components/auth/StudentlyAuthModal";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
@@ -22,6 +22,8 @@ export function WebProfileMenu({
   const styles = resolveStyles(baseStyles);
   
   const router = useRouter();
+  const pathname = usePathname();
+  const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const { isSignedIn, hasClerkSession, user, logout } = useAuthSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -136,7 +138,11 @@ export function WebProfileMenu({
                   styles.menuItem,
                   pressed && styles.menuItemHover,
                 ]}
-                onPress={() => requireAuthOr(() => router.push("/profile"))}
+                onPress={() =>
+                  requireAuthOr(() => {
+                    if (normalizedPath !== "/profile") router.push("/profile");
+                  })
+                }
               >
                 <Ionicons
                   name="person-outline"
@@ -152,7 +158,11 @@ export function WebProfileMenu({
                   styles.menuItem,
                   pressed && styles.menuItemHover,
                 ]}
-                onPress={() => requireAuthOr(() => router.push("/saved"))}
+                onPress={() =>
+                  requireAuthOr(() => {
+                    if (normalizedPath !== "/saved") router.push("/saved");
+                  })
+                }
               >
                 <Ionicons
                   name="heart-outline"
@@ -163,21 +173,23 @@ export function WebProfileMenu({
                 <Text style={styles.menuText}>Shortlist</Text>
               </Pressable>
 
-              <Pressable
-                style={({ pressed }) => [
-                  styles.menuItem,
-                  pressed && styles.menuItemHover,
-                ]}
-                onPress={() => setMenuOpen(false)}
-              >
-                <Ionicons
-                  name="download-outline"
-                  size={designSize(20)}
-                  color="#334155"
-                  style={styles.menuIcon}
-                />
-                <Text style={styles.menuText}>Download App</Text>
-              </Pressable>
+              {Platform.OS === "web" ? (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.menuItem,
+                    pressed && styles.menuItemHover,
+                  ]}
+                  onPress={() => setMenuOpen(false)}
+                >
+                  <Ionicons
+                    name="download-outline"
+                    size={designSize(20)}
+                    color="#334155"
+                    style={styles.menuIcon}
+                  />
+                  <Text style={styles.menuText}>Download App</Text>
+                </Pressable>
+              ) : null}
 
               {isSignedIn || hasClerkSession ? (
                 <>

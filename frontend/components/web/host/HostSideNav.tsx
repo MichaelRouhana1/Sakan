@@ -61,6 +61,7 @@ function HostNavLinks({ variant, onNavigate }: NavLinksProps) {
   const pathname = usePathname();
   const router = useRouter();
   const section = hostNavSection(pathname);
+  const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const drawer = variant === "drawer";
 
   return (
@@ -76,6 +77,7 @@ function HostNavLinks({ variant, onNavigate }: NavLinksProps) {
             key={item.id}
             onPress={() => {
               onNavigate?.();
+              if (normalizedPath === item.href) return;
               router.push(item.href as never);
             }}
             accessibilityRole="link"

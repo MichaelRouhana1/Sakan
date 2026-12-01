@@ -1,11 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Link, useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { DesktopScaleToggle } from "@/components/ui/DesktopScaleToggle";
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
 import { StudentlyLogo } from "@/components/common/StudentlyLogo";
 import { WebProfileMenu } from "@/components/web/WebProfileMenu";
-import { HOST_CREDITS_PATH } from "@/constants/hostRoutes";
+import { HOST_CREDITS_PATH, HOST_LISTINGS_PATH } from "@/constants/hostRoutes";
 import { Studently } from "@/constants/theme";
 import { WEB_CONTENT_PAD_X, WEB_NAV_HEIGHT } from "@/constants/webLayout";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
@@ -26,6 +26,7 @@ export function HostTopNav({
   const styles = resolveStyles(baseStyles);
   
   const router = useRouter();
+  const pathname = usePathname();
   const { width } = useWindowDimensions();
   const layoutWidth = useLayoutWidth();
   const { user, isSignedIn } = useAuthSession();
@@ -44,7 +45,13 @@ export function HostTopNav({
       : `${postCredits} credit${postCredits === 1 ? "" : "s"}`;
 
   function openTopUp() {
+    if (pathname.replace(/\/+$/, "") === HOST_CREDITS_PATH) return;
     router.push(HOST_CREDITS_PATH as never);
+  }
+
+  function goHostHome() {
+    if (pathname.replace(/\/+$/, "") === HOST_LISTINGS_PATH) return;
+    router.push(HOST_LISTINGS_PATH as never);
   }
 
   return (
@@ -68,19 +75,17 @@ export function HostTopNav({
             </Pressable>
           ) : null}
 
-          <Link href="/" asChild>
-            <Pressable
-              onPress={() => router.push("/" as never)}
-              accessibilityRole="link"
-              accessibilityLabel="Studently home"
-              style={styles.brandHit}
-            >
-              <StudentlyLogo size={designSize(showMenuButton ? 36 : 40)} />
-              {!(showMenuButton && layoutWidth < 420) ? <Text style={[styles.brand, showMenuButton && styles.brandCompact]}>
-                Studently
-              </Text> : null}
-            </Pressable>
-          </Link>
+          <Pressable
+            onPress={goHostHome}
+            accessibilityRole="link"
+            accessibilityLabel="Studently Host home"
+            style={styles.brandHit}
+          >
+            <StudentlyLogo size={designSize(showMenuButton ? 36 : 40)} />
+            {!(showMenuButton && layoutWidth < 420) ? <Text style={[styles.brand, showMenuButton && styles.brandCompact]}>
+              Studently
+            </Text> : null}
+          </Pressable>
         </View>
 
         <View style={styles.right}>

@@ -3,12 +3,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { CampusHomePage } from "@/components/campus/CampusHomePage";
 import { CampusTopNav } from "@/components/campus/CampusTopNav";
 import { Studently } from "@/constants/theme";
+import { useSafeHardwareBack } from "@/lib/safeBack";
 
 const Screen = Platform.OS === "web" ? View : SafeAreaView;
 
 export default function CampusIndex() {
+  useSafeHardwareBack("/(renter)" as never);
   return (
-    <Screen style={styles.root} {...(Platform.OS === "web" ? {} : { edges: ["top"] })}>
+    <Screen style={styles.root} {...(Platform.OS === "web" ? {} : { edges: ["top", "bottom"] })}>
       <CampusTopNav />
       <ScrollView
         style={styles.body}

@@ -4,16 +4,18 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { BenefitDetailPage } from "@/components/campus/BenefitDetailPage";
 import { CampusTopNav } from "@/components/campus/CampusTopNav";
 import { Studently } from "@/constants/theme";
+import { useSafeHardwareBack } from "@/lib/safeBack";
 
 const Screen = Platform.OS === "web" ? View : SafeAreaView;
 
 export default function CampusBenefitDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  useSafeHardwareBack("/campus/benefits" as never);
 
   return (
     <Screen
       style={styles.root}
-      {...(Platform.OS === "web" ? {} : { edges: ["top"] })}
+      {...(Platform.OS === "web" ? {} : { edges: ["top", "bottom"] })}
     >
       <CampusTopNav />
       <View style={styles.body}>

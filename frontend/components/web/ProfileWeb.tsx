@@ -552,7 +552,7 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
           </View>
         </View>
       </Modal>
-      {mobile ? (
+      {stacked ? (
         <ProfileModePill
           mode={mode}
           onRequireAuth={() => setAuthOpen(true)}

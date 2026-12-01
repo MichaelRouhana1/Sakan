@@ -1,6 +1,6 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { useCallback, useEffect, useState } from "react";
-import { Link, useLocalSearchParams, usePathname, useRouter } from "expo-router";
+import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import {
   Image,
   Platform,
@@ -36,6 +36,7 @@ import {
   parseCsvParam,
 } from "@/lib/browseSearchUrl";
 import { applySearchSelection, applySearchText } from '@/features/search/selection';
+import { setStudentlyProduct } from "@/lib/studentlyProduct";
 import { parseBrowseState, serializeBrowseState, type BrowseState, type BrowseParams } from '@/features/matcher/browseState';
 import type { SearchSuggestion } from '@/features/search/types';
 
@@ -53,6 +54,7 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
 
   const router = useRouter();
   const pathname = usePathname();
+  const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const params = useLocalSearchParams() as BrowseParams;
   const onBrowse = pathname.includes("/search");
   const universities = useUniversities();
@@ -167,17 +169,24 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
   const content = (
     <View testID="search-page-header" style={[styles.bar, mobile && mobileHeaderStyles.bar, desktop && { position: 'relative', height: designSize(H.height), minHeight: designSize(H.height) }]}>
       <View style={[styles.inner, showSearch && styles.innerSearch, mobile && mobileHeaderStyles.inner, desktop && { height: designSize(H.innerHeight), minHeight: designSize(H.innerHeight), paddingVertical: 0 }]}>
-        <Link href="/" asChild>
-          <Pressable
-            onPress={() => router.push("/")}
-            accessibilityRole="link"
-            accessibilityLabel="Studently home"
-            style={StyleSheet.flatten([styles.brandHit, mobile && mobileHeaderStyles.brand, desktop && { flexShrink: 0 }])}
-          >
-            <StudentlyLogo size={mobile ? 32 : designSize(40)} />
-            {(!mobile || !showSearch) && <Text style={styles.brand}>Studently</Text>}
-          </Pressable>
-        </Link>
+        <Pressable
+          onPress={() => {
+            if (pathname === "/" || pathname === "") {
+              if (Platform.OS === "web" && typeof document !== "undefined") {
+                document.getElementById("studently-web-shell")?.scrollTo({ top: 0, behavior: "smooth" });
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+              return;
+            }
+            router.push("/");
+          }}
+          accessibilityRole="link"
+          accessibilityLabel="Studently home"
+          style={StyleSheet.flatten([styles.brandHit, mobile && mobileHeaderStyles.brand, desktop && { flexShrink: 0 }])}
+        >
+          <StudentlyLogo size={mobile ? 32 : designSize(40)} />
+          {(!mobile || !showSearch) && <Text style={styles.brand}>Studently</Text>}
+        </Pressable>
 
         {showSearch ? (
           <View style={[styles.searchWrap, mobile && mobileHeaderStyles.search, desktop && { minWidth: 0, maxWidth: "100%" }]}>
@@ -289,7 +298,7 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
                     onPress={() => {
                       setMenuOpen(false);
                       if (isSignedIn) {
-                        router.push("/profile");
+                        if (normalizedPath !== "/profile") router.push("/profile");
                       } else {
                         setAuthModalOpen(true);
                       }
@@ -312,7 +321,7 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
                     onPress={() => {
                       setMenuOpen(false);
                       if (isSignedIn) {
-                        router.push("/saved");
+                        if (normalizedPath !== "/saved") router.push("/saved");
                       } else {
                         setAuthModalOpen(true);
                       }
@@ -327,23 +336,72 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
                     <Text style={styles.menuText}>Shortlist</Text>
                   </Pressable>
 
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.menuItem,
-                      pressed && styles.menuItemHover,
-                    ]}
-                    onPress={() => {
-                      setMenuOpen(false);
-                    }}
-                  >
-                    <Ionicons
-                      name="download-outline"
-                      size={designSize(20)}
-                      color="#334155"
-                      style={styles.menuIcon}
-                    />
-                    <Text style={styles.menuText}>Download App</Text>
-                  </Pressable>
+                  {mobile ? (
+                    <>
+                      <View style={styles.menuDivider} />
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.menuItem,
+                          pressed && styles.menuItemHover,
+                        ]}
+                        onPress={() => {
+                          setMenuOpen(false);
+                          void setStudentlyProduct("campus");
+                          router.push("/campus" as never);
+                        }}
+                      >
+                        <Ionicons
+                          name="school-outline"
+                          size={designSize(20)}
+                          color="#334155"
+                          style={styles.menuIcon}
+                        />
+                        <Text style={styles.menuText}>Campus</Text>
+                      </Pressable>
+
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.menuItem,
+                          pressed && styles.menuItemHover,
+                        ]}
+                        onPress={() => {
+                          setMenuOpen(false);
+                          if (showSwitchToHosting) handleSwitchToHostingClick();
+                          else handleBecomeAHostClick();
+                        }}
+                      >
+                        <Ionicons
+                          name={showSwitchToHosting ? "swap-horizontal-outline" : "home-outline"}
+                          size={designSize(20)}
+                          color="#334155"
+                          style={styles.menuIcon}
+                        />
+                        <Text style={styles.menuText}>
+                          {showSwitchToHosting ? "Switch to hosting" : "Become a host"}
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : null}
+
+                  {Platform.OS === "web" ? (
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.menuItem,
+                        pressed && styles.menuItemHover,
+                      ]}
+                      onPress={() => {
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <Ionicons
+                        name="download-outline"
+                        size={designSize(20)}
+                        color="#334155"
+                        style={styles.menuIcon}
+                      />
+                      <Text style={styles.menuText}>Download App</Text>
+                    </Pressable>
+                  ) : null}
 
                   {/* LOGOUT (WHEN SIGNED IN) */}
                   {isSignedIn || hasClerkSession ? (

@@ -2,7 +2,7 @@ import { DesktopDesignProvider, useDesktopDesign } from "@/components/ui/Desktop
 import { WebTopNav } from "@/components/web/WebTopNav";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Image,
@@ -27,6 +27,7 @@ import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { HOST_LISTINGS_PATH } from "@/constants/hostRoutes";
 import { openCreateListing } from "@/features/auth/useEnsureSession";
 import { useHostingNavState } from "@/features/listings/useHostingNavState";
+import { setStudentlyProduct } from "@/lib/studentlyProduct";
 import {
   AREA_REGIONS,
   DIRECTORY_AREAS,
@@ -228,6 +229,8 @@ function HomeNav({
   onRequestAuth: () => void;
 }) {
   const mobile = useWindowDimensions().width < 900;
+  const pathname = usePathname();
+  const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const { isSignedIn, hasClerkSession, user, logout } = useAuthSession();
@@ -270,7 +273,15 @@ function HomeNav({
     <View testID="home-page-header" style={[styles.nav, solid && styles.navSolid, mobile && mobileHeaderStyles.home]} accessibilityRole="header">
       <View style={[styles.navInner, mobile && mobileHeaderStyles.inner]}>
         <Pressable
-          onPress={() => router.push("/" as never)}
+          onPress={() => {
+            if (normalizedPath === "/" || normalizedPath === "") {
+              if (Platform.OS === "web" && typeof window !== "undefined") {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+              return;
+            }
+            router.push("/" as never);
+          }}
           style={[styles.navBrand, mobile && mobileHeaderStyles.brand]}
           accessibilityRole="link"
           accessibilityLabel="Studently home"
@@ -378,7 +389,7 @@ function HomeNav({
                     onPress={() => {
                       setMenuOpen(false);
                       if (isSignedIn) {
-                        router.push("/profile" as never);
+                        if (normalizedPath !== "/profile") router.push("/profile" as never);
                       } else {
                         onRequestAuth();
                       }
@@ -393,7 +404,7 @@ function HomeNav({
                     onPress={() => {
                       setMenuOpen(false);
                       if (isSignedIn) {
-                        router.push("/saved" as never);
+                        if (normalizedPath !== "/saved") router.push("/saved" as never);
                       } else {
                         onRequestAuth();
                       }
@@ -402,6 +413,41 @@ function HomeNav({
                     <Ionicons name="heart-outline" size={designSize(18)} color="#334155" />
                     <Text style={styles.homeMenuText}>Shortlist</Text>
                   </Pressable>
+
+                  {mobile ? (
+                    <>
+                      <View style={styles.homeMenuDivider} />
+                      <Pressable
+                        style={styles.homeMenuItem}
+                        onPress={() => {
+                          setMenuOpen(false);
+                          void setStudentlyProduct("campus");
+                          router.push("/campus" as never);
+                        }}
+                      >
+                        <Ionicons name="school-outline" size={designSize(18)} color="#334155" />
+                        <Text style={styles.homeMenuText}>Campus</Text>
+                      </Pressable>
+
+                      <Pressable
+                        style={styles.homeMenuItem}
+                        onPress={() => {
+                          setMenuOpen(false);
+                          if (showSwitchToHosting) handleSwitchToHostingClick();
+                          else handleBecomeAHostClick();
+                        }}
+                      >
+                        <Ionicons
+                          name={showSwitchToHosting ? "swap-horizontal-outline" : "home-outline"}
+                          size={designSize(18)}
+                          color="#334155"
+                        />
+                        <Text style={styles.homeMenuText}>
+                          {showSwitchToHosting ? "Switch to hosting" : "Become a host"}
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : null}
 
                   <Pressable
                     style={styles.homeMenuItem}

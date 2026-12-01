@@ -12,9 +12,10 @@ import type { Listing } from "@/types/listing";
 
 type Props = {
   listings: Listing[];
+  onSelectListing?: (listing: Listing) => void;
 };
 
-export function ListingDetailNearbyRail({ listings }: Props) {
+export function ListingDetailNearbyRail({ listings, onSelectListing }: Props) {
   if (listings.length === 0) return null;
 
   return (
@@ -36,9 +37,13 @@ export function ListingDetailNearbyRail({ listings }: Props) {
               key={listing.id}
               accessibilityRole="button"
               accessibilityLabel={`${listingCardTitle(listing)}, ${formatFreshUsd(listing.monthlyRentUsd)}`}
-              onPress={() =>
-                router.push(`/(renter)/listing/${listing.id}` as never)
-              }
+              onPress={() => {
+                if (onSelectListing) {
+                  onSelectListing(listing);
+                  return;
+                }
+                router.push(`/(renter)/listing/${listing.id}` as never);
+              }}
               style={({ pressed }) => [styles.card, pressed && styles.pressed]}
             >
               <View style={styles.cover}>

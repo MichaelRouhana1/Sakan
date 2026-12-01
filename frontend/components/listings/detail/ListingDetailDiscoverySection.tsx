@@ -12,9 +12,12 @@ import {
   type DiscoveryTab,
 } from "./useListingDetailDiscovery";
 
+import type { Listing } from "@/types/listing";
+
 type Props = {
   listingId: string;
   variant?: ListingDetailVariant;
+  onSelectListing?: (listing: Listing) => void;
 };
 
 const TOGGLE_ITEMS: readonly { value: DiscoveryTab; label: string }[] = [
@@ -25,6 +28,7 @@ const TOGGLE_ITEMS: readonly { value: DiscoveryTab; label: string }[] = [
 export function ListingDetailDiscoverySection({
   listingId,
   variant = "card",
+  onSelectListing,
 }: Props) {
   const {
     visible,
@@ -96,6 +100,7 @@ export function ListingDetailDiscoverySection({
             <HomePropertyCardNative
               key={item.id}
               listing={item}
+              onPressListing={onSelectListing}
               testID={`detail-discovery-listing-${item.id}`}
             />
           ))}
