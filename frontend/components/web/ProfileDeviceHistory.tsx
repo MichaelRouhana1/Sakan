@@ -8,6 +8,8 @@ import {
   View,
 } from "react-native";
 import { LText } from "@/components/lister/Typography";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { SkeletonBone } from "@/components/network/SkeletonPulse";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Studently } from "@/constants/theme";
 import {
@@ -18,6 +20,8 @@ import {
   useClerkDeviceSessions,
   type DeviceSessionsState,
 } from "@/features/auth/useDeviceSessions";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { publishListingFeedback } from "@/features/saved/savedToast";
 import { useClerkEnabled } from "@/lib/clerkEnabled";
 
@@ -45,9 +49,12 @@ export function ProfileDeviceHistory({ stacked = false }: Props) {
     return (
       <ProfileDeviceHistoryView
         stacked={stacked}
+        enabled={false}
         state={{
           status: "empty",
           sessions: [],
+          error: null,
+          fetchStatus: "idle",
           errorMessage: null,
           actionError: null,
           revokingId: null,
@@ -68,27 +75,31 @@ export function ProfileDeviceHistory({ stacked = false }: Props) {
 
 function ClerkBackedDesktopDeviceHistory({ stacked }: { stacked: boolean }) {
   const state = useClerkDeviceSessions(true);
-  return <ProfileDeviceHistoryView stacked={stacked} state={state} />;
+  return <ProfileDeviceHistoryView stacked={stacked} enabled state={state} />;
 }
 
 const INITIAL_VISIBLE_SESSIONS = 5;
 
 function ProfileDeviceHistoryView({
   stacked,
+  enabled,
   state,
 }: {
   stacked: boolean;
+  enabled: boolean;
   state: DeviceSessionsState;
 }) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
+  const { isOffline } = useNetwork();
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
 
   const {
     status,
     sessions,
-    errorMessage,
+    error,
+    fetchStatus,
     actionError,
     revokingId,
     refreshing,
@@ -96,6 +107,16 @@ function ProfileDeviceHistoryView({
     revokeSession,
     clearActionError,
   } = state;
+  const connection = useConnectionLoadState({
+    enabled,
+    isLoading: status === "loading",
+    isError: status === "error",
+    error,
+    fetchStatus,
+    hasData: sessions.length > 0,
+    onRetry: () => refresh(),
+    claimPersistentToast: false,
+  });
 
   useEffect(() => {
     if (confirmingId && !sessions.some((s) => s.id === confirmingId)) {
@@ -140,8 +161,9 @@ function ProfileDeviceHistoryView({
             Device history
           </LText>
           <LText variant="caption" tone="muted" style={styles.subtitle}>
-            Where your account is currently signed in. Log out any device you
-            don’t recognize.
+            {isOffline
+              ? "You’re offline. Connect to refresh or log out other devices."
+              : "Where your account is currently signed in. Log out any device you don’t recognize."}
           </LText>
         </View>
 
@@ -219,54 +241,26 @@ function ProfileDeviceHistoryView({
           </View>
         ) : null}
 
-        {status === "loading" ? (
+        {connection.phase === "skeleton" ? (
           <View accessibilityLabel="Loading signed-in devices">
             <DesktopSkeletonRow stacked={stacked} />
             <DesktopSkeletonRow stacked={stacked} last />
           </View>
         ) : null}
 
-        {status === "error" ? (
-          <View style={styles.stateRow} accessibilityRole="alert">
-            <View style={styles.stateLeft}>
-              <View style={styles.stateIconError}>
-                <Ionicons
-                  name="alert-circle-outline"
-                  size={designSize(20)}
-                  color={Studently.color.danger}
-                />
-              </View>
-              <View style={styles.stateCopy}>
-                <LText variant="subtitle" style={styles.stateTitle}>
-                  Couldn’t load your signed-in devices
-                </LText>
-                <LText variant="caption" tone="muted">
-                  {errorMessage ||
-                    "Check your connection and try again."}
-                </LText>
-              </View>
-            </View>
-            <Pressable
-              onPress={() => void refresh()}
-              disabled={refreshing}
-              accessibilityRole="button"
-              accessibilityLabel="Try again loading device history"
-              style={({ pressed, hovered }: PressState) => [
-                styles.retryBtn,
-                (hovered || pressed) && styles.retryBtnHover,
-                refreshing && styles.disabled,
-              ]}
-            >
-              {refreshing ? (
-                <ActivityIndicator size="small" color={Studently.color.ink} />
-              ) : (
-                <LText style={styles.retryBtnText}>Try again</LText>
-              )}
-            </Pressable>
-          </View>
+        {connection.phase === "offline_error" ||
+        connection.phase === "server_error" ||
+        connection.phase === "client_error" ? (
+          <ConnectionErrorState
+            compact
+            variant={
+              connection.phase === "offline_error" ? "offline" : "server_error"
+            }
+            onAction={() => void connection.handleRetry()}
+          />
         ) : null}
 
-        {status === "empty" ? (
+        {connection.phase === "ready" && status === "empty" ? (
           <View style={styles.stateRow}>
             <View style={styles.stateLeft}>
               <View style={styles.stateIconNeutral}>
@@ -307,7 +301,7 @@ function ProfileDeviceHistoryView({
                   last={isLast}
                   isConfirming={isConfirming}
                   isRevoking={isRevoking}
-                  anyRevoking={anyRevoking}
+                  anyRevoking={anyRevoking || isOffline}
                   onStartConfirm={() => {
                     clearActionError();
                     setConfirmingId(item.id);
@@ -552,19 +546,19 @@ function DesktopSkeletonRow({
       ]}
     >
       <View style={[styles.deviceCell, !stacked && styles.colDevice]}>
-        <View style={styles.skelIcon} />
+        <SkeletonBone style={styles.skelIcon} />
         <View style={styles.skelStack}>
-          <View style={styles.skelTitle} />
-          {stacked ? <View style={styles.skelMeta} /> : null}
+          <SkeletonBone style={styles.skelTitle} />
+          {stacked ? <SkeletonBone style={styles.skelMeta} /> : null}
         </View>
       </View>
       {!stacked ? (
         <View style={[styles.activityCell, styles.colActivity]}>
-          <View style={styles.skelMeta} />
+          <SkeletonBone style={styles.skelMeta} />
         </View>
       ) : null}
       <View style={[styles.actionCell, !stacked && styles.colAction]}>
-        <View style={styles.skelBtn} />
+        <SkeletonBone style={styles.skelBtn} />
       </View>
     </View>
   );

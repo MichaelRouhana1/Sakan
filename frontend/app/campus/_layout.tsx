@@ -1,4 +1,7 @@
 import { Stack } from "expo-router";
+import { RouteGroupErrorBoundary } from "@/components/network/AppErrorBoundary";
+
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/network/AppErrorBoundary";
 
 export const unstable_settings = {
   anchor: "index",
@@ -7,18 +10,20 @@ export const unstable_settings = {
 /** Native Campus stack — supports iOS swipe-back & Android hardware back across tools. Web uses `_layout.web.tsx`. */
 export default function CampusLayout() {
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        animation: "slide_from_right",
-        gestureEnabled: true,
-      }}
-    >
-      <Stack.Screen name="index" />
-      <Stack.Screen name="calculator" />
-      <Stack.Screen name="calendar" />
-      <Stack.Screen name="benefits/index" />
-      <Stack.Screen name="benefits/[id]" />
-    </Stack>
+    <RouteGroupErrorBoundary boundary="campus">
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: "slide_from_right",
+          gestureEnabled: true,
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="calculator" />
+        <Stack.Screen name="calendar" />
+        <Stack.Screen name="benefits/index" />
+        <Stack.Screen name="benefits/[id]" />
+      </Stack>
+    </RouteGroupErrorBoundary>
   );
 }

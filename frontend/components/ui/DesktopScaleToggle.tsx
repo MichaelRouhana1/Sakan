@@ -15,7 +15,11 @@ export function DesktopScaleToggle({ tone = "ink" }: Props) {
   if (!__DEV__ || !isDesktop) return null;
   const hero = tone === "hero";
   return (
-    <View style={[styles.bar, hero && styles.barHero]} accessibilityLabel="Scale: 1.0 / 1.1">
+    <View
+      testID="desktop-scale-toggle"
+      style={[styles.bar, hero && styles.barHero]}
+      accessibilityLabel="Scale: 1.0 / 1.1"
+    >
       <Text style={[styles.text, hero && styles.textHero]}>Scale:</Text>
       <Pressable
         onPress={() => setScale(1)}

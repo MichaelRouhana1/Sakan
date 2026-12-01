@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { shouldRetryQuery } from "@/lib/queryClient";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { benefitKeys } from "./keys";
 import type { BenefitFilters, StudentBenefit } from "./types";
@@ -27,8 +28,9 @@ export function useBenefits(filters: BenefitFilters) {
       const { data } = await api.get<Response>("/api/benefits", { params });
       return data.data ?? [];
     },
-    // An unknown university slug is a 404 the UI renders as an empty state,
-    // so retrying it just delays that.
-    retry: (count, err) => errorStatus(err) === 404 ? false : count < 1,
+    // An unknown university slug is a 404 the UI renders as an empty state;
+    // Axios 15s timeouts and offline errors also skip retry cleanly.
+    retry: (count, err) =>
+      errorStatus(err) === 404 ? false : shouldRetryQuery(count, err),
   });
 }

@@ -1,10 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  StyleSheet,
-  View,
-} from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { StudentlyAuthModal } from "@/components/auth/StudentlyAuthModal";
 import { Enter } from "@/components/lister/Enter";
@@ -17,6 +13,11 @@ import {
   useCarouselListScrollController,
 } from "@/components/listings/carouselListScroll";
 import { useRegisterMobileFeedScroller } from "@/features/listings/mobileListingTransitionStore";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import {
+  ContentFadeReveal,
+  MobileSearchSkeleton,
+} from "@/components/network/SkeletonPulse";
 import {
   CollapsingHeaderBar,
   useCollapsingHeader,
@@ -25,6 +26,7 @@ import { appleTabScrollInset } from "@/components/ui/Glass";
 import { HideIosTabScrollFade } from "@/components/ui/HideIosTabScrollFade";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { useSavedListings } from "@/features/saved/useSavedListings";
 import type { Listing } from "@/types/listing";
 
@@ -61,13 +63,39 @@ function SavedCard({
 }
 
 export default function SavedScreen() {
-  const { isSignedIn, isLoading: authLoading } = useAuthSession();
-  const { data, isLoading, isError, refetch } = useSavedListings();
+  const {
+    isSignedIn,
+    hasClerkSession,
+    isLoading: authLoading,
+    syncWithBackend,
+  } = useAuthSession();
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    fetchStatus,
+    refetch,
+  } = useSavedListings();
+  const connection = useConnectionLoadState({
+    enabled: isSignedIn || hasClerkSession,
+    isLoading: authLoading || (isSignedIn && isLoading) || (hasClerkSession && !isSignedIn),
+    isError,
+    error,
+    fetchStatus: !isSignedIn && hasClerkSession ? "paused" : fetchStatus,
+    hasData: data !== undefined,
+    onRetry: async () => {
+      if (!isSignedIn && hasClerkSession) {
+        await syncWithBackend().catch(() => null);
+      }
+      await refetch({ cancelRefetch: false });
+    },
+  });
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const refreshFromPull = async () => {
     setPullRefreshing(true);
     try {
-      await refetch({ cancelRefetch: false });
+      await connection.handleRetry();
     } finally {
       setPullRefreshing(false);
     }
@@ -82,6 +110,9 @@ export default function SavedScreen() {
     getCurrentScrollOffset: () => header.scrollY.value,
   });
 
+  const hasSession = isSignedIn || hasClerkSession;
+  const listData = connection.phase === "ready" ? (data ?? []) : [];
+
   return (
     <CarouselListScrollContext.Provider value={carouselScroll.value}>
     <ListerScreen>
@@ -94,7 +125,7 @@ export default function SavedScreen() {
       <HideIosTabScrollFade style={styles.listFadeWrap}>
       <Animated.FlatList
         ref={carouselScroll.listRef as never}
-        data={data ?? []}
+        data={listData}
         keyExtractor={(item) => item.id}
         onScroll={header.onScroll}
         onContentSizeChange={feedScroller.onFeedContentSizeChange}
@@ -104,7 +135,7 @@ export default function SavedScreen() {
         automaticallyAdjustContentInsets={false}
         nestedScrollEnabled
         directionalLockEnabled
-        onRefresh={refreshFromPull}
+        onRefresh={() => void refreshFromPull()}
         refreshing={pullRefreshing}
         ListHeaderComponent={
           <Enter>
@@ -126,15 +157,12 @@ export default function SavedScreen() {
           </Enter>
         }
         renderItem={({ item, index }) => (
-          <SavedCard listing={item} index={index} />
+          <ContentFadeReveal>
+            <SavedCard listing={item} index={index} />
+          </ContentFadeReveal>
         )}
         ListEmptyComponent={
-          authLoading || (isSignedIn && isLoading) ? (
-            <ActivityIndicator
-              color={Studently.color.primary}
-              style={{ marginTop: 40 }}
-            />
-          ) : !isSignedIn ? (
+          !hasSession && !authLoading ? (
             <EmptyState
               title="Sign in to see saved"
               body="Hearts sync to your account so you can compare places across devices."
@@ -142,13 +170,18 @@ export default function SavedScreen() {
               onCta={() => setAuthOpen(true)}
               icon="heart-outline"
             />
-          ) : isError ? (
-            <EmptyState
-              title="Couldn’t load saved"
-              body="Check your connection — your shortlist lives on your account."
-              ctaLabel="Try again"
-              onCta={() => void refetch()}
-              icon="alert-circle-outline"
+          ) : connection.phase === "skeleton" || (authLoading && !hasSession) ? (
+            <View style={styles.skeletonWrap}>
+              <MobileSearchSkeleton count={2} />
+            </View>
+          ) : connection.phase === "offline_error" ||
+            connection.phase === "server_error" ||
+            connection.phase === "client_error" ? (
+            <ConnectionErrorState
+              variant={
+                connection.phase === "offline_error" ? "offline" : "server_error"
+              }
+              onAction={() => void connection.handleRetry()}
             />
           ) : (
             <EmptyState
@@ -201,6 +234,9 @@ const styles = StyleSheet.create({
     paddingTop: Studently.space.sm,
     paddingBottom: Studently.space.md,
     gap: 4,
+  },
+  skeletonWrap: {
+    marginHorizontal: -Studently.space.lg,
   },
   cardWrap: {
     marginBottom: Studently.space.md,

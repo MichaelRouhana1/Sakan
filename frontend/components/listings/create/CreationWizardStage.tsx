@@ -82,7 +82,6 @@ function Stage({ screen, unitId, placeName, unitCount = 1, scrollRef, onScrolled
     const frame = requestAnimationFrame(measureCue);
     return () => cancelAnimationFrame(frame);
   }, [cueKey, measureCue]);
-
   useEffect(() => {
     if (scrolledRef.current) {
       scrolledRef.current = false;

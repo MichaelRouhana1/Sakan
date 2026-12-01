@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   Share,
@@ -19,10 +18,13 @@ import { UtilityPills } from "@/components/lister/UtilityPills";
 import { RentInclusionLines } from "@/components/listings/detail/RentInclusionLines";
 import { ListingGallery } from "@/components/listings/ListingGallery";
 import { NearLandmark } from "@/components/listings/NearLandmark";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ListingDetailSkeleton } from "@/components/network/SkeletonPulse";
 import { Lister } from "@/constants/listerTheme";
 import { openListingEdit } from "@/features/listings/edit/openListingEdit";
 import { useListing } from "@/features/listings/useListing";
 import { useArchiveListing } from "@/features/listings/useArchiveListing";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { formatFreshUsd } from "@/lib/format";
 import {
   daysUntil,
@@ -49,21 +51,56 @@ export default function PosterListingDetailScreen() {
     );
   }
 
-  const { data: listing, isLoading, isError, refetch } = useListing(id ?? "");
+  const {
+    data: listing,
+    isLoading,
+    isError,
+    error,
+    fetchStatus,
+    refetch,
+  } = useListing(id ?? "");
+  const connection = useConnectionLoadState({
+    isLoading,
+    isError,
+    error,
+    fetchStatus,
+    hasData: Boolean(listing),
+    onRetry: () => refetch(),
+  });
   const archive = useArchiveListing();
   useSafeHardwareBack("/(poster)/(tabs)" as never);
 
-  if (isLoading) {
+  if (connection.phase === "skeleton") {
     return (
-      <ListerScreen>
-        <View style={styles.center}>
-          <ActivityIndicator color={Lister.color.primary} />
-        </View>
+      <ListerScreen edges={["left", "right", "bottom"]}>
+        <ListingDetailSkeleton variant="mobile" />
       </ListerScreen>
     );
   }
 
-  if (isError || !listing) {
+  if (
+    connection.phase === "offline_error" ||
+    connection.phase === "server_error"
+  ) {
+    return (
+      <ListerScreen>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+          contentContainerStyle={styles.errorScroll}
+        >
+          <ConnectionErrorState
+            variant={
+              connection.phase === "offline_error" ? "offline" : "server_error"
+            }
+            onAction={() => void connection.handleRetry()}
+          />
+        </ScrollView>
+      </ListerScreen>
+    );
+  }
+
+  if (connection.phase === "client_error" || !listing) {
     return (
       <ListerScreen>
         <View style={styles.center}>
@@ -204,9 +241,12 @@ export default function PosterListingDetailScreen() {
                   label="Archive listing"
                   variant="ghost"
                   onPress={() => {
-                    void archive.mutateAsync(listing.id).then(() => {
-                      safeBack("/(poster)/(tabs)" as never);
-                    });
+                    void archive
+                      .mutateAsync(listing.id)
+                      .then(() => {
+                        safeBack("/(poster)/(tabs)" as never);
+                      })
+                      .catch(() => {});
                   }}
                 />
               ) : null}
@@ -232,6 +272,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: Lister.space.lg,
+  },
+  errorScroll: {
+    flexGrow: 1,
   },
   galleryWrap: {
     position: "relative",

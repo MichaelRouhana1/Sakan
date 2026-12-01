@@ -15,6 +15,8 @@ import {
   Text,
   View,
 } from "react-native";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { FormScreenSkeleton } from "@/components/network/SkeletonPulse";
 import { HostNotificationPreferences } from "@/components/web/host/HostNotificationPreferences";
 import { HOST_LISTINGS_PATH } from "@/constants/hostRoutes";
 import { Studently } from "@/constants/theme";
@@ -24,6 +26,7 @@ import {
   useSubmitExpiryDecision,
   type ExpiryDecision,
 } from "@/features/listings/useExpiryDecision";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { useBreakpoint } from "@/lib/breakpoints";
 import { formatFreshUsd } from "@/lib/format";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
@@ -50,11 +53,25 @@ export function HostExpiryDecisionPage({ listingId }: { listingId: string }) {
   const hostHome = (Platform.OS === "web" ? HOST_LISTINGS_PATH : "/(poster)/(tabs)") as never;
   const [showImprove, setShowImprove] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const hasSession = auth.isSignedIn || auth.hasClerkSession;
+  const statusCode = apiFailure(query.error).status;
+  const isClientAuthOrMissing = statusCode === 404 || statusCode === 403;
+  const connection = useConnectionLoadState({
+    enabled: hasSession,
+    isLoading: auth.isLoading || (auth.isSignedIn && query.isLoading) || (auth.hasClerkSession && !auth.isSignedIn),
+    isError: query.isError && !isClientAuthOrMissing,
+    error: query.error,
+    fetchStatus: !auth.isSignedIn && auth.hasClerkSession ? "paused" : query.fetchStatus,
+    hasData: Boolean(query.data),
+    onRetry: async () => {
+      if (!auth.isSignedIn && auth.hasClerkSession) {
+        await auth.syncWithBackend().catch(() => null);
+      }
+      await query.refetch();
+    },
+  });
 
-  if (auth.isLoading || (auth.isSignedIn && !query.data && !query.isError)) {
-    return <View style={styles.center}><ActivityIndicator color={Studently.color.primary} /></View>;
-  }
-  if (!auth.isSignedIn) {
+  if (!hasSession && !auth.isLoading) {
     return (
       <View style={styles.center}>
         <Text style={styles.errorTitle}>This listing isn’t available here</Text>
@@ -63,13 +80,39 @@ export function HostExpiryDecisionPage({ listingId }: { listingId: string }) {
       </View>
     );
   }
-  if (query.isError || !query.data) {
+  if (connection.phase === "skeleton" || (auth.isLoading && !hasSession)) {
+    return (
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={[styles.page, compact && styles.pageCompact]}>
+          <FormScreenSkeleton rows={3} />
+        </View>
+      </ScrollView>
+    );
+  }
+  if (
+    connection.phase === "offline_error" ||
+    connection.phase === "server_error"
+  ) {
+    return (
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={[styles.page, compact && styles.pageCompact]}>
+          <ConnectionErrorState
+            variant={
+              connection.phase === "offline_error" ? "offline" : "server_error"
+            }
+            onAction={() => void connection.handleRetry()}
+          />
+        </View>
+      </ScrollView>
+    );
+  }
+  if (connection.phase === "client_error" || !query.data) {
     const message = apiFailure(query.error).message ?? "Couldn’t load this renewal.";
     return (
       <View style={styles.center}>
         <Text style={styles.errorTitle}>Couldn’t open this renewal</Text>
         <Text style={styles.errorBody}>{message}</Text>
-        <ActionButton label="Try again" onPress={() => void query.refetch()} />
+        <ActionButton label="Back to listings" onPress={() => router.replace(HOST_LISTINGS_PATH as never)} />
       </View>
     );
   }

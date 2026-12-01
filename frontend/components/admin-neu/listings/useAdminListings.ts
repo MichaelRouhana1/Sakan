@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { FetchStatus } from "@tanstack/react-query";
+import { useNetwork } from "@/features/network/NetworkProvider";
 import {
   adminListingError,
   archiveAdminListing,
@@ -37,7 +39,14 @@ type PendingAction =
     };
 
 export function useAdminListings() {
+  const { isOnline, subscribeReconnect } = useNetwork();
+  const isOnlineRef = useRef(isOnline);
+  isOnlineRef.current = isOnline;
   const [status, setStatus] = useState<LoadStatus>("loading");
+  const [errorObj, setErrorObj] = useState<unknown>(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const hasLoadedRef = useRef(false);
+  hasLoadedRef.current = hasLoaded;
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [items, setItems] = useState<AdminListing[]>([]);
   const [total, setTotal] = useState(0);
@@ -61,7 +70,16 @@ export function useAdminListings() {
   const requestId = useRef(0);
   const load = useCallback(async () => {
     const request = ++requestId.current;
-    setStatus("loading");
+    if (!isOnlineRef.current) {
+      if (hasLoadedRef.current) {
+        setStatus("ready");
+      } else {
+        setStatus("loading");
+      }
+      return;
+    }
+    if (!hasLoadedRef.current) setStatus("loading");
+    setErrorObj(null);
     setErrorMessage(null);
     try {
       const result = await listAdminListings({
@@ -75,6 +93,7 @@ export function useAdminListings() {
       setItems(result.items);
       setTotal(result.total);
       setCounts(result.counts);
+      setHasLoaded(true);
       setStatus("ready");
       setSelectedIds((current) => {
         const next = new Set<string>();
@@ -85,6 +104,11 @@ export function useAdminListings() {
       });
     } catch (err) {
       if (request !== requestId.current) return;
+      if (hasLoadedRef.current) {
+        setStatus("ready");
+        return;
+      }
+      setErrorObj(err);
       setStatus("error");
       setErrorMessage(
         adminListingError(err),
@@ -95,6 +119,12 @@ export function useAdminListings() {
   useEffect(() => {
     void load();
   }, [load, reloadToken]);
+
+  useEffect(() => {
+    return subscribeReconnect(() => {
+      if (!hasLoadedRef.current) setReloadToken((n) => n + 1);
+    });
+  }, [subscribeReconnect]);
 
   useEffect(() => {
     setPage(1);
@@ -293,6 +323,13 @@ export function useAdminListings() {
   return {
     status,
     errorMessage,
+    error: errorObj,
+    hasData: hasLoaded,
+    fetchStatus: (!isOnline && !hasLoaded
+      ? "paused"
+      : status === "loading"
+        ? "fetching"
+        : "idle") as FetchStatus,
     items,
     total,
     counts,

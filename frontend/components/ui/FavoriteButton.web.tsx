@@ -4,6 +4,8 @@ import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import {useLayoutEffect, useRef} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {useReducedMotion} from '@/lib/useReducedMotion';
+import {SERVICE_STATUS_COPY} from '@/features/network/networkConfig';
+import {useServiceStatus} from '@/features/network/ServiceStatusProvider';
 import {favoriteColor, favoriteIdleColor, favoritePulse, type FavoriteButtonProps} from './FavoriteButton.types';
 import './FavoriteButton.css';
 
@@ -12,6 +14,7 @@ const HEART = 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0
 export function FavoriteButton({saved,onPress,disabled=false,accessibilityLabel,iconSize=20,idleColor=favoriteIdleColor,style}:FavoriteButtonProps) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
+  const {isMaintenance,showMaintenanceNotice}=useServiceStatus();
   const reduced=useReducedMotion();
   const previous=useRef(saved);
   const surface=useRef<HTMLSpanElement>(null);
@@ -70,10 +73,14 @@ export function FavoriteButton({saved,onPress,disabled=false,accessibilityLabel,
     animations.current=[];
   },[]);
 
-  return <View style={[styles.frame,style]}>
+  const effectiveDisabled = disabled || isMaintenance;
+  return <View style={[styles.frame,style,isMaintenance&&styles.maintenanceDisabled]}>
     <button ref={button} type="button" className="studently-favorite-pulse" aria-label={accessibilityLabel??(saved?'Remove from saved':'Save listing')}
-      aria-pressed={saved} disabled={disabled} data-liked={saved?'true':'false'}
-      onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.preventDefault();event.stopPropagation();if(!disabled)onPress();}}>
+      aria-pressed={saved} aria-disabled={effectiveDisabled?true:undefined} disabled={disabled}
+      title={isMaintenance?SERVICE_STATUS_COPY.maintenanceActionNote:undefined}
+      data-liked={saved?'true':'false'} data-maintenance-disabled={isMaintenance?'true':'false'}
+      style={isMaintenance?{cursor:'not-allowed'}:undefined}
+      onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.preventDefault();event.stopPropagation();if(disabled)return;if(isMaintenance){showMaintenanceNotice(SERVICE_STATUS_COPY.maintenanceActionNote);return;}onPress();}}>
       <span ref={surface} className="studently-favorite-pulse__surface" aria-hidden="true">
         <span ref={outline} className="studently-favorite-pulse__glyph" style={{opacity:saved?0:1}}>
           <svg width={designSize(iconSize)} height={designSize(iconSize)} viewBox="0 0 24 24" focusable="false" style={{color:idleColor}}>
@@ -90,4 +97,4 @@ export function FavoriteButton({saved,onPress,disabled=false,accessibilityLabel,
   </View>;
 }
 
-const baseStyles=StyleSheet.create({frame:{width:40,height:40,borderRadius:20,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'}});
+const baseStyles=StyleSheet.create({frame:{width:40,height:40,borderRadius:20,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},maintenanceDisabled:{opacity:0.52}});

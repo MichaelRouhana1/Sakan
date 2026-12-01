@@ -8,8 +8,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LText } from "@/components/lister/Typography";
+import { DraftRestoreBanner } from "@/components/forms/DraftRestoreBanner";
 import { WhatsAppMessagePreview } from "@/components/listings/detail/WhatsAppMessagePreview";
 import { Studently } from "@/constants/theme";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { formatDraftAge } from "@/lib/formDraftStorage";
 import { WHATSAPP_GREEN } from "@/lib/whatsapp";
 import type { WhatsAppInquiryController } from "@/features/listings/useWhatsAppInquiry";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -27,11 +30,25 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
   
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { isOffline } = useNetwork();
   const reducedMotion = useReducedMotion();
   const heading = useRef<View>(null);
   const dialogRef = useRef<View>(null);
   const desktop = Platform.OS === "web" && width >= 900;
-  const { visible, close, answers, setAnswer, message, underOffer, isOpening, error, submit } = inquiry;
+  const {
+    visible,
+    close,
+    answers,
+    setAnswer,
+    message,
+    underOffer,
+    isOpening,
+    error,
+    submit,
+    pendingDraft,
+    continueDraft,
+    startOverDraft,
+  } = inquiry;
 
   useEffect(() => {
     if (Platform.OS !== "web" || !visible) return;
@@ -88,6 +105,13 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
             </Pressable>
           </View>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+            {pendingDraft ? (
+              <DraftRestoreBanner
+                subtitle={`We saved your draft note (${formatDraftAge(pendingDraft.savedAt)}).`}
+                onContinue={continueDraft}
+                onStartOver={startOverDraft}
+              />
+            ) : null}
             {underOffer && <LText style={styles.note}>This listing is under offer. You can still contact the host.</LText>}
             {FIELDS.map(({ key, label, placeholder }) => (
               <View key={key} style={styles.field}>
@@ -111,12 +135,18 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
             </View>
           </ScrollView>
           <View style={styles.actions}>
-            {error && <LText accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</LText>}
-            <Pressable accessibilityRole="button" accessibilityLabel="Open WhatsApp" accessibilityState={{ disabled: isOpening, busy: isOpening }} disabled={isOpening} onPress={() => void submit()} style={({ hovered, pressed }) => [styles.primary, (hovered || pressed) && styles.primaryHover, isOpening && styles.disabled]}>
+            {isOffline ? (
+              <LText accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.offlineHint}>
+                You’re offline. Connect to open WhatsApp.
+              </LText>
+            ) : error ? (
+              <LText accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</LText>
+            ) : null}
+            <Pressable accessibilityRole="button" accessibilityLabel={isOffline ? "Open WhatsApp, unavailable while offline" : "Open WhatsApp"} accessibilityState={{ disabled: isOpening || isOffline, busy: isOpening }} disabled={isOpening || isOffline} onPress={() => void submit()} style={({ hovered, pressed }) => [styles.primary, !isOffline && (hovered || pressed) && styles.primaryHover, (isOpening || isOffline) && styles.disabled]}>
               {isOpening ? <ActivityIndicator color={Studently.color.ink} /> : <Ionicons name="logo-whatsapp" size={designSize(20)} color={WHATSAPP_GREEN} />}
               <LText variant="subtitle" style={styles.primaryText}>{isOpening ? "Opening…" : "Open WhatsApp"}</LText>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Skip — message anyway" accessibilityHint="Opens WhatsApp without the answers you entered" accessibilityState={{ disabled: isOpening }} disabled={isOpening} onPress={() => void submit(true)} style={styles.skip}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Skip — message anyway" accessibilityHint="Opens WhatsApp without the answers you entered" accessibilityState={{ disabled: isOpening || isOffline }} disabled={isOpening || isOffline} onPress={() => void submit(true)} style={[styles.skip, isOffline && styles.disabled]}>
               <LText style={styles.skipText}>Skip — message anyway</LText>
             </Pressable>
             <LText variant="caption" tone="muted" style={styles.skipHint}>Skip leaves out your answers. You can edit the message in WhatsApp.</LText>
@@ -146,6 +176,7 @@ const baseStyles = StyleSheet.create({
   note: { backgroundColor: Studently.color.warningSoft, color: Studently.color.warning, borderRadius: 10, padding: 12, fontSize: 14 },
   preview: { gap: 9, marginTop: 4 },
   error: { color: Studently.color.danger, backgroundColor: Studently.color.dangerSoft, padding: 12, borderRadius: 10, marginBottom: 10 },
+  offlineHint: { color: Studently.color.inkMuted, backgroundColor: Studently.color.surfaceMuted, padding: 10, borderRadius: 10, marginBottom: 10, fontSize: 13 },
   actions: { borderTopWidth: 1, borderTopColor: Studently.color.border, paddingHorizontal: 20, paddingTop: 14 },
   primary: { minHeight: 50, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: Studently.color.ink, backgroundColor: Studently.color.surface, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 9, ...(Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null) },
   primaryHover: { backgroundColor: Studently.color.surfaceMuted, borderColor: Studently.color.ink },

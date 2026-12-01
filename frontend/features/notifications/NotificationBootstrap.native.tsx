@@ -4,7 +4,9 @@ import { useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
+import { useNetwork } from "@/features/network/NetworkProvider";
 import { api } from "@/lib/api";
+import { isTransportError } from "@/lib/networkError";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -25,13 +27,31 @@ function safeOutcomePath(value: unknown): string | null {
 export function NotificationBootstrap() {
   const router = useRouter();
   const { isSignedIn, user } = useAuthSession();
+  const { isOnline, subscribeReconnect } = useNetwork();
   const lastResponseId = useRef<string | null>(null);
+  const pendingPushSyncRef = useRef(false);
 
   useEffect(() => {
+    if (!isOnline) {
+      if (isSignedIn && user?.role === "poster") {
+        pendingPushSyncRef.current = true;
+      }
+      return;
+    }
+
     if (isSignedIn && user?.role === "poster" && user.expiryPushEnabled === false) {
       void api
         .delete("/api/users/me/push-tokens", { data: { all: true } })
-        .catch((error) => console.warn("Push token removal failed", error));
+        .then(() => {
+          pendingPushSyncRef.current = false;
+        })
+        .catch((error) => {
+          if (isTransportError(error)) {
+            pendingPushSyncRef.current = true;
+            return;
+          }
+          console.warn("Push token removal failed", error);
+        });
       return;
     }
     if (
@@ -56,6 +76,7 @@ export function NotificationBootstrap() {
       if (permission.status !== "granted") {
         if (!cancelled) {
           await api.delete("/api/users/me/push-tokens", { data: { all: true } });
+          pendingPushSyncRef.current = false;
         }
         return;
       }
@@ -78,13 +99,32 @@ export function NotificationBootstrap() {
         token,
         platform: Platform.OS,
       });
+      pendingPushSyncRef.current = false;
     })().catch((error) => {
+      if (isTransportError(error)) {
+        pendingPushSyncRef.current = true;
+        return;
+      }
       console.warn("Push registration failed", error);
     });
     return () => {
       cancelled = true;
     };
-  }, [isSignedIn, user?.role, user?.expiryPushEnabled]);
+  }, [isOnline, isSignedIn, user?.role, user?.expiryPushEnabled]);
+
+  useEffect(() => {
+    return subscribeReconnect(() => {
+      if (!pendingPushSyncRef.current) return;
+      if (isSignedIn && user?.role === "poster" && user.expiryPushEnabled === false) {
+        void api
+          .delete("/api/users/me/push-tokens", { data: { all: true } })
+          .then(() => {
+            pendingPushSyncRef.current = false;
+          })
+          .catch(() => {});
+      }
+    });
+  }, [subscribeReconnect, isSignedIn, user?.role, user?.expiryPushEnabled]);
 
   useEffect(() => {
     function open(response: Notifications.NotificationResponse | null) {
@@ -103,7 +143,9 @@ export function NotificationBootstrap() {
       router.push(`${path}${suffix}` as never);
     }
 
-    void Notifications.getLastNotificationResponseAsync().then(open);
+    void Notifications.getLastNotificationResponseAsync()
+      .then(open)
+      .catch(() => {});
     const subscription =
       Notifications.addNotificationResponseReceivedListener(open);
     return () => subscription.remove();

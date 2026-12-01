@@ -6,9 +6,9 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect } from "react";
-import { Platform } from "react-native";
+import { Platform, useWindowDimensions, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as SecureStore from "expo-secure-store";
-import { ClerkProvider } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold } from "@expo-google-fonts/dm-sans";
 import "react-native-reanimated";
@@ -18,18 +18,29 @@ WebBrowser.maybeCompleteAuthSession();
 import { installBrandPalette } from "@/constants/installBrandPalette";
 import { useColorScheme } from "@/components/useColorScheme";
 import { AuthSessionProvider } from "@/features/auth/AuthSessionProvider";
-import {
-  CLERK_PUBLISHABLE_KEY,
-  ClerkEnabledProvider,
-  isClerkEnabled,
-} from "@/lib/clerkEnabled";
+import { ResilientClerkProvider } from "@/features/auth/ResilientClerkProvider";
+import { installClerkOfflineWebGuard } from "@/lib/clerkOfflineRecovery";
 import { queryClient } from "@/lib/queryClient";
 import { NotificationBootstrap } from "@/features/notifications/NotificationBootstrap";
 import { SaveAuthPrompt } from "@/features/saved/saveAuthPrompt";
 import { SavedListingToast } from "@/features/saved/SavedListingToast";
 import { InitialLoadingScreen } from "@/components/common/InitialLoadingScreen";
+import { NetworkProvider } from "@/features/network/NetworkProvider";
+import { ServiceStatusProvider } from "@/features/network/ServiceStatusProvider";
+import { OfflineStatusBar } from "@/components/network/OfflineStatusBar";
+import {
+  GlobalMaintenanceNotice,
+  ServiceStatusBanner,
+} from "@/components/network/ServiceStatusBanner";
+import { GlobalConnectionToast } from "@/components/network/ConnectionToast";
+import {
+  AppErrorBoundary,
+  DevCrashTrigger,
+} from "@/components/network/AppErrorBoundary";
+import { MobileListingTransitionHost } from "@/components/listings/detail/MobileListingTransitionHost";
+import { isMobileListingTransitionViewport } from "@/features/listings/mobileListingTransitionStore";
 
-export { ErrorBoundary } from "expo-router";
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/network/AppErrorBoundary";
 
 export const unstable_settings = {
   // Browser history owns web back navigation. Prepending the home route also
@@ -65,6 +76,7 @@ const tokenCache = {
 
 SplashScreen.preventAutoHideAsync();
 installBrandPalette();
+installClerkOfflineWebGuard();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -90,58 +102,81 @@ export default function RootLayout() {
     return <InitialLoadingScreen />;
   }
 
-  const tree = (
-    <ClerkEnabledProvider value={isClerkEnabled}>
-      <AuthSessionProvider>
-        <RootLayoutNav />
-      </AuthSessionProvider>
-    </ClerkEnabledProvider>
-  );
-
-  if (!isClerkEnabled) {
-    return tree;
-  }
-
   return (
-    <ClerkProvider
-      publishableKey={CLERK_PUBLISHABLE_KEY}
-      tokenCache={tokenCache}
-      // Headless auth only. Prefetching @clerk/ui throws failed_to_load_clerk_ui
-      // and Expo's web error overlay blocks the app.
-      prefetchUI={false}
-    >
-      {tree}
-    </ClerkProvider>
+    <AppErrorBoundary boundary="root">
+      <QueryClientProvider client={queryClient}>
+        <NetworkProvider>
+          <ServiceStatusProvider>
+            <ResilientClerkProvider tokenCache={tokenCache}>
+              <AuthSessionProvider>
+                <DevCrashTrigger scope="root" />
+                <RootLayoutNav />
+              </AuthSessionProvider>
+            </ResilientClerkProvider>
+          </ServiceStatusProvider>
+        </NetworkProvider>
+      </QueryClientProvider>
+    </AppErrorBoundary>
   );
 }
 
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
+  const { width } = useWindowDimensions();
+  const isMobileWeb =
+    Platform.OS === "web" && isMobileListingTransitionViewport(width);
+  const rootShellStyle =
+    Platform.OS === "web"
+      ? ({
+          flex: 1,
+          height: "100dvh",
+          maxHeight: "100dvh",
+          overflow: "hidden",
+        } as object)
+      : { flex: 1 };
+
+  const stackContent = (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: "fade",
+        gestureEnabled: false,
+      }}
+    >
+      <Stack.Screen name="index" />
+      <Stack.Screen name="(renter)" />
+      <Stack.Screen name="(poster)" />
+      <Stack.Screen name="hosting" />
+      <Stack.Screen name="campus" />
+      <Stack.Screen name="admin" />
+    </Stack>
+  );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <SearchRecentsProvider>
+    <SearchRecentsProvider>
       <NotificationBootstrap />
       <SaveAuthPrompt />
       <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: "fade",
-            gestureEnabled: false,
-          }}
-        >
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(renter)" />
-          <Stack.Screen name="(poster)" />
-          <Stack.Screen name="hosting" />
-          <Stack.Screen name="campus" />
-          <Stack.Screen name="admin" />
-        </Stack>
+        <View style={rootShellStyle}>
+          <OfflineStatusBar />
+          <ServiceStatusBanner />
+          <View style={{ flex: 1, minHeight: 0 }}>
+            {isMobileWeb ? (
+              <GestureHandlerRootView style={{ flex: 1, minHeight: 0 }}>
+                <MobileListingTransitionHost>
+                  {stackContent}
+                </MobileListingTransitionHost>
+              </GestureHandlerRootView>
+            ) : (
+              stackContent
+            )}
+          </View>
+        </View>
       </ThemeProvider>
+      <GlobalConnectionToast />
+      <GlobalMaintenanceNotice />
       <SavedListingToast />
-      </SearchRecentsProvider>
-    </QueryClientProvider>
+    </SearchRecentsProvider>
   );
 }
 

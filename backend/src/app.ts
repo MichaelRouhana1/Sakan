@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import cors from "cors";
 import express from "express";
-import { loadEnv } from "./config/env.js";
+import { getServiceStatus, loadEnv } from "./config/env.js";
 import { errorHandler } from "./middleware/error-handler.js";
+import { maintenanceGuard } from "./middleware/maintenance-guard.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { benefitsRouter } from "./modules/benefits/benefits.routes.js";
 import { campusRouter } from "./modules/campus/campus.routes.js";
@@ -47,6 +48,13 @@ export function createApp() {
   app.get("/health", (_req, res) => {
     res.json({ ok: true, service: "studently-api" });
   });
+
+  app.get("/status", (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json(getServiceStatus());
+  });
+
+  app.use("/api", maintenanceGuard);
 
   app.use("/api/users", usersRouter);
   if (process.env.NODE_ENV !== "production") {

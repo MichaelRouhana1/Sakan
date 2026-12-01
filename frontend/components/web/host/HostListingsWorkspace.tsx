@@ -22,6 +22,10 @@ import { hostListingAnalyticsPath, posterListingAnalyticsPath } from '@/constant
 import { HostBedsControl } from '@/components/listings/HostBedsControl';
 import { HostInventoryControl } from '@/components/listings/HostInventoryControl';
 import { PlaceEditor } from '@/components/listings/edit/PlaceEditor';
+import { ConnectionErrorState } from '@/components/network/ConnectionErrorState';
+import { MaintenanceReadOnlyNotice } from '@/components/network/MaintenanceNotice';
+import { useServiceStatus } from '@/features/network/ServiceStatusProvider';
+import type { ConnectionLoadPhase } from '@/features/network/useConnectionLoadState';
 import { HostNotificationPreferences } from './HostNotificationPreferences';
 import { RenewUnitConfirmation, useListingClock } from './UnitRenewalControls';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
@@ -36,19 +40,20 @@ import { CardGrid, DraftCard, GridSkeleton, PlaceHeading, UnitCard } from './Hos
 export type WorkspaceDraft = { key: string; title: string; subtitle: string; coverUrl?: string | null; onPress: () => void };
 const workspaceFilters = [...listingFilters, 'Drafts'] as const;
 type WorkspaceFilter = typeof workspaceFilters[number];
-type Props = { listings: Listing[]; drafts: WorkspaceDraft[]; loading: boolean; failed: boolean; refreshing: boolean; signedIn: boolean; createDisabled: boolean; onRefresh: () => Promise<unknown>; onEdit: (unit: Listing) => void };
+type Props = { listings: Listing[]; drafts: WorkspaceDraft[]; loading: boolean; failed: boolean; connectionPhase?: ConnectionLoadPhase; refreshing: boolean; signedIn: boolean; createDisabled: boolean; onRefresh: () => Promise<unknown>; onEdit: (unit: Listing) => void };
 type Sheet = { kind: 'menu' | 'place'; unit: Listing; anchor?: Anchor; singlePlace?: boolean } |
   { kind: 'renew' | 'availability' | 'auto' | 'shared' | 'archive' | 'remove'; unit: Listing } |
   { kind: 'reminders' | 'add' } | null;
 const message = (error: unknown) => (error as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ?? 'Could not save. Please try again.';
 const primaryLabels: Record<WorkspaceAction, string> = { renew: 'Renew', edit: 'Edit', analytics: 'View analytics', availability: 'Update availability' };
 
-export function HostListingsWorkspace({ listings, drafts, loading, failed, refreshing, signedIn, createDisabled, onRefresh, onEdit }: Props) {
+export function HostListingsWorkspace({ listings, drafts, loading, failed, connectionPhase, refreshing, signedIn, createDisabled, onRefresh, onEdit }: Props) {
   const { size: designSize, scale, styles: resolveStyles } = useDesktopDesign();
   const s = resolveStyles(base_s);
   
   const router = useRouter();
   const focused = useIsFocused();
+  const { isMaintenance } = useServiceStatus();
   const params = useLocalSearchParams<{ filter?: string; q?: string; sort?: string }>();
   const [filter, setFilter] = useState<WorkspaceFilter>(() => workspaceFilters.find(value => value === params.filter) ?? 'All');
   const [search, setSearch] = useState(() => typeof params.q === 'string' ? params.q : '');
@@ -185,7 +190,7 @@ export function HostListingsWorkspace({ listings, drafts, loading, failed, refre
   return <View style={s.root} onLayout={event => setWidth(event.nativeEvent.layout.width)} testID="listings-workspace" aria-busy={loading || refreshing}>
     <Animated.ScrollView onScroll={mobileHeaderEnabled ? mobileHeader.onScroll : undefined} scrollEventThrottle={mobileHeaderEnabled ? mobileHeader.scrollEventThrottle : undefined} keyboardShouldPersistTaps="handled" stickyHeaderIndices={narrow ? undefined : [1]} refreshControl={<RefreshControl refreshing={manualRefresh && !loading} onRefresh={refetch} tintColor={Studently.color.primary} />} contentContainerStyle={s.scroll}>
       <View style={[s.summary, narrow && s.summaryNarrow]}>
-        <View style={s.headingRow}><View style={s.flex}>{!narrow ? <Text style={s.eyebrow}>HOST WORKSPACE</Text> : null}<Animated.Text style={[s.title, mobileHeaderEnabled && mobileHeader.largeTitleStyle]} onLayout={mobileHeaderEnabled ? mobileHeader.onLargeTitleLayout : undefined}>Your listings</Animated.Text></View><Button label="Add listing" icon="add" primary onPress={() => open({ kind: 'add' })} disabled={createDisabled} /></View>
+        <View style={s.headingRow}><View style={s.flex}>{!narrow ? <Text style={s.eyebrow}>HOST WORKSPACE</Text> : null}<Animated.Text style={[s.title, mobileHeaderEnabled && mobileHeader.largeTitleStyle]} onLayout={mobileHeaderEnabled ? mobileHeader.onLargeTitleLayout : undefined}>Your listings</Animated.Text></View><Button label="Add listing" icon="add" primary onPress={() => open({ kind: 'add' })} disabled={createDisabled || isMaintenance} /></View>
         <View style={s.summaryBottom}>
           <View style={s.metrics}>
             <Metric value={known ? counts.Live : null} label="Live" onPress={() => setFilter('Live')} />
@@ -203,9 +208,15 @@ export function HostListingsWorkspace({ listings, drafts, loading, failed, refre
       </View>
 
       <View style={[s.body, narrow && s.bodyNarrow]}>
+        {isMaintenance ? <MaintenanceReadOnlyNotice /> : null}
         {shortage ? <Notice warning text="No post credits. Each unit renewal needs 1 credit." action="Buy credits" onPress={openCredits} /> : null}
-        {failed ? <Notice text={units.length ? 'Couldn’t refresh. Showing your last saved listings.' : 'Couldn’t load your listings.'} action="Retry" onPress={refetch} /> : null}
-        {loading && units.length === 0 && drafts.length === 0 ? (cards ? <GridSkeleton /> : <WorkspaceSkeleton wide={wide} />) : units.length === 0 && drafts.length === 0 && !failed && filter !== 'Drafts' ? <Empty title="Add your first listing" detail="Start with a place, then add a whole apartment, private room or shared beds." action="Add listing" onPress={() => open({ kind: 'add' })} /> : !groups.length && !visibleDrafts.length && !failed ? <Empty title={filter === 'Drafts' && !search ? 'No drafts in progress.' : filter === 'Needs attention' && !search ? 'Nothing needs attention right now.' : 'No listings match these filters.'} detail={filter === 'Drafts' && !search ? 'New listings you save before publishing will appear here.' : filter === 'Needs attention' && !search ? 'Your listing times and auto-renew settings are looking good.' : 'Try another unit, place name or area.'} action={filter === 'Needs attention' && !search ? 'Show all' : 'Clear search and filters'} onPress={() => { setFilter('All'); setSearch(''); }} /> : null}
+        {failed && (units.length > 0 || drafts.length > 0) ? <Notice text="Couldn’t refresh. Showing your last saved listings." action="Retry" onPress={refetch} /> : null}
+        {failed && units.length === 0 && drafts.length === 0 ? (
+          <ConnectionErrorState
+            variant={connectionPhase === 'offline_error' ? 'offline' : 'server_error'}
+            onAction={() => void refetch()}
+          />
+        ) : loading && units.length === 0 && drafts.length === 0 ? (cards ? <GridSkeleton /> : <WorkspaceSkeleton wide={wide} />) : units.length === 0 && drafts.length === 0 && !failed && filter !== 'Drafts' ? <Empty title="Add your first listing" detail="Start with a place, then add a whole apartment, private room or shared beds." action="Add listing" onPress={() => open({ kind: 'add' })} /> : !groups.length && !visibleDrafts.length && !failed ? <Empty title={filter === 'Drafts' && !search ? 'No drafts in progress.' : filter === 'Needs attention' && !search ? 'Nothing needs attention right now.' : 'No listings match these filters.'} detail={filter === 'Drafts' && !search ? 'New listings you save before publishing will appear here.' : filter === 'Needs attention' && !search ? 'Your listing times and auto-renew settings are looking good.' : 'Try another unit, place name or area.'} action={filter === 'Needs attention' && !search ? 'Show all' : 'Clear search and filters'} onPress={() => { setFilter('All'); setSearch(''); }} /> : null}
         {cards && (groups.length || visibleDrafts.length) ? <View style={s.cardStack} testID="unit-list">
           {visibleDrafts.length ? <View style={s.cardSection}>
             {groups.length ? <Text style={s.sectionTitle}>In progress</Text> : null}

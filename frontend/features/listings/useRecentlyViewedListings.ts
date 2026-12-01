@@ -40,15 +40,19 @@ export function useRecordRecentlyViewed(listingId: string, enabled = true) {
 
     let cancelled = false;
     void (async () => {
-      const current = await readRecentlyViewed(scope);
-      if (cancelled) return;
-      const updated = prependRecentlyViewed(current, listingId);
-      await writeRecentlyViewed(scope, updated);
-      if (cancelled) return;
-      queryClient.setQueryData<RecentlyViewedEntry[]>(
-        listingKeys.recentlyViewedIds(scope),
-        updated,
-      );
+      try {
+        const current = await readRecentlyViewed(scope);
+        if (cancelled) return;
+        const updated = prependRecentlyViewed(current, listingId);
+        await writeRecentlyViewed(scope, updated);
+        if (cancelled) return;
+        queryClient.setQueryData<RecentlyViewedEntry[]>(
+          listingKeys.recentlyViewedIds(scope),
+          updated,
+        );
+      } catch {
+        // Local recently-viewed storage is optional; never throw unhandled rejections.
+      }
     })();
 
     return () => {

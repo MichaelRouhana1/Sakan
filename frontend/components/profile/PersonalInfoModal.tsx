@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -22,8 +22,17 @@ import {
   useCollapsingHeader,
 } from "@/components/ui/CollapsingHeader";
 import { Studently } from "@/constants/theme";
+import { DraftRestoreBanner } from "@/components/forms/DraftRestoreBanner";
+import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { syncIdentityFromClerk } from "@/features/auth/userApi";
+import { useFormDraft } from "@/features/forms/useFormDraft";
+import { NETWORK_COPY } from "@/features/network/networkConfig";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
+import { formatDraftAge } from "@/lib/formDraftStorage";
+import { classifyRequestError } from "@/lib/networkError";
+import { isMaintenanceModeError } from "@/lib/serviceStatusBridge";
 import { useClerkEnabled } from "@/lib/clerkEnabled";
 import {
   parseLebanonNumber,
@@ -37,7 +46,15 @@ import {
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 type Field = "name" | "email" | "phone" | "password";
+type SafeDraftField = "name" | "email" | "phone";
 type VerifyKind = "email" | "phone" | null;
+type ProfileDraftPayload = {
+  field: SafeDraftField;
+  firstDraft: string;
+  lastDraft: string;
+  emailDraft: string;
+  phoneDraft: string;
+};
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -163,7 +180,7 @@ function PersonalInfoBody({
 }) {
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
-  const { user, refreshUser } = useAuthSession();
+  const { user, session, refreshUser } = useAuthSession();
 
   const firstName =
     clerkUser?.firstName?.trim() || user?.firstName?.trim() || "";
@@ -192,6 +209,8 @@ function PersonalInfoBody({
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { isOnline, isOffline, reportOfflineFailure } = useNetwork();
+  const { isMaintenance } = useServiceStatus();
   const [notice, setNotice] = useState<string | null>(null);
   const [deviceToast, setDeviceToast] = useState<{ key: number; message: string } | null>(null);
   const deviceToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -205,6 +224,80 @@ function PersonalInfoBody({
   const [currentPassword, setCurrentPassword] = useState("");
   const [nextPassword, setNextPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
+  const basePhoneDisplay = phone ? displayPhone(phone) : "";
+  const safeEditingField: SafeDraftField | null =
+    editing === "name" || editing === "email" || editing === "phone"
+      ? editing
+      : null;
+  const profileDraftValue = useMemo<ProfileDraftPayload>(
+    () => ({
+      field: safeEditingField ?? "name",
+      firstDraft,
+      lastDraft,
+      emailDraft,
+      phoneDraft,
+    }),
+    [safeEditingField, firstDraft, lastDraft, emailDraft, phoneDraft],
+  );
+  const profileDraftDirty = Boolean(
+    visible &&
+      safeEditingField &&
+      ((safeEditingField === "name" &&
+        (firstDraft !== firstName || lastDraft !== lastName)) ||
+        (safeEditingField === "email" && emailDraft !== email) ||
+        (safeEditingField === "phone" && phoneDraft !== basePhoneDisplay)),
+  );
+  const localDraft = useFormDraft<ProfileDraftPayload>({
+    userId: session?.userId ?? user?.id,
+    formId: "profile-edit",
+    enabled: Boolean(visible && (session?.userId ?? user?.id)),
+    value: profileDraftValue,
+    isDirty: profileDraftDirty,
+    isRestorable: (saved) =>
+      (saved.field === "name" &&
+        (saved.firstDraft !== firstName || saved.lastDraft !== lastName)) ||
+      (saved.field === "email" && saved.emailDraft !== email) ||
+      (saved.field === "phone" && saved.phoneDraft !== basePhoneDisplay),
+    onRestore: (saved) => {
+      setError(null);
+      setNotice(null);
+      setVerify(null);
+      setCode("");
+      setFirstDraft(saved.firstDraft);
+      setLastDraft(saved.lastDraft);
+      setEmailDraft(saved.emailDraft);
+      setPhoneDraft(saved.phoneDraft);
+      setEditing(saved.field);
+    },
+  });
+
+  const handleSaveFailure = (
+    err: unknown,
+    fallback: string,
+    retryFn: () => void,
+  ) => {
+    if (isMaintenanceModeError(err)) {
+      setError(null);
+      return;
+    }
+    const kind = classifyRequestError(err, isOnline);
+    if (kind === "offline" || kind === "server_error") {
+      reportOfflineFailure({
+        force: true,
+        message:
+          kind === "offline"
+            ? NETWORK_COPY.toastOffline
+            : NETWORK_COPY.toastServer,
+        onRetry: retryFn,
+      });
+    }
+    setError(
+      kind === "offline"
+        ? NETWORK_COPY.toastOffline
+        : clerkMessage(err, fallback),
+    );
+  };
 
   const header = useCollapsingHeader({
     defaultThreshold: 46,
@@ -320,7 +413,7 @@ function PersonalInfoBody({
   };
 
   const saveName = async () => {
-    if (!clerkUser) return;
+    if (!clerkUser || isMaintenance) return;
     const first = firstDraft.trim();
     const last = lastDraft.trim();
     if (!first) {
@@ -332,9 +425,12 @@ function PersonalInfoBody({
     try {
       await clerkUser.update({ firstName: first, lastName: last || "" });
       await persistIdentity();
+      await localDraft.clearSavedDraft();
       backToOverview("Name updated.");
     } catch (err) {
-      setError(clerkMessage(err, "Could not update your name."));
+      handleSaveFailure(err, "Could not update your name.", () => {
+        void saveName();
+      });
     } finally {
       setBusy(false);
     }
@@ -391,9 +487,12 @@ function PersonalInfoBody({
       await target.attemptVerification({ code: trimmed });
       await clerkUser.update({ primaryEmailAddressId: target.id });
       await persistIdentity();
+      await localDraft.clearSavedDraft();
       backToOverview("Email verified and updated.");
     } catch (err) {
-      setError(clerkMessage(err, "Incorrect code. Check your email and try again."));
+      handleSaveFailure(err, "Incorrect code. Check your email and try again.", () => {
+        void confirmEmail();
+      });
     } finally {
       setBusy(false);
     }
@@ -450,9 +549,12 @@ function PersonalInfoBody({
       await target.attemptVerification({ code: trimmed });
       await clerkUser.update({ primaryPhoneNumberId: target.id });
       await persistIdentity();
+      await localDraft.clearSavedDraft();
       backToOverview("Phone number verified and updated.");
     } catch (err) {
-      setError(clerkMessage(err, "Incorrect code. Check your SMS and try again."));
+      handleSaveFailure(err, "Incorrect code. Check your SMS and try again.", () => {
+        void confirmPhone();
+      });
     } finally {
       setBusy(false);
     }
@@ -550,7 +652,7 @@ function PersonalInfoBody({
             : "Save";
 
   const canSubmit = (() => {
-    if (busy) return false;
+    if (busy || isOffline || isMaintenance) return false;
     if (editing === "name") {
       const f = firstDraft.trim();
       const l = lastDraft.trim();
@@ -676,6 +778,19 @@ function PersonalInfoBody({
                 <Text style={styles.monogramText}>{initials}</Text>
               </View>
             </View>
+
+            {isMaintenance ? (
+              <MaintenanceReadOnlyNotice style={{ marginBottom: 14 }} />
+            ) : null}
+
+            {localDraft.pendingDraft ? (
+              <DraftRestoreBanner
+                subtitle={`We saved your unsaved profile edits (${formatDraftAge(localDraft.pendingDraft.savedAt)}).`}
+                onContinue={localDraft.continueDraft}
+                onStartOver={localDraft.startOver}
+                style={{ marginBottom: 14 }}
+              />
+            ) : null}
 
             {notice ? (
               <View style={styles.successBanner} accessibilityRole="text">
@@ -866,7 +981,7 @@ function PersonalInfoBody({
                   />
                   <View style={styles.codeActions}>
                     <Pressable
-                      disabled={busy || resending}
+                      disabled={busy || resending || isOffline}
                       onPress={() =>
                         void (verify === "email"
                           ? sendEmailCode(true)
@@ -942,7 +1057,20 @@ function PersonalInfoBody({
                 </View>
               ) : null}
 
-              {error ? (
+              {isMaintenance ? (
+                <MaintenanceReadOnlyNotice compact style={{ marginTop: 12 }} />
+              ) : isOffline ? (
+                <View style={styles.errorBanner} accessibilityRole="alert">
+                  <Ionicons
+                    name="cloud-offline-outline"
+                    size={20}
+                    color={Studently.color.inkMuted}
+                  />
+                  <Text style={styles.offlineBannerText}>
+                    You’re offline. Connect to update your account.
+                  </Text>
+                </View>
+              ) : error ? (
                 <View style={styles.errorBanner} accessibilityRole="alert">
                   <Ionicons
                     name="alert-circle-outline"
@@ -1606,6 +1734,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: Studently.color.danger,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 14,
+    lineHeight: 20,
+    color: SURFACE.muted,
   },
   modalToastHost: {
     position: "absolute",

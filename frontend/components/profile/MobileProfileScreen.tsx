@@ -17,6 +17,8 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { InstitutionCampusPicker } from "@/components/auth/InstitutionCampusPicker";
 import { StudentlyAuthModal } from "@/components/auth/StudentlyAuthModal";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ProfileSkeleton } from "@/components/network/SkeletonPulse";
 import { PersonalInfoModal } from "@/components/profile/PersonalInfoModal";
 import { ProfileModePill, type ProfileMode } from "@/components/profile/ProfileModePill";
 import {
@@ -28,8 +30,11 @@ import { HideIosTabScrollFade } from "@/components/ui/HideIosTabScrollFade";
 import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { useSavedListings } from "@/features/saved/useSavedListings";
 import { api } from "@/lib/api";
+import { classifyRequestError } from "@/lib/networkError";
 import type { User } from "@/types/user";
 
 const SUPPORT_EMAIL = "hello@studently.app";
@@ -70,9 +75,27 @@ function hapticTap() {
 
 export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode }) {
   const insets = useSafeAreaInsets();
-  const { isSignedIn, hasClerkSession, user, logout, refreshUser } =
-    useAuthSession();
+  const {
+    isSignedIn,
+    hasClerkSession,
+    isLoading: authLoading,
+    user,
+    userError,
+    userFetchStatus,
+    logout,
+    refreshUser,
+    syncWithBackend,
+  } = useAuthSession();
   const saved = useSavedListings();
+  const profileConnection = useConnectionLoadState({
+    enabled: hasClerkSession,
+    isLoading: authLoading || (hasClerkSession && !user && userFetchStatus !== "idle"),
+    isError: Boolean(userError) && !user,
+    error: userError,
+    fetchStatus: userFetchStatus,
+    hasData: Boolean(user),
+    onRetry: () => syncWithBackend().catch(() => null),
+  });
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [personalInfoOpen, setPersonalInfoOpen] = useState(false);
   const [campusOpen, setCampusOpen] = useState(false);
@@ -99,9 +122,11 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
     if (!privacyOpen) privacyHeader.reset();
   }, [privacyOpen, privacyHeader.reset]);
 
+  const { isOnline, isOffline, reportOfflineFailure } = useNetwork();
+
   useEffect(() => {
     if (isSignedIn) {
-      void refreshUser();
+      void refreshUser().catch(() => {});
     }
   }, [isSignedIn, refreshUser]);
 
@@ -165,6 +190,21 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
               Profile
             </Animated.Text>
 
+            {profileConnection.phase === "skeleton" ? (
+              <ProfileSkeleton />
+            ) : profileConnection.phase === "offline_error" ||
+              profileConnection.phase === "server_error" ||
+              profileConnection.phase === "client_error" ? (
+              <ConnectionErrorState
+                variant={
+                  profileConnection.phase === "offline_error"
+                    ? "offline"
+                    : "server_error"
+                }
+                onAction={() => void profileConnection.handleRetry()}
+              />
+            ) : (
+            <>
           {/* IDENTITY MASTHEAD */}
           {isSignedIn ? (
             <Pressable
@@ -345,23 +385,33 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
 
           {/* LOGOUT ACTION */}
           {isSignedIn || hasClerkSession ? (
-            <Pressable
-              onPress={() => void handleLogout()}
-              accessibilityRole="button"
-              accessibilityLabel="Log out"
-              style={({ pressed }) => [
-                styles.logoutBtn,
-                pressed && styles.logoutBtnPressed,
-              ]}
-            >
-              <Ionicons
-                name="log-out-outline"
-                size={20}
-                color={Studently.color.danger}
-              />
-              <Text style={styles.logoutText}>Log out</Text>
-            </Pressable>
+            <View style={styles.logoutWrap}>
+              <Pressable
+                onPress={() => void handleLogout()}
+                disabled={isOffline}
+                accessibilityRole="button"
+                accessibilityLabel={isOffline ? "Log out, unavailable while offline" : "Log out"}
+                accessibilityState={{ disabled: isOffline }}
+                style={({ pressed }) => [
+                  styles.logoutBtn,
+                  pressed && !isOffline && styles.logoutBtnPressed,
+                  isOffline && styles.logoutBtnDisabled,
+                ]}
+              >
+                <Ionicons
+                  name="log-out-outline"
+                  size={20}
+                  color={Studently.color.danger}
+                />
+                <Text style={styles.logoutText}>Log out</Text>
+              </Pressable>
+              {isOffline ? (
+                <Text style={styles.offlineHint}>Connect to log out</Text>
+              ) : null}
+            </View>
           ) : null}
+            </>
+            )}
           </Animated.ScrollView>
         </HideIosTabScrollFade>
         <CollapsingHeaderBar
@@ -517,6 +567,11 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
                       setCampusOpen(false);
                       return;
                     }
+                    if (isOffline) {
+                      setCampusError("You’re offline. Connect to change your campus.");
+                      reportOfflineFailure({ force: true });
+                      return;
+                    }
                     setCampusError(null);
                     setSavingCampusId(campus.id);
                     try {
@@ -528,10 +583,15 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
                         Haptics.NotificationFeedbackType.Success,
                       ).catch(() => {});
                       setCampusOpen(false);
-                    } catch {
-                      setCampusError(
-                        "Couldn’t update your campus. Check your connection and try again.",
-                      );
+                    } catch (err) {
+                      if (classifyRequestError(err, isOnline) === "offline") {
+                        setCampusError("You’re offline. Connect to change your campus.");
+                        reportOfflineFailure({ force: true });
+                      } else {
+                        setCampusError(
+                          "Couldn’t update your campus. Check your connection and try again.",
+                        );
+                      }
                     } finally {
                       setSavingCampusId(null);
                     }
@@ -944,8 +1004,11 @@ const styles = StyleSheet.create({
   },
 
   // LOGOUT
-  logoutBtn: {
+  logoutWrap: {
     marginTop: 32,
+    gap: 8,
+  },
+  logoutBtn: {
     minHeight: 52,
     borderRadius: 12,
     backgroundColor: SURFACE.dangerBg,
@@ -957,10 +1020,20 @@ const styles = StyleSheet.create({
   logoutBtnPressed: {
     opacity: 0.82,
   },
+  logoutBtnDisabled: {
+    opacity: 0.45,
+  },
   logoutText: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 17,
     color: Studently.color.danger,
+  },
+  offlineHint: {
+    fontFamily: Studently.type.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: SURFACE.faint,
+    textAlign: "center",
   },
 
   // SHARED SHEET CHROME

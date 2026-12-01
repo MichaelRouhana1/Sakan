@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { shouldRetryQuery } from "@/lib/queryClient";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { benefitKeys } from "./keys";
 import { errorStatus } from "./useBenefits";
@@ -17,6 +18,7 @@ export function useBenefit(id: string) {
       const { data } = await api.get<Response>(`/api/benefits/${id}`);
       return data.data;
     },
-    retry: (count, err) => (errorStatus(err) === 404 ? false : count < 1),
+    retry: (count, err) =>
+      errorStatus(err) === 404 ? false : shouldRetryQuery(count, err),
   });
 }

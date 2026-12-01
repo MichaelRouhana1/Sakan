@@ -10,9 +10,12 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ListRowsSkeleton } from "@/components/network/SkeletonPulse";
 import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Studently } from "@/constants/theme";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import {
   POPULAR_INSTITUTION_SLUGS,
   useInstitutions,
@@ -48,6 +51,15 @@ export function InstitutionCampusPicker({
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const catalog = useInstitutions();
+  const catalogConnection = useConnectionLoadState({
+    isLoading: catalog.isLoading,
+    isError: catalog.isError,
+    error: catalog.error,
+    fetchStatus: catalog.fetchStatus,
+    hasData: Boolean(catalog.data && catalog.data.length > 0),
+    onRetry: () => catalog.refetch(),
+    claimPersistentToast: false,
+  });
   const [query, setQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [institutionId, setInstitutionId] = useState<string | null>(null);
@@ -109,41 +121,29 @@ export function InstitutionCampusPicker({
     onSelectCampus(campus, inst);
   };
 
-  if (catalog.isLoading) {
+  if (catalogConnection.phase === "skeleton") {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={Studently.color.primary} size="small" />
-        <Text style={styles.loadingText}>Loading universities…</Text>
+      <View style={styles.root}>
+        <ListRowsSkeleton rows={5} />
       </View>
     );
   }
 
-  if (catalog.isError) {
+  if (
+    catalogConnection.phase === "offline_error" ||
+    catalogConnection.phase === "server_error" ||
+    catalogConnection.phase === "client_error"
+  ) {
     return (
-      <View style={styles.stateCard}>
-        <View style={styles.stateIconWrap}>
-          <Ionicons
-            name="cloud-offline-outline"
-            size={designSize(24)}
-            color={Studently.color.primary}
-          />
-        </View>
-        <Text style={styles.stateTitle}>Couldn’t load universities</Text>
-        <Text style={styles.stateSub}>
-          Check your connection and try again.
-        </Text>
-        <Pressable
-          onPress={() => void catalog.refetch()}
-          accessibilityRole="button"
-          accessibilityLabel="Retry loading universities"
-          style={({ pressed }) => [
-            styles.retryBtn,
-            pressed && styles.pressedBtn,
-          ]}
-        >
-          <Text style={styles.retryText}>Try again</Text>
-        </Pressable>
-      </View>
+      <ConnectionErrorState
+        compact
+        variant={
+          catalogConnection.phase === "offline_error"
+            ? "offline"
+            : "server_error"
+        }
+        onAction={() => void catalogConnection.handleRetry()}
+      />
     );
   }
 

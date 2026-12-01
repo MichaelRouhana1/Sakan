@@ -8,7 +8,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { ClerkProvider } from "@clerk/expo";
 import "react-native-gesture-handler";
@@ -29,8 +29,20 @@ import { NotificationBootstrap } from "@/features/notifications/NotificationBoot
 import { SaveAuthPrompt } from "@/features/saved/saveAuthPrompt";
 import { SavedListingToast } from "@/features/saved/SavedListingToast";
 import { InitialLoadingScreen } from "@/components/common/InitialLoadingScreen";
+import { NetworkProvider } from "@/features/network/NetworkProvider";
+import { ServiceStatusProvider } from "@/features/network/ServiceStatusProvider";
+import { OfflineStatusBar } from "@/components/network/OfflineStatusBar";
+import {
+  GlobalMaintenanceNotice,
+  ServiceStatusBanner,
+} from "@/components/network/ServiceStatusBanner";
+import { GlobalConnectionToast } from "@/components/network/ConnectionToast";
+import {
+  AppErrorBoundary,
+  DevCrashTrigger,
+} from "@/components/network/AppErrorBoundary";
 
-export { ErrorBoundary } from "expo-router";
+export { RouteErrorBoundary as ErrorBoundary } from "@/components/network/AppErrorBoundary";
 
 export const unstable_settings = {
   anchor: "index",
@@ -85,11 +97,14 @@ export default function RootLayout() {
   }
 
   const tree = (
-    <ClerkEnabledProvider value={isClerkEnabled}>
-      <AuthSessionProvider>
-        <RootLayoutNav />
-      </AuthSessionProvider>
-    </ClerkEnabledProvider>
+    <AppErrorBoundary boundary="root">
+      <ClerkEnabledProvider value={isClerkEnabled}>
+        <AuthSessionProvider>
+          <DevCrashTrigger scope="root" />
+          <RootLayoutNav />
+        </AuthSessionProvider>
+      </ClerkEnabledProvider>
+    </AppErrorBoundary>
   );
 
   if (!isClerkEnabled) {
@@ -108,35 +123,47 @@ function RootLayoutNav() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <SearchRecentsProvider>
-      <NotificationBootstrap />
-      <SaveAuthPrompt />
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: "fade",
-              gestureEnabled: false,
-            }}
-          >
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(renter)" />
-            <Stack.Screen name="(poster)" />
-            <Stack.Screen
-              name="hosting"
-              options={{
-                animation: "slide_from_right",
-                gestureEnabled: true,
-              }}
-            />
-            <Stack.Screen name="campus" />
-            <Stack.Screen name="admin" />
-          </Stack>
-        </ThemeProvider>
-        <SavedListingToast />
-      </GestureHandlerRootView>
-    </SearchRecentsProvider>
+      <NetworkProvider>
+        <ServiceStatusProvider>
+          <SearchRecentsProvider>
+            <NotificationBootstrap />
+            <SaveAuthPrompt />
+            <GestureHandlerRootView style={{ flex: 1 }}>
+              <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+                <View style={{ flex: 1 }}>
+                  <OfflineStatusBar />
+                  <ServiceStatusBanner />
+                  <View style={{ flex: 1 }}>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        animation: "fade",
+                        gestureEnabled: false,
+                      }}
+                    >
+                      <Stack.Screen name="index" />
+                      <Stack.Screen name="(renter)" />
+                      <Stack.Screen name="(poster)" />
+                      <Stack.Screen
+                        name="hosting"
+                        options={{
+                          animation: "slide_from_right",
+                          gestureEnabled: true,
+                        }}
+                      />
+                      <Stack.Screen name="campus" />
+                      <Stack.Screen name="admin" />
+                    </Stack>
+                  </View>
+                </View>
+              </ThemeProvider>
+              <GlobalConnectionToast />
+              <GlobalMaintenanceNotice />
+              <SavedListingToast />
+            </GestureHandlerRootView>
+          </SearchRecentsProvider>
+        </ServiceStatusProvider>
+      </NetworkProvider>
     </QueryClientProvider>
   );
 }

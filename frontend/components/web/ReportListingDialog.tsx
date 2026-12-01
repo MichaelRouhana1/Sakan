@@ -12,6 +12,9 @@ import {
 import { ReportReasonOptions } from "@/components/listings/ReportReasonOptions";
 import { LText } from "@/components/lister/Typography";
 import { Studently } from "@/constants/theme";
+import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
 import {
   reportErrorMessage,
   useReportListing,
@@ -37,6 +40,8 @@ export function ReportListingDialog({
 }: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
+  const { isOffline } = useNetwork();
+  const { isMaintenance } = useServiceStatus();
   const report = useReportListing();
   const reduceMotion = useReducedMotion();
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -178,7 +183,24 @@ export function ReportListingDialog({
                 }}
               />
 
-              {error ? (
+              {isMaintenance ? (
+                <MaintenanceReadOnlyNotice
+                  compact
+                  message="Reporting listings is paused during maintenance."
+                  style={styles.errorRow}
+                />
+              ) : isOffline ? (
+                <View style={styles.errorRow} accessibilityRole="alert">
+                  <Ionicons
+                    name="cloud-offline-outline"
+                    size={designSize(16)}
+                    color={Studently.color.inkMuted}
+                  />
+                  <LText variant="caption" tone="muted" style={styles.errorText}>
+                    You’re offline. Connect to submit a report.
+                  </LText>
+                </View>
+              ) : error ? (
                 <View style={styles.errorRow} accessibilityRole="alert">
                   <Ionicons
                     name="alert-circle"
@@ -204,16 +226,22 @@ export function ReportListingDialog({
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="File report"
-                  accessibilityState={{ disabled: !chosen || busy }}
+                  accessibilityLabel={
+                    isMaintenance
+                      ? "File report, paused during maintenance"
+                      : isOffline
+                        ? "File report, unavailable while offline"
+                        : "File report"
+                  }
+                  accessibilityState={{ disabled: !chosen || busy || isOffline || isMaintenance }}
                   accessibilityHint="Sends your selected reason"
-                  disabled={!chosen || busy}
+                  disabled={!chosen || busy || isOffline || isMaintenance}
                   onPress={() => void submit()}
                   style={({ hovered, focused }) => [
                     styles.submit,
-                    chosen && styles.submitReady,
-                    chosen && hovered && !busy && styles.submitHover,
-                    focused && chosen && styles.closeFocus,
+                    chosen && !isOffline && !isMaintenance && styles.submitReady,
+                    chosen && !isOffline && !isMaintenance && hovered && !busy && styles.submitHover,
+                    focused && chosen && !isOffline && !isMaintenance && styles.closeFocus,
                   ]}
                 >
                   {busy ? (
@@ -227,7 +255,7 @@ export function ReportListingDialog({
                         variant="subtitle"
                         style={[
                           styles.submitLabel,
-                          chosen && styles.submitLabelReady,
+                          chosen && !isOffline && styles.submitLabelReady,
                         ]}
                       >
                         File report
@@ -236,7 +264,7 @@ export function ReportListingDialog({
                         name="arrow-forward"
                         size={designSize(16)}
                         color={
-                          chosen ? Studently.color.surface : Studently.color.inkFaint
+                          chosen && !isOffline ? Studently.color.surface : Studently.color.inkFaint
                         }
                         accessibilityElementsHidden
                       />

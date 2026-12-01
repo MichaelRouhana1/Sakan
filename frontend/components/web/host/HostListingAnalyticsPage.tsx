@@ -14,6 +14,8 @@ import {
   Text,
   View,
 } from "react-native";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { DashboardSkeleton } from "@/components/network/SkeletonPulse";
 import {
   AnalyticsCardIconMark,
   HostAnalyticsGlassPane,
@@ -45,6 +47,7 @@ import type { HostAnalyticsListing } from "@/features/listings/hostAnalytics";
 import { useListing } from "@/features/listings/useListing";
 import { useListingAnalytics } from "@/features/listings/useListingAnalytics";
 import { useMyListings } from "@/features/listings/useMyListings";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import type { Listing } from "@/types/listing";
 import { useBreakpoint } from "@/lib/breakpoints";
 
@@ -73,6 +76,17 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
     useListingAnalytics(listingId);
   const mine = useMyListings(Boolean(listingId));
   const publicListing = useListing(listingId);
+  const statusCode = errorStatus(error);
+  const isAuthOrNotFound = statusCode === 404 || statusCode === 403;
+  const connection = useConnectionLoadState({
+    enabled: Boolean(listingId),
+    isLoading: isPending && fetchStatus !== "idle",
+    isError: isError && !isAuthOrNotFound,
+    error,
+    fetchStatus,
+    hasData: data != null,
+    onRetry: () => Promise.all([refetch(), mine.refetch(), publicListing.refetch()]),
+  });
   const cardListing =
     mine.data?.find((row) => row.id === listingId) ??
     publicListing.data ??
@@ -82,7 +96,6 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
 
   const status = data ? hostListingStatus(data) : null;
   const title = data?.title?.trim() || data?.area || "Listing analytics";
-  const statusCode = errorStatus(error);
   const isLoading = isPending && fetchStatus !== "idle";
   const daysLeft = data?.daysLeft ?? null;
   const isLive = data?.status === "active";
@@ -120,21 +133,7 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
       </Pressable>
     ) : null;
 
-  const inlineError = isError && data ? (
-    <View style={styles.inlineError} accessibilityRole="alert">
-      <Text style={styles.emptyBody}>
-        Couldn’t refresh analytics. Showing the last loaded numbers.
-      </Text>
-      <Pressable
-        onPress={() => void refetch()}
-        style={styles.retryBtn}
-        accessibilityRole="button"
-        accessibilityLabel="Retry loading analytics"
-      >
-        <Text style={styles.retryText}>Retry</Text>
-      </Pressable>
-    </View>
-  ) : null;
+  const inlineError = null;
 
   let body: ReactNode;
   if (!listingId) {
@@ -154,9 +153,19 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
         </Pressable>
       </View>
     );
-  } else if (!data && !isError && (isFetching || isPending)) {
+  } else if (connection.phase === "skeleton") {
+    body = <DashboardSkeleton statCount={3} rows={3} />;
+  } else if (
+    connection.phase === "offline_error" ||
+    connection.phase === "server_error"
+  ) {
     body = (
-      <ActivityIndicator color={Studently.color.primary} style={styles.loader} />
+      <ConnectionErrorState
+        variant={
+          connection.phase === "offline_error" ? "offline" : "server_error"
+        }
+        onAction={() => void connection.handleRetry()}
+      />
     );
   } else if (!data) {
     const is404 = statusCode === 404;
@@ -186,7 +195,7 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
           </Pressable>
         ) : (
           <Pressable
-            onPress={() => void refetch()}
+            onPress={() => void connection.handleRetry()}
             style={styles.retryBtn}
             accessibilityRole="button"
             accessibilityLabel="Retry loading analytics"

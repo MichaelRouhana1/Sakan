@@ -1,7 +1,10 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from "react-native";
+import { StyleSheet, Switch, Text, View } from "react-native";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ListRowsSkeleton } from "@/components/network/SkeletonPulse";
 import { Studently } from "@/constants/theme";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import {
   useNotificationPreferences,
   useUpdateNotificationPreferences,
@@ -13,8 +16,32 @@ export function HostNotificationPreferences({ compact = false }: { compact?: boo
   
   const query = useNotificationPreferences();
   const update = useUpdateNotificationPreferences();
-  if (query.isLoading) {
-    return <ActivityIndicator color={Studently.color.primary} size="small" />;
+  const connection = useConnectionLoadState({
+    isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
+    fetchStatus: query.fetchStatus,
+    hasData: Boolean(query.data),
+    onRetry: () => query.refetch(),
+    claimPersistentToast: false,
+  });
+  if (connection.phase === "skeleton") {
+    return <ListRowsSkeleton rows={2} />;
+  }
+  if (
+    connection.phase === "offline_error" ||
+    connection.phase === "server_error" ||
+    connection.phase === "client_error"
+  ) {
+    return (
+      <ConnectionErrorState
+        compact
+        variant={
+          connection.phase === "offline_error" ? "offline" : "server_error"
+        }
+        onAction={() => void connection.handleRetry()}
+      />
+    );
   }
   if (!query.data) return null;
   return (

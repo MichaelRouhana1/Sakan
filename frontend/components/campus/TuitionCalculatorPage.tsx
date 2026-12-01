@@ -14,9 +14,13 @@ import {
   View,
 } from "react-native";
 import { CampusFormSelect } from "@/components/campus/CampusFormSelect";
-import { GeneralLoadingBlock } from "@/components/common/GeneralLoadingBlock";
 import { LButton } from "@/components/lister/Button";
 import { SegmentedPillTrack } from "@/components/listings/SegmentedPillTrack";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import {
+  FormScreenSkeleton,
+  ListRowsSkeleton,
+} from "@/components/network/SkeletonPulse";
 import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
 import { ACADEMIC_CATALOG, CAMPUS_CATALOG } from "@/constants/campusCatalogStats";
 import { Studently } from "@/constants/theme";
@@ -25,6 +29,7 @@ import { useCampusHousingStats } from "@/features/campus/useCampusHousingStats";
 import { useCampusInstitutions } from "@/features/campus/useCampusInstitutions";
 import { useProgramCosts } from "@/features/campus/useProgramCosts";
 import type { CostLine } from "@/features/campus/types";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { homeBrowseHref, nativeBrowseHref } from "@/lib/browseSearchUrl";
 import { setStudentlyProduct } from "@/lib/studentlyProduct";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -265,6 +270,24 @@ export function TuitionCalculatorPage() {const { size: designSize, styles: resol
 
   const costs = useProgramCosts(program?.id ?? null, effectiveCredits, period);
   const housing = useCampusHousingStats(campusSlug || null);
+  const catalogConnection = useConnectionLoadState({
+    isLoading: catalog.isLoading,
+    isError: catalog.isError,
+    error: catalog.error,
+    fetchStatus: catalog.fetchStatus,
+    hasData: Boolean(catalog.data && catalog.data.length > 0),
+    onRetry: () => catalog.refetch(),
+  });
+  const costsConnection = useConnectionLoadState({
+    enabled: Boolean(program?.id),
+    isLoading: costs.isLoading,
+    isError: costs.isError,
+    error: costs.error,
+    fetchStatus: costs.fetchStatus,
+    hasData: Boolean(costs.data),
+    onRetry: () => costs.refetch(),
+    claimPersistentToast: false,
+  });
 
   const grandTotal = costs.data?.totalUsd ?? 0;
   const campusName =
@@ -393,22 +416,6 @@ export function TuitionCalculatorPage() {const { size: designSize, styles: resol
           <View style={styles.formOrb} />
 
           {compact && program ? null : compact ? heroBlock : null}
-
-          {catalog.isLoading ? (
-            <GeneralLoadingBlock
-              layout="inline"
-              size={20}
-              state="searching"
-              label="Loading universities…"
-              style={styles.catalogStatus}
-            />
-          ) : null}
-
-          {catalog.isError ? (
-            <Text style={styles.error} accessibilityRole="alert">
-              Couldn’t load the university catalog. Refresh and try again.
-            </Text>
-          ) : null}
 
           {compact ? (
             <>
@@ -1026,18 +1033,20 @@ export function TuitionCalculatorPage() {const { size: designSize, styles: resol
               />
             ) : null}
           </>
-        ) : !costs.data && (costs.isLoading || costs.isFetching) ? (
-          <GeneralLoadingBlock
-            layout="stack"
-            size={32}
-            state="solving"
-            label="Adding up published rates…"
-            style={styles.ledgerWait}
+        ) : costsConnection.phase === "skeleton" ? (
+          <ListRowsSkeleton rows={3} />
+        ) : costsConnection.phase === "offline_error" ||
+          costsConnection.phase === "server_error" ||
+          costsConnection.phase === "client_error" ? (
+          <ConnectionErrorState
+            compact
+            variant={
+              costsConnection.phase === "offline_error"
+                ? "offline"
+                : "server_error"
+            }
+            onAction={() => void costsConnection.handleRetry()}
           />
-        ) : costs.isError ? (
-          <Text style={styles.error} accessibilityRole="alert">
-            Couldn’t load this estimate. Try again.
-          </Text>
         ) : costs.data ? (
           <>
             {costs.data.lines.map((line) => (
@@ -1161,9 +1170,31 @@ export function TuitionCalculatorPage() {const { size: designSize, styles: resol
     </View>
   );
 
-  // Web: document scroll + CSS sticky ledger (RN ScrollView breaks sticky).
-  if (Platform.OS === "web") {
-    return (
+  const pageContent =
+    catalogConnection.phase === "skeleton" ? (
+      <View style={styles.page}>
+        <View style={[styles.content, compact && styles.contentCompact]}>
+          {heroBlock}
+          <FormScreenSkeleton rows={4} />
+        </View>
+      </View>
+    ) : catalogConnection.phase === "offline_error" ||
+      catalogConnection.phase === "server_error" ||
+      catalogConnection.phase === "client_error" ? (
+      <View style={styles.page}>
+        <View style={[styles.content, compact && styles.contentCompact]}>
+          {heroBlock}
+          <ConnectionErrorState
+            variant={
+              catalogConnection.phase === "offline_error"
+                ? "offline"
+                : "server_error"
+            }
+            onAction={() => void catalogConnection.handleRetry()}
+          />
+        </View>
+      </View>
+    ) : (
       <View style={styles.page}>
         <View style={[styles.content, wide && styles.contentWide, compact && styles.contentCompact]}>
           {formColumn}
@@ -1171,6 +1202,10 @@ export function TuitionCalculatorPage() {const { size: designSize, styles: resol
         </View>
       </View>
     );
+
+  // Web: document scroll + CSS sticky ledger (RN ScrollView breaks sticky).
+  if (Platform.OS === "web") {
+    return pageContent;
   }
 
   return (
@@ -1179,10 +1214,14 @@ export function TuitionCalculatorPage() {const { size: designSize, styles: resol
       contentContainerStyle={styles.page}
       showsVerticalScrollIndicator={false}
     >
-      <View style={[styles.content, compact && styles.contentCompact]}>
-        {formColumn}
-        {ledgerCard}
-      </View>
+      {catalogConnection.phase === "ready" ? (
+        <View style={[styles.content, compact && styles.contentCompact]}>
+          {formColumn}
+          {ledgerCard}
+        </View>
+      ) : (
+        pageContent
+      )}
     </ScrollView>
   );
 }

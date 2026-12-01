@@ -5,11 +5,15 @@ import {Ionicons} from '@expo/vector-icons';
 import Svg, {Path} from 'react-native-svg';
 import {studentlyShadow} from '@/lib/studentlyShadow';
 import {useReducedMotion} from '@/lib/useReducedMotion';
+import {SERVICE_STATUS_COPY} from '@/features/network/networkConfig';
+import {useServiceStatus} from '@/features/network/ServiceStatusProvider';
 import {favoriteColor,favoriteIdleColor,favoritePulse,type FavoriteButtonProps} from './FavoriteButton.types';
 
 const HEART = 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z';
 
 export function FavoriteButton({saved,onPress,disabled=false,accessibilityLabel,iconSize=20,idleColor=favoriteIdleColor,variant='default',style}:FavoriteButtonProps) {
+  const {isMaintenance,showMaintenanceNotice}=useServiceStatus();
+  const effectiveDisabled=disabled||isMaintenance;
   const reduced=useReducedMotion();
   const [shown,setShown]=useState(saved);
   const previous=useRef(saved);
@@ -39,9 +43,10 @@ export function FavoriteButton({saved,onPress,disabled=false,accessibilityLabel,
   const isOverlay = variant === 'overlay';
 
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel??(saved?'Remove from saved':'Save listing')}
-    accessibilityState={{selected:saved,disabled}} aria-pressed={saved} disabled={disabled} hitSlop={8}
-    onPressIn={event=>event.stopPropagation()} onPress={event=>{event.stopPropagation();if(!disabled)onPress();}}
-    style={[styles.frame,isOverlay&&styles.overlayFrame,style,disabled&&styles.disabled]}>
+    accessibilityHint={isMaintenance?SERVICE_STATUS_COPY.maintenanceActionNote:undefined}
+    accessibilityState={{selected:saved,disabled:effectiveDisabled}} aria-pressed={saved} disabled={disabled} hitSlop={8}
+    onPressIn={event=>event.stopPropagation()} onPress={event=>{event.stopPropagation();if(disabled)return;if(isMaintenance){showMaintenanceNotice(SERVICE_STATUS_COPY.maintenanceActionNote);return;}onPress();}}
+    style={[styles.frame,isOverlay&&styles.overlayFrame,style,effectiveDisabled&&styles.disabled]}>
     <Animated.View pointerEvents="none" style={[isOverlay&&styles.overlayShadow,{transform:[{scale:surface}]}]}>
       <Animated.View style={{transform:[{scale}]}}>
         {isOverlay ? (

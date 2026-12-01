@@ -7,7 +7,6 @@ import { WhatsAppInquirySheet } from "@/components/listings/detail/WhatsAppInqui
 import { useWhatsAppInquiry } from "@/features/listings/useWhatsAppInquiry";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -20,9 +19,12 @@ import {
   View,
   type LayoutChangeEvent,
 } from "react-native";
-import { InitialLoadingScreen } from "@/components/common/InitialLoadingScreen";
 import { LButton } from "@/components/lister/Button";
 import { LText } from "@/components/lister/Typography";
+import { ListingPhotoImage } from "@/components/listings/ListingPhotoImage";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ListingDetailSkeleton } from "@/components/network/SkeletonPulse";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { CoincidentListingsSection } from "@/components/listings/CoincidentListingsSection";
 import { ListingListRatingDisplay } from "@/components/listings/ListingRatingBadge";
 import { ListingDetailAbout } from "@/components/listings/detail/ListingDetailAbout";
@@ -144,7 +146,22 @@ export function ListingDetailWeb({ listingId }: Props) {
   const styles = resolveStyles(baseStyles);
   
   const { session } = useAuthSession();
-  const { data: listing, isLoading, isError } = useListing(listingId);
+  const {
+    data: listing,
+    isLoading,
+    isError,
+    error,
+    fetchStatus,
+    refetch,
+  } = useListing(listingId);
+  const connection = useConnectionLoadState({
+    isLoading,
+    isError,
+    error,
+    fetchStatus,
+    hasData: Boolean(listing),
+    onRetry: () => refetch(),
+  });
   const inquiry = useWhatsAppInquiry(listing);
   const saved = useIsSaved(listingId);
   const toggleSaved = useToggleSaved();
@@ -189,7 +206,10 @@ export function ListingDetailWeb({ listingId }: Props) {
     return () => clearTimeout(t);
   }, [linkCopied]);
 
-  useRecordListingView(listingId, Boolean(listingId) && !isError);
+  useRecordListingView(
+    listingId,
+    Boolean(listing) && !isError && !connection.isOffline,
+  );
   useRecordRecentlyViewed(listingId, Boolean(listing) && !isError);
 
   const currentPhotos = useMemo(
@@ -201,13 +221,60 @@ export function ListingDetailWeb({ listingId }: Props) {
     setActivePhotoIndex(0);
   }, [listingId]);
 
-  if (isLoading) {
+  const backToFindBar = (
+    <View style={styles.topbar}>
+      <View style={styles.crumbs}>
+        <Pressable
+          onPress={() => router.push("/search" as never)}
+          accessibilityRole="link"
+          accessibilityLabel="Back to Find"
+          style={styles.crumb}
+        >
+          {({ hovered }) => (
+            <>
+              <Ionicons
+                name="arrow-back"
+                size={designSize(15)}
+                color={Studently.color.primary}
+              />
+              <LText
+                variant="caption"
+                style={[styles.crumbText, hovered && styles.linkHover]}
+              >
+                Find
+              </LText>
+            </>
+          )}
+        </Pressable>
+      </View>
+    </View>
+  );
+
+  if (connection.phase === "skeleton") {
     return (
-      <InitialLoadingScreen />
+      <View style={styles.page}>
+        {backToFindBar}
+        <ListingDetailSkeleton variant="web" />
+      </View>
     );
   }
 
-  if (isError || !listing) {
+  if (
+    connection.phase === "offline_error" ||
+    connection.phase === "server_error"
+  ) {
+    return (
+      <View style={styles.page}>
+        {backToFindBar}
+        <ConnectionErrorState
+          variant={connection.phase === "offline_error" ? "offline" : "server_error"}
+          onAction={() => void connection.handleRetry()}
+        />
+      </View>
+    );
+  }
+
+  if (connection.phase === "client_error" || !listing) {
     return (
       <View style={styles.center}>
         <LText variant="title">Listing not found</LText>
@@ -391,29 +458,16 @@ export function ListingDetailWeb({ listingId }: Props) {
                 style={styles.galleryOpen}
               >
                 <View style={styles.galleryMainClip}>
-                  {currentPhotos[0] ? (
-                    <Image
-                      source={{
-                        uri:
-                          currentPhotos[activePhotoIndex]?.url ||
-                          currentPhotos[0].url,
-                      }}
-                      testID="detail-hero-image"
-                      style={styles.galleryMainImg}
-                      contentFit="cover"
-                    />
-                  ) : (
-                    <View style={styles.galleryEmpty}>
-                      <Ionicons
-                        name="image-outline"
-                        size={designSize(36)}
-                        color={Studently.color.inkFaint}
-                      />
-                      <LText variant="caption" tone="faint">
-                        No photos yet
-                      </LText>
-                    </View>
-                  )}
+                  <ListingPhotoImage
+                    uri={
+                      currentPhotos[activePhotoIndex]?.url ||
+                      currentPhotos[0]?.url ||
+                      null
+                    }
+                    testID="detail-hero-image"
+                    style={styles.galleryMainImg}
+                    contentFit="cover"
+                  />
                 </View>
               </Pressable>
               {currentPhotos[activePhotoIndex]?.caption?.trim() ? <View pointerEvents="none" style={{ position: "absolute", left: 14, right: 14, bottom: 48, alignItems: "flex-start" }}><LText testID="gallery-caption" style={{ color: "white", backgroundColor: "#121826BB", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 }}>{currentPhotos[activePhotoIndex].caption?.trim()}</LText></View> : null}
@@ -479,8 +533,8 @@ export function ListingDetailWeb({ listingId }: Props) {
                       style={styles.galleryThumb}
                     >
                       <View style={styles.galleryThumbClip}>
-                        <Image
-                          source={{ uri: photo.url }}
+                        <ListingPhotoImage
+                          uri={photo.url}
                           style={styles.galleryThumbImg}
                           contentFit="cover"
                         />
@@ -778,7 +832,7 @@ export function ListingDetailWeb({ listingId }: Props) {
               onSave={() => toggleSaved.mutate(listing)}
               onShare={() => void shareLink()}
               onWhatsApp={inquiry.open}
-              onCall={() => void Linking.openURL(`tel:${callPhone}`)}
+              onCall={() => void Linking.openURL(`tel:${callPhone}`).catch(() => {})}
               reported={Boolean(reported.data)}
               onReport={() => setReportOpen(true)}
               canReport={session?.role !== "poster"}
@@ -798,8 +852,8 @@ export function ListingDetailWeb({ listingId }: Props) {
             <Ionicons name="close" size={designSize(26)} color="#fff" />
           </Pressable>
           {currentPhotos[activePhotoIndex] ? (
-            <Image
-              source={{ uri: currentPhotos[activePhotoIndex].url }}
+            <ListingPhotoImage
+              uri={currentPhotos[activePhotoIndex].url}
               style={styles.lightboxImg}
               contentFit="contain"
             />

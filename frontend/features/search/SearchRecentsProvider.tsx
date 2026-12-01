@@ -3,6 +3,8 @@ import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 
 import { SearchRecentsContext } from './useSearchRecents';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOptionalAuthSession } from '@/features/auth/AuthSessionProvider';
+import { useNetwork } from '@/features/network/NetworkProvider';
+import { classifyRequestError } from '@/lib/networkError';
 import { Platform } from 'react-native';
 import { api,API_BASE_URL } from '@/lib/api';
 import { prependRecent, RECENT_SEARCH_KEY } from './recentSearches';
@@ -17,6 +19,7 @@ function serial<T>(scope:string,work:()=>Promise<T>):Promise<T> {
 }
 function useSearchRecentsState() {
   const auth=useOptionalAuthSession();
+  const { isOnline, reportOfflineFailure } = useNetwork();
   const userId=auth?.isSignedIn?(auth.user?.id??auth.session?.userId):null;
   const pending=auth?.isLoading||Boolean(auth?.hasClerkSession&&!userId);
   const scope=pending?'pending':userId?`account:${userId}`:'guest';
@@ -69,14 +72,23 @@ function useSearchRecentsState() {
     deferred.current=[];
     if(scope==='pending')return;
     const signal=active.current.controller.signal,clearVersion=++version.current;
+    const previous=client.getQueryData<SearchSuggestion[]>(key)??[];
     void client.cancelQueries({queryKey:key,exact:true},{revert:false});
     client.setQueryData(key,[]);
     return serial(scope,async()=>{
       if(signal.aborted||active.current.scope!==scope)return;
       if(userId)await api.delete('/api/search/recents',{signal});else {const persisted=await writeGuestRecents([]);if(active.current.scope===scope)setPersistenceError(!persisted);}
       if(!signal.aborted&&active.current.scope===scope&&version.current===clearVersion)client.setQueryData(key,[]);
+    }).catch(error=>{
+      searchDebug('provider.clear.error',{scope,...searchDebugError(error)});
+      if(!signal.aborted&&active.current.scope===scope&&version.current===clearVersion){
+        client.setQueryData(key,previous);
+      }
+      if(classifyRequestError(error,isOnline)==='offline'){
+        reportOfflineFailure({force:true});
+      }
     });
-  },[scope,userId,client]);
+  },[scope,userId,client,isOnline,reportOfflineFailure]);
   useEffect(()=>{searchDebug('provider.state',{scope,pending,apiBaseUrl:API_BASE_URL,items:query.data??[],isError:query.isError,persistenceError});},[scope,pending,query.data,query.isError,persistenceError]);
   useEffect(()=>{searchDebug('provider.mount',{apiBaseUrl:API_BASE_URL});return()=>searchDebug('provider.unmount');},[]);
   return {providerReady:true,items:scope==='pending'?[]:query.data??[],remember,clear,isError:query.isError,persistenceError:scope==='guest'&&persistenceError,retry:()=>{if(scope!=='pending')return query.refetch();}};

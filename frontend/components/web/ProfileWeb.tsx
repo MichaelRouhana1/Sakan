@@ -20,11 +20,16 @@ import { ProfileModePill, type ProfileMode } from "@/components/profile/ProfileM
 import { InstitutionCampusPicker } from "@/components/auth/InstitutionCampusPicker";
 import { StudentlyAuthModal } from "@/components/auth/StudentlyAuthModal";
 import { LText } from "@/components/lister/Typography";
+import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
+import { ProfileSkeleton } from "@/components/network/SkeletonPulse";
 import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
+import { useNetwork } from "@/features/network/NetworkProvider";
+import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { useSavedListings } from "@/features/saved/useSavedListings";
 import { api } from "@/lib/api";
+import { classifyRequestError } from "@/lib/networkError";
 import { formatFreshUsd } from "@/lib/format";
 import { listingCardTitle } from "@/lib/listingCardMeta";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
@@ -84,18 +89,38 @@ const profileCss = desktopCssLengths(PROFILE_CSS);
 export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  const { isSignedIn, hasClerkSession, isLoading: authLoading, user, logout, refreshUser } =
-    useAuthSession();
+  const {
+    isSignedIn,
+    hasClerkSession,
+    isLoading: authLoading,
+    user,
+    userError,
+    userFetchStatus,
+    logout,
+    refreshUser,
+    syncWithBackend,
+  } = useAuthSession();
   const { user: clerkUser } = useUser();
   const saved = useSavedListings();
+  const profileConnection = useConnectionLoadState({
+    enabled: hasClerkSession,
+    isLoading: authLoading || (hasClerkSession && !user && userFetchStatus !== "idle"),
+    isError: Boolean(userError) && !user,
+    error: userError,
+    fetchStatus: userFetchStatus,
+    hasData: Boolean(user),
+    onRetry: () => syncWithBackend().catch(() => null),
+  });
   const width = useLayoutWidth();
   const compact = width < 640;
   const mobile = width < 768;
   const stacked = width < 900;
 
+  const { isOnline, isOffline, reportOfflineFailure } = useNetwork();
   const [authOpen, setAuthOpen] = useState(false);
   const [campusOpen, setCampusOpen] = useState(false);
   const [campusSaving, setCampusSaving] = useState(false);
+  const [campusError, setCampusError] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     if (typeof document === "undefined") return;
@@ -112,7 +137,7 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
   }, []);
 
   useEffect(() => {
-    if (isSignedIn) void refreshUser();
+    if (isSignedIn) void refreshUser().catch(() => {});
   }, [isSignedIn, refreshUser]);
 
   const requireAuth = (action: () => void) => {
@@ -129,10 +154,29 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
   const ledeEmail =
     clerkUser?.primaryEmailAddress?.emailAddress || user?.email;
 
-  if (authLoading) {
+  if (profileConnection.phase === "skeleton" || (authLoading && !user && !hasClerkSession)) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={Studently.color.primary} size="large" />
+      <View nativeID="studently-profile" style={[styles.page, mobile && styles.pageMobile]}>
+        <ProfileSkeleton />
+      </View>
+    );
+  }
+
+  if (
+    profileConnection.phase === "offline_error" ||
+    profileConnection.phase === "server_error" ||
+    profileConnection.phase === "client_error"
+  ) {
+    return (
+      <View nativeID="studently-profile" style={[styles.page, mobile && styles.pageMobile]}>
+        <ConnectionErrorState
+          variant={
+            profileConnection.phase === "offline_error"
+              ? "offline"
+              : "server_error"
+          }
+          onAction={() => void profileConnection.handleRetry()}
+        />
       </View>
     );
   }
@@ -385,7 +429,7 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
         <Pressable
           accessibilityRole="link"
           accessibilityLabel="Help and support"
-          onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
+          onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => {})}
           style={({ pressed, hovered }: PressState) => [
             styles.col,
             stacked && styles.colCompact,
@@ -440,7 +484,7 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
             <LText
               variant="caption"
               style={{ color: Studently.color.primary, textDecorationLine: "underline" }}
-              onPress={() => void Linking.openURL("https://data.humdata.org/dataset/cod-ab-lbn")}
+              onPress={() => void Linking.openURL("https://data.humdata.org/dataset/cod-ab-lbn").catch(() => {})}
             >
               UN OCHA / HDX COD-AB
             </LText>{" "}
@@ -448,7 +492,7 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
             <LText
               variant="caption"
               style={{ color: Studently.color.primary, textDecorationLine: "underline" }}
-              onPress={() => void Linking.openURL("https://www.geonames.org/")}
+              onPress={() => void Linking.openURL("https://www.geonames.org/").catch(() => {})}
             >
               GeoNames
             </LText>
@@ -456,7 +500,7 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
             <LText
               variant="caption"
               style={{ color: Studently.color.primary, textDecorationLine: "underline" }}
-              onPress={() => void Linking.openURL("https://creativecommons.org/licenses/by/4.0/")}
+              onPress={() => void Linking.openURL("https://creativecommons.org/licenses/by/4.0/").catch(() => {})}
             >
               CC BY 4.0
             </LText>
@@ -467,22 +511,32 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
       </View>
 
       {isSignedIn || hasClerkSession ? (
-        <Pressable
-          onPress={() => void logout()}
-          accessibilityRole="button"
-          accessibilityLabel="Log out"
-          style={({ pressed, hovered }: PressState) => [
-            styles.signOut,
-            (hovered || pressed) && styles.signOutHover,
-          ]}
-        >
-          <Ionicons
-            name="log-out-outline"
-            size={designSize(16)}
-            color={Studently.color.danger}
-          />
-          <LText style={styles.signOutText}>Log out</LText>
-        </Pressable>
+        <View style={styles.signOutWrap}>
+          <Pressable
+            onPress={() => void logout()}
+            disabled={isOffline}
+            accessibilityRole="button"
+            accessibilityLabel={isOffline ? "Log out, unavailable while offline" : "Log out"}
+            accessibilityState={{ disabled: isOffline }}
+            style={({ pressed, hovered }: PressState) => [
+              styles.signOut,
+              !isOffline && (hovered || pressed) && styles.signOutHover,
+              isOffline && styles.signOutDisabled,
+            ]}
+          >
+            <Ionicons
+              name="log-out-outline"
+              size={designSize(16)}
+              color={Studently.color.danger}
+            />
+            <LText style={styles.signOutText}>Log out</LText>
+          </Pressable>
+          {isOffline ? (
+            <LText variant="caption" tone="muted" testID="profile-logout-offline-hint">
+              Connect to log out
+            </LText>
+          ) : null}
+        </View>
       ) : null}
 
       <StudentlyAuthModal
@@ -526,10 +580,28 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
               contentContainerStyle={styles.dialogBody}
               showsVerticalScrollIndicator={false}
             >
+              {campusError ? (
+                <View style={styles.campusErrorBanner} accessibilityRole="alert">
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={designSize(16)}
+                    color={Studently.color.danger}
+                  />
+                  <LText variant="caption" tone="danger" style={styles.campusErrorText}>
+                    {campusError}
+                  </LText>
+                </View>
+              ) : null}
               {campusOpen ? (
                 <InstitutionCampusPicker
                   selectedCampusId={user?.campusId ?? null}
                   onSelectCampus={async (campusRow) => {
+                    if (isOffline) {
+                      setCampusError("You’re offline. Connect to change your campus.");
+                      reportOfflineFailure({ force: true });
+                      return;
+                    }
+                    setCampusError(null);
                     setCampusSaving(true);
                     try {
                       await api.patch<{ data: User }>("/api/users/me/campus", {
@@ -537,6 +609,13 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
                       });
                       await refreshUser();
                       setCampusOpen(false);
+                    } catch (err) {
+                      if (classifyRequestError(err, isOnline) === "offline") {
+                        setCampusError("You’re offline. Connect to change your campus.");
+                        reportOfflineFailure({ force: true });
+                      } else {
+                        setCampusError("Couldn’t update your campus. Please try again.");
+                      }
                     } finally {
                       setCampusSaving(false);
                     }
@@ -862,6 +941,12 @@ const baseStyles = StyleSheet.create({
     lineHeight: 22,
     maxWidth: 280,
   },
+  signOutWrap: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
   signOut: {
     alignSelf: "flex-start",
     flexDirection: "row",
@@ -874,10 +959,27 @@ const baseStyles = StyleSheet.create({
   signOutHover: {
     opacity: 0.72,
   },
+  signOutDisabled: {
+    opacity: 0.45,
+    cursor: "not-allowed" as unknown as "pointer",
+  },
   signOutText: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 14,
     color: Studently.color.danger,
+  },
+  campusErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: Studently.color.dangerSoft,
+    marginBottom: 12,
+  },
+  campusErrorText: {
+    flex: 1,
   },
   dialogRoot: {
     flex: 1,
