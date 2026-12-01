@@ -114,6 +114,8 @@ function ClerkBackedMobileDeviceHistory({
   );
 }
 
+const INITIAL_VISIBLE_SESSIONS = 5;
+
 function DeviceHistoryMobileView({
   variant,
   state,
@@ -124,6 +126,7 @@ function DeviceHistoryMobileView({
   onLoggedOut?: (toastMessage: string) => void;
 }) {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const {
     status,
     sessions,
@@ -158,6 +161,11 @@ function DeviceHistoryMobileView({
 
   const isInline = variant === "inline";
   const otherCount = sessions.filter((s) => !s.isCurrent).length;
+  const hasOverflow = sessions.length > INITIAL_VISIBLE_SESSIONS;
+  const visibleSessions = expanded
+    ? sessions
+    : sessions.slice(0, INITIAL_VISIBLE_SESSIONS);
+  const hiddenCount = sessions.length - visibleSessions.length;
 
   return (
     <View
@@ -269,8 +277,8 @@ function DeviceHistoryMobileView({
 
       {status === "ready" ? (
         <View style={styles.sectionRuleTop}>
-          {sessions.map((item, idx) => {
-            const isLast = idx === sessions.length - 1;
+          {visibleSessions.map((item, idx) => {
+            const isLast = idx === visibleSessions.length - 1;
             const isConfirming = confirmingId === item.id;
             const isRevoking = revokingId === item.id;
             const anyRevoking = revokingId !== null;
@@ -394,6 +402,36 @@ function DeviceHistoryMobileView({
               </View>
             );
           })}
+
+          {hasOverflow ? (
+            <Pressable
+              onPress={() => {
+                hapticSelection();
+                setExpanded((prev) => !prev);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={
+                expanded
+                  ? "Show fewer devices"
+                  : `Show ${hiddenCount} more ${hiddenCount === 1 ? "device" : "devices"}`
+              }
+              style={({ pressed }) => [
+                styles.expandBtn,
+                pressed && styles.expandBtnPressed,
+              ]}
+            >
+              <Text style={styles.expandBtnText}>
+                {expanded
+                  ? "Show fewer"
+                  : `Show ${hiddenCount} more ${hiddenCount === 1 ? "device" : "devices"}`}
+              </Text>
+              <Ionicons
+                name={expanded ? "chevron-up" : "chevron-down"}
+                size={16}
+                color={SURFACE.ink}
+              />
+            </Pressable>
+          ) : null}
 
           {otherCount === 0 ? (
             <Text style={styles.onlyDeviceNote}>
@@ -618,6 +656,25 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: SURFACE.faint,
     paddingTop: 12,
+  },
+  expandBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 44,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: SURFACE.divider,
+    paddingVertical: 10,
+  },
+  expandBtnPressed: {
+    backgroundColor: SURFACE.pressed,
+  },
+  expandBtnText: {
+    fontFamily: Studently.type.bodySemi,
+    fontSize: 14,
+    lineHeight: 20,
+    color: SURFACE.ink,
   },
   errorBanner: {
     flexDirection: "row",

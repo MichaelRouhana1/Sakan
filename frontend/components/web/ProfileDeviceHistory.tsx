@@ -71,6 +71,8 @@ function ClerkBackedDesktopDeviceHistory({ stacked }: { stacked: boolean }) {
   return <ProfileDeviceHistoryView stacked={stacked} state={state} />;
 }
 
+const INITIAL_VISIBLE_SESSIONS = 5;
+
 function ProfileDeviceHistoryView({
   stacked,
   state,
@@ -81,6 +83,7 @@ function ProfileDeviceHistoryView({
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   const {
     status,
@@ -123,6 +126,11 @@ function ProfileDeviceHistoryView({
   };
 
   const otherCount = sessions.filter((s) => !s.isCurrent).length;
+  const hasOverflow = sessions.length > INITIAL_VISIBLE_SESSIONS;
+  const visibleSessions = expanded
+    ? sessions
+    : sessions.slice(0, INITIAL_VISIBLE_SESSIONS);
+  const hiddenCount = sessions.length - visibleSessions.length;
 
   return (
     <View style={styles.wrap} testID="device-history-desktop">
@@ -282,8 +290,11 @@ function ProfileDeviceHistoryView({
 
         {status === "ready" ? (
           <>
-            {sessions.map((item, idx) => {
-              const isLast = idx === sessions.length - 1 && otherCount > 0;
+            {visibleSessions.map((item, idx) => {
+              const isLast =
+                idx === visibleSessions.length - 1 &&
+                otherCount > 0 &&
+                !hasOverflow;
               const isConfirming = confirmingId === item.id;
               const isRevoking = revokingId === item.id;
               const anyRevoking = revokingId !== null;
@@ -306,6 +317,33 @@ function ProfileDeviceHistoryView({
                 />
               );
             })}
+
+            {hasOverflow ? (
+              <Pressable
+                onPress={() => setExpanded((prev) => !prev)}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  expanded
+                    ? "Show fewer devices"
+                    : `Show ${hiddenCount} more ${hiddenCount === 1 ? "device" : "devices"}`
+                }
+                style={({ pressed, hovered }: PressState) => [
+                  styles.expandRow,
+                  (hovered || pressed) && styles.rowHover,
+                ]}
+              >
+                <LText style={styles.expandText}>
+                  {expanded
+                    ? "Show fewer devices"
+                    : `Show ${hiddenCount} more ${hiddenCount === 1 ? "device" : "devices"}`}
+                </LText>
+                <Ionicons
+                  name={expanded ? "chevron-up" : "chevron-down"}
+                  size={designSize(15)}
+                  color={Studently.color.ink}
+                />
+              </Pressable>
+            ) : null}
 
             {otherCount === 0 ? (
               <View style={styles.reassuranceRow}>
@@ -860,6 +898,21 @@ const baseStyles = StyleSheet.create({
     gap: 8,
     paddingVertical: 14,
     paddingHorizontal: 20,
+  },
+  expandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 13,
+    paddingHorizontal: 20,
+    cursor: "pointer",
+  },
+  expandText: {
+    fontFamily: Studently.type.bodySemi,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Studently.color.ink,
   },
   stateRow: {
     flexDirection: "row",

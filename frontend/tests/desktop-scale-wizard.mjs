@@ -23,11 +23,11 @@ const steps = [
   ["02-location", "location", "Where is your place?"],
   ["03-utilities", "utilities", "The everyday essentials."],
   ["04-rules", "rules", "Set the house rules."],
-  ["05-building-photos", "building-photos", "A first look at the building."],
-  ["06-layout", "layout", "A space of their own."],
-  ["07-unit-photos", "photos", "Show this unit."],
-  ["08-rent", "rent", "Set the rent and terms."],
-  ["09-copy", "copy", "Give this unit a story."],
+  ["05-layout", "layout", "A space of their own."],
+  ["06-photos", "photos", "Show off the place."],
+  ["07-rent", "rent", "Set the rent and terms."],
+  ["08-copy", "copy", "Give this unit a story."],
+  ["09-card", "card", "Customize how your card looks."],
   ["10-another", "another", "Add another unit?"],
   ["11-review", "review", "One place. Ready to share."],
 ].filter((step) => !only || only.includes(step[1]) || only.includes(step[0]));
@@ -80,7 +80,7 @@ async function contentHeight(page) {
       }
     }
     const screen = document.querySelector('[data-testid^="screen-"]');
-    const labels = ["Next", "Skip for now", "Finish unit", "Done — review units", "Publish", "Publish all"];
+    const labels = ["Next", "Finish unit", "Done — review units", "Publish", "Publish all"];
     const next = [...document.querySelectorAll("button, [role='button'], div")].find((el) => el.childElementCount === 0 && labels.includes(el.textContent.trim()));
     const bottoms = [screen, next].filter(Boolean).map((el) => el.getBoundingClientRect().bottom);
     return Math.ceil(Math.max(...bottoms, 700) + 28);
@@ -183,6 +183,11 @@ try {
           await view.setViewportSize({ width: view.viewportSize().width, height: 1200 });
           await view.goto(`${base}/create?draftId=${created.id}`, { timeout: 120000, waitUntil: "domcontentloaded" });
           await expect(view.getByTestId(`screen-${screen}`)).toBeVisible({ timeout: 90000 });
+          if (screen === "photos") {
+            await expect(view.getByTestId("desktop-scale-toggle")).toBeVisible();
+            await expect(view.getByTestId("photo-examples-trigger")).toHaveCount(1);
+            await expect(view.locator("[data-photo-drop]")).toHaveCount(2);
+          }
           if (screen === "review") {
             await view.waitForFunction(() => !document.body.innerText.includes("Checking credit total"), null, { timeout: 15000 }).catch(() => {});
           }

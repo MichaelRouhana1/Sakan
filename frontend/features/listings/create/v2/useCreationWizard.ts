@@ -8,7 +8,7 @@ import { eventId } from '@/features/promotions/activity';
 import { useAuthSession } from '@/features/auth/AuthSessionProvider';
 import { placeToDraft } from '../placeToDraft';
 import { mapDraftToBody } from '../mapDraftToBody';
-import { ensureWizardUnit, formDraft, newWizard, persistable, reduceWizard, type Action, type WizardV2Draft } from './model';
+import { ensureWizardUnit, formDraft, newWizard, persistable, reduceWizard, restoreWizard, type Action, type WizardV2Draft } from './model';
 
 export type PublishedResult = { placeId: string; listingIds: string[]; credits: number[]; total: number };
 export type CreationDraftRecord = { id: string; revision: number; status: 'active' | 'published' | 'discarded'; payload: WizardV2Draft; result: PublishedResult | null; updatedAt: string };
@@ -39,6 +39,7 @@ export function useCreationWizard({ userId, draftId, placeId, fresh = false }: {
     for (const key of [CREATION_DRAFTS_KEY, ['listings'], ['credits'], ['publish-quote']]) void client.invalidateQueries({ queryKey: key });
   }, [client]);
   const apply = useCallback((row: CreationDraftRecord) => {
+    row = { ...row, payload: restoreWizard(row.payload) };
     stored.current = row;
     const payload = row.status === 'published' ? { ...row.payload, position: { ...row.payload.position, screen: 'success' as const } } : row.payload;
     current.current = payload; dirty.current = false;

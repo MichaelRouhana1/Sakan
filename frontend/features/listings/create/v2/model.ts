@@ -3,7 +3,7 @@ import type { DraftPhoto } from '@/components/listings/PhotoPickerGrid';
 import { COPY_TITLE_MAX, isPhotoReady, stepFieldErrors } from '../validators';
 import { nextParkingIncludedInRent } from '../parkingIncluded';
 
-export const PLACE_SCREENS = ['place-type', 'location', 'utilities', 'rules', 'building-photos'] as const;
+export const PLACE_SCREENS = ['place-type', 'location', 'utilities', 'rules'] as const;
 export const UNIT_SCREENS = ['layout', 'photos', 'rent', 'copy', 'card'] as const;
 export type PlaceScreen = typeof PLACE_SCREENS[number];
 export type UnitScreen = typeof UNIT_SCREENS[number];
@@ -47,6 +47,25 @@ export function ensureWizardUnit(state: WizardV2Draft): WizardV2Draft {
   return { ...state, units: [{ id, data: unitData(), finished: false }], position: { ...state.position, unitId: id } };
 }
 
+type SavedPosition = { screen: Screen | 'building-photos'; unitId: string };
+type SavedWizard = Omit<WizardV2Draft, 'position' | 'returnTo' | 'completedPlace'> & {
+  position: SavedPosition;
+  returnTo: SavedPosition | null;
+  completedPlace: (PlaceScreen | 'building-photos')[];
+};
+
+export function restoreWizard(saved: SavedWizard): WizardV2Draft {
+  const restorePosition = ({ screen, unitId }: SavedPosition): Position =>
+    screen === 'building-photos' ? { screen: 'photos', unitId: saved.units[0]?.id ?? unitId } : { screen, unitId };
+  const restored = {
+    ...saved,
+    position: restorePosition(saved.position),
+    returnTo: saved.returnTo && restorePosition(saved.returnTo),
+    completedPlace: saved.completedPlace.filter(step => step !== 'building-photos'),
+  };
+  return saved.position.screen === 'building-photos' ? ensureWizardUnit(restored) : restored;
+}
+
 export function newWizard(unitId: string, placeId?: string): WizardV2Draft {
   return { version: 2, place: { id: placeId, kind: null, data: {}, photos: [] }, contact: {},
     units: [{ id: unitId, data: unitData(), finished: false }],
@@ -75,19 +94,22 @@ export function unitComplete(state: WizardV2Draft, unit: Unit): boolean {
 export function placeErrors(state: WizardV2Draft, screen: PlaceScreen): string[] {
   if (state.place.id) return [];
   if (screen === 'place-type') return state.place.kind ? [] : ['Choose an apartment or building'];
-  if (screen === 'building-photos') return state.place.photos.length > 15 || state.place.photos.some(p => !isPhotoReady(p)) ? ['sharedPhotos'] : [];
   return stepFieldErrors(formDraft(state), { location: 1, utilities: 3, rules: 4 }[screen], true);
 }
 export function screenErrors(state: WizardV2Draft): string[] {
   const screen = state.position.screen;
   if (PLACE_SCREENS.includes(screen as PlaceScreen)) return placeErrors(state, screen as PlaceScreen);
-  if (screen === 'card') return UNIT_SCREENS.flatMap(s => unitErrors(state, state.position.unitId, s));
+  const sharedErrors = !state.place.id && (state.place.photos.length > 15 || state.place.photos.some(p => !isPhotoReady(p)))
+    ? ['sharedPhotos'] : [];
+  if (screen === 'photos') return [...unitErrors(state, state.position.unitId, screen), ...sharedErrors];
+  if (screen === 'card') return [...UNIT_SCREENS.flatMap(s => unitErrors(state, state.position.unitId, s)), ...sharedErrors];
   if (UNIT_SCREENS.includes(screen as UnitScreen)) return unitErrors(state, state.position.unitId, screen as UnitScreen);
-  if (screen === 'another') return state.units.flatMap((u, i) => {
+  if (screen === 'another') return [...sharedErrors, ...state.units.flatMap((u, i) => {
     const errors = UNIT_SCREENS.flatMap(s => unitErrors(state, u.id, s));
     return !errors.length && !u.finished ? [`Finish Unit ${i + 1} before reviewing`] : errors;
-  });
+  })];
   if (screen === 'review') return [
+    ...sharedErrors,
     ...(state.units.length ? [] : ['Add at least one unit']),
     ...PLACE_SCREENS.flatMap(s => placeErrors(state, s)),
     ...state.units.flatMap((u, i) => UNIT_SCREENS.flatMap(s => unitErrors(state, u.id, s)).map(e => `Unit ${i + 1}: ${e}`)),
@@ -164,7 +186,7 @@ export function reduceWizard(state: WizardV2Draft, action: Action): WizardV2Draf
       }
       const unitIndex = state.units.findIndex(u => u.id === state.position.unitId);
       if (ui === 0 && unitIndex > 0) return { ...state, position: { screen: 'another', unitId: state.units[unitIndex - 1].id } };
-      if (ui === 0 && !state.place.id) return { ...state, position: { ...state.position, screen: 'building-photos' } };
+      if (ui === 0 && !state.place.id) return { ...state, position: { ...state.position, screen: 'rules' } };
       return state;
     }
     case 'add': {

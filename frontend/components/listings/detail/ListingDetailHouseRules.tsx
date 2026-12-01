@@ -2,6 +2,11 @@ import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import {
+  CigaretteIcon,
+  OrganicCheckIcon,
+  OrganicCrossIcon,
+} from "@/components/icons/HouseRuleIcons";
 import { LText } from "@/components/lister/Typography";
 import {
   listingDetailChrome as chrome,
@@ -17,6 +22,27 @@ type Props = {
 
 type Row = { title: string; body: string };
 const STANDARD_RULES = ["smoking", "pets", "overnight guests"];
+
+function RuleTitleIcon({ title, size }: { title: string; size: number }) {
+  const key = title.toLowerCase();
+  const color = Studently.color.inkMuted;
+  if (key.includes("smoking")) {
+    return <CigaretteIcon size={size} color={color} />;
+  }
+  if (key.includes("pet")) {
+    return <Ionicons name="paw-outline" size={size} color={color} />;
+  }
+  if (key.includes("guest")) {
+    return <Ionicons name="people-outline" size={size} color={color} />;
+  }
+  if (key.includes("quiet")) {
+    return <Ionicons name="moon-outline" size={size} color={color} />;
+  }
+  if (key.includes("cancel")) {
+    return <Ionicons name="calendar-outline" size={size} color={color} />;
+  }
+  return <Ionicons name="document-text-outline" size={size} color={color} />;
+}
 
 export function ListingDetailHouseRules({
   houseRules,
@@ -92,7 +118,10 @@ export function ListingDetailHouseRules({
             {column.map((row, rowIndex) => {
               const i = row.index;
               const expanded = Boolean(open[i]);
-              const long = row.body.length > 90;
+              const normalized = row.body.trim().toLowerCase();
+              const isYes = normalized === "yes";
+              const isNo = normalized === "no";
+              const long = !isYes && !isNo && row.body.length > 90;
               const preview =
                 !expanded && long ? `${row.body.slice(0, 90).trim()}…` : row.body;
               return (
@@ -100,16 +129,32 @@ export function ListingDetailHouseRules({
                   key={`${row.title}-${i}`}
                   style={[styles.row, rowIndex > 0 && styles.rowBorder]}
                 >
-                  <Ionicons
-                    name="checkmark-circle-outline"
-                    size={designSize(18)}
-                    color={Studently.color.primary}
-                  />
-                  <View style={{ flex: 1, gap: 4 }}>
+                  <View style={styles.titleRow}>
+                    <RuleTitleIcon title={row.title} size={designSize(18)} />
                     <LText variant="subtitle">{row.title}</LText>
-                    <LText variant="caption" tone="muted">
-                      {preview}
-                    </LText>
+                  </View>
+                  <View style={styles.bodyWrap}>
+                    {isYes ? (
+                      <View
+                        testID="house-rule-yes"
+                        accessibilityLabel="Yes"
+                        style={styles.markWrap}
+                      >
+                        <OrganicCheckIcon size={designSize(22)} />
+                      </View>
+                    ) : isNo ? (
+                      <View
+                        testID="house-rule-no"
+                        accessibilityLabel="No"
+                        style={styles.markWrap}
+                      >
+                        <OrganicCrossIcon size={designSize(22)} />
+                      </View>
+                    ) : (
+                      <LText variant="caption" tone="muted">
+                        {preview}
+                      </LText>
+                    )}
                     {long ? (
                       <Pressable
                         accessibilityRole="button"
@@ -146,10 +191,21 @@ const baseStyles = StyleSheet.create({
     borderLeftColor: Studently.color.border,
   },
   row: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
+    gap: 6,
     paddingVertical: 12,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  bodyWrap: {
+    paddingLeft: 26,
+    gap: 4,
+  },
+  markWrap: {
+    alignSelf: "flex-start",
+    paddingTop: 1,
   },
   rowBorder: {
     borderTopWidth: StyleSheet.hairlineWidth,

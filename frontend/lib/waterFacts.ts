@@ -43,6 +43,5 @@ export function waterFactChips(input: {
   if (sources.includes("tank_delivery")) chips.push("citerne");
   if (input.hotWater === "always") chips.push("hot water: always");
   if (input.hotWater === "state_power") chips.push("hot water: only with state power (كهرباء الدولة)");
-  if (input.waterBillIncluded) chips.push("water bill included");
   return chips;
 }

@@ -4,7 +4,6 @@ import { PlaceListingIntro } from '@/components/listings/detail/PlaceDetailSecti
 import { elevatorStatus, placeExtras } from '@/lib/listingDetailDisplay';
 import { DETAIL_SIDE_WIDTH, DETAIL_HERO_HEIGHT, DETAIL_GALLERY_GAP, DETAIL_COLUMN_GAP, DETAIL_THUMBS_WIDTH } from "@/lib/listingPhotoFrames";
 import { WhatsAppInquirySheet } from "@/components/listings/detail/WhatsAppInquirySheet";
-import { PowerFactChip, WaterFactChips } from "@/components/listings/WaterFactChips";
 import { useWhatsAppInquiry } from "@/features/listings/useWhatsAppInquiry";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -27,7 +26,13 @@ import { LText } from "@/components/lister/Typography";
 import { CoincidentListingsSection } from "@/components/listings/CoincidentListingsSection";
 import { ListingListRatingDisplay } from "@/components/listings/ListingRatingBadge";
 import { ListingDetailAbout } from "@/components/listings/detail/ListingDetailAbout";
-import { RentInclusionLines } from "@/components/listings/detail/RentInclusionLines";
+import {
+  UtilityBillingTag,
+  UtilityOtherCostsRow,
+} from "@/components/listings/detail/UtilityBillingTag";
+import { UtilityInfoPopover } from "@/components/listings/detail/UtilityInfoPopover";
+import { resolveListingUtilityBilling } from "@/lib/rentInclusion";
+import { resolveListingUtilityDetails } from "@/lib/utilityDetails";
 import {
   ListingDetailAmenities,
   listingAmenityLabels,
@@ -48,7 +53,6 @@ import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { openListingEdit } from "@/features/listings/edit/openListingEdit";
 import { WEB_NAV_HEIGHT } from "@/constants/webLayout";
-import { formatWindowsSummary } from "@/lib/electricityCuts";
 import { formatFreshUsd } from "@/lib/format";
 import { scrollToListingSection } from "@/lib/scrollToListingSection";
 import {
@@ -251,38 +255,8 @@ export function ListingDetailWeb({ listingId }: Props) {
   const elec =
     listing.infrastructure?.electricity.status ?? listing.electricity;
   const water = listing.infrastructure?.water.status ?? listing.water;
-  const wifiLabel = listing.infrastructure?.internet.hasFiber
-    ? `Fiber${
-        listing.infrastructure.internet.speedMbps
-          ? ` ${listing.infrastructure.internet.speedMbps} Mbps`
-          : ""
-      }`
-    : listing.wifiIncluded
-      ? "Wi‑Fi included"
-      : "Ask about Wi‑Fi";
-  const upsHours =
-    listing.infrastructure?.internet.routerUpsHours ??
-    (listing.routerUps ? 8 : null);
-  const elecNote =
-    elec === "scheduled_cuts"
-      ? [
-          formatWindowsSummary(
-            listing.electricityCutWindows ??
-              listing.infrastructure?.electricity.windows ??
-              [],
-          ),
-          listing.electricityHoursOn != null
-            ? `${listing.electricityHoursOn}/24h with power`
-            : listing.infrastructure?.electricity.hoursOn != null
-              ? `${listing.infrastructure.electricity.hoursOn}/24h with power`
-              : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : listing.infrastructure?.electricity.generatorSpecs ??
-        (listing.generatorAmperes
-          ? `${listing.generatorAmperes}A`
-          : null);
+  const utilityBilling = resolveListingUtilityBilling(listing);
+  const utilityDetails = resolveListingUtilityDetails(listing);
 
   const openPhoto = (index: number) => {
     setActivePhotoIndex(index);
@@ -601,82 +575,89 @@ export function ListingDetailWeb({ listingId }: Props) {
 
           <View nativeID="listing-utilities" testID="listing-utilities" style={[styles.section, styles.anchor, styles.stack]}>
             <View style={styles.sectionHead}>
-              <LText variant="label" style={styles.sectionNumber}>
-                01
-              </LText>
               <LText variant="title" style={styles.sectionTitle}>
                 Utilities on this listing
               </LText>
               <View style={styles.sectionRule} />
             </View>
-            <LText variant="caption" tone="muted" style={styles.sectionLead}>
-              Power, water, internet, and elevator availability for this unit.
-            </LText>
             <View style={styles.utilGrid}>
               <View style={[styles.utilCol, styles.utilColFirst]}>
-                <Ionicons
-                  name="flash-outline"
-                  size={designSize(20)}
-                  color={Studently.color.warning}
-                />
-                <LText variant="label" tone="muted">
-                  Electricity
-                </LText>
+                <View style={styles.utilLabelRow}>
+                  <Ionicons
+                    name="flash-outline"
+                    size={designSize(20)}
+                    color={Studently.color.warning}
+                  />
+                  <LText variant="label" tone="muted">
+                    Electricity
+                  </LText>
+                  <UtilityInfoPopover
+                    title="Electricity details"
+                    items={utilityDetails.electricity}
+                    testID="utility-info-electricity"
+                  />
+                </View>
                 <LText variant="subtitle">{labelElectricity(elec)}</LText>
-                <PowerFactChip listing={listing} />
-                {elecNote ? (
-                  <LText variant="caption" tone="muted">
-                    {elecNote}
-                  </LText>
-                ) : null}
+                <UtilityBillingTag
+                  status={utilityBilling.generator ? "included" : "separate"}
+                  context="Generator fee"
+                  testID="rent-inclusion-generator"
+                />
               </View>
               <View style={styles.utilRule} />
               <View style={styles.utilCol}>
-                <Ionicons name="water-outline" size={designSize(20)} color="#0284C7" />
-                <LText variant="label" tone="muted">
-                  Water
-                </LText>
+                <View style={styles.utilLabelRow}>
+                  <Ionicons name="water-outline" size={designSize(20)} color="#0284C7" />
+                  <LText variant="label" tone="muted">
+                    Water
+                  </LText>
+                  <UtilityInfoPopover
+                    title="Water details"
+                    items={utilityDetails.water}
+                    testID="utility-info-water"
+                  />
+                </View>
                 <LText variant="subtitle">{labelWater(water)}</LText>
-                <WaterFactChips listing={listing} />
-                {listing.infrastructure?.water.notes ? (
-                  <LText variant="caption" tone="muted">
-                    {listing.infrastructure.water.notes}
-                  </LText>
-                ) : null}
+                <UtilityBillingTag
+                  status={utilityBilling.water ? "included" : "separate"}
+                  context="Water bill"
+                  testID="rent-inclusion-water"
+                />
               </View>
               <View style={styles.utilRule} />
               <View style={styles.utilCol}>
-                <Ionicons name="wifi-outline" size={designSize(20)} color="#0F766E" />
-                <LText variant="label" tone="muted">
-                  Internet
-                </LText>
-                <LText variant="subtitle">{wifiLabel}</LText>
-                {upsHours ? (
-                  <LText variant="caption" tone="muted">
-                    Router UPS ~{upsHours}h
+                <View style={styles.utilLabelRow}>
+                  <Ionicons name="wifi-outline" size={designSize(20)} color="#0F766E" />
+                  <LText variant="label" tone="muted">
+                    Internet
                   </LText>
-                ) : null}
+                  <UtilityInfoPopover
+                    title="Internet details"
+                    items={utilityDetails.internet}
+                    testID="utility-info-internet"
+                  />
+                </View>
+                <LText variant="subtitle">{utilityBilling.internet.label}</LText>
+                <UtilityBillingTag
+                  status={utilityBilling.internet.billing}
+                  context="Wi-Fi"
+                  testID="rent-inclusion-wifi"
+                />
               </View>
               <View style={styles.utilRule} />
               <View style={[styles.utilCol, styles.utilColLast]} testID="listing-elevator">
-                <Ionicons name="swap-vertical-outline" size={designSize(20)} color={Studently.color.primary} />
-                <LText variant="label" tone="muted">Elevator</LText>
+                <View style={styles.utilLabelRow}>
+                  <Ionicons name="swap-vertical-outline" size={designSize(20)} color={Studently.color.primary} />
+                  <LText variant="label" tone="muted">Elevator</LText>
+                </View>
                 <LText variant="subtitle">{elevatorStatus(listing)}</LText>
               </View>
             </View>
-            <View style={styles.inclusion}>
-              <RentInclusionLines listing={listing} />
-            </View>
+            <UtilityOtherCostsRow
+              items={utilityBilling.otherCosts}
+              variant="web"
+            />
           </View>
-
-          {hasNearbyCampuses ? (
-            <View nativeID="listing-campus" style={[styles.anchor, styles.stackRoomy]}>
-              <ListingNearbyCampuses
-                listing={listing}
-                onViewMap={hasPin ? jumpToMap : undefined}
-              />
-            </View>
-          ) : null}
 
           {hasRooms ? (
             <View nativeID="listing-unit" style={[styles.anchor, styles.stackRoomy]}>
@@ -715,6 +696,15 @@ export function ListingDetailWeb({ listingId }: Props) {
                 houseRules={listing.houseRules}
                 cancellationPolicy={listing.cancellationPolicy}
                 variant="web"
+              />
+            </View>
+          ) : null}
+
+          {hasNearbyCampuses ? (
+            <View nativeID="listing-campus" style={[styles.anchor, styles.stackRoomy]}>
+              <ListingNearbyCampuses
+                listing={listing}
+                onViewMap={hasPin ? jumpToMap : undefined}
               />
             </View>
           ) : null}
@@ -1143,12 +1133,6 @@ const baseStyles = StyleSheet.create({
     gap: 12,
     paddingLeft: 24,
   },
-  sectionNumber: {
-    color: Studently.color.primary,
-    fontFamily: Studently.type.bodyBold,
-    letterSpacing: 1,
-    fontSize: 12,
-  },
   sectionTitle: {
     fontFamily: Studently.type.bodyBold,
     fontSize: 20,
@@ -1160,18 +1144,9 @@ const baseStyles = StyleSheet.create({
     height: 1,
     backgroundColor: "#E2E8F0",
   },
-  sectionLead: {
-    lineHeight: 20,
-    marginTop: -4,
-    paddingHorizontal: 24,
-  },
   utilGrid: {
     flexDirection: "row",
     alignItems: "stretch",
-  },
-  inclusion: {
-    paddingHorizontal: 24,
-    paddingTop: 8,
   },
   utilCol: {
     flex: 1,
@@ -1179,6 +1154,12 @@ const baseStyles = StyleSheet.create({
     minWidth: 0,
     paddingVertical: 4,
     paddingHorizontal: 20,
+  },
+  utilLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 22,
   },
   utilColFirst: {
     paddingLeft: 24,

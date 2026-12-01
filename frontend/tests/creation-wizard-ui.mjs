@@ -61,7 +61,7 @@ async function open(p,row){await p.goto(`${base}/create?draftId=${row.id}`,{time
 async function upload(p){
   const bytes=await readFile(path.resolve(root,'../backend/uploads/listings',photoNames[0]));
   const transfer=await p.evaluateHandle(encoded=>{const b=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));const d=new DataTransfer();d.items.add(new File([b],'acceptance-bedroom.jpg',{type:'image/jpeg'}));return d;},bytes.toString('base64'));
-  await p.locator('[data-photo-drop]').dispatchEvent('drop',{dataTransfer:transfer});await transfer.dispose();await expect(p.getByRole('dialog',{name:'Crop photos'})).toBeVisible();await p.getByRole('button',{name:'Save',exact:true}).click();await expect(p.getByRole('dialog',{name:'Crop photos'})).toHaveCount(0);
+  await p.locator('[data-photo-drop]').first().dispatchEvent('drop',{dataTransfer:transfer});await transfer.dispose();await expect(p.getByRole('dialog',{name:'Crop photos'})).toBeVisible();await p.getByRole('button',{name:'Save',exact:true}).click();await expect(p.getByRole('dialog',{name:'Crop photos'})).toHaveCount(0);
 }
 async function uploadThree(p){for(let i=0;i<3;i++)await upload(p);await expect(p.getByText(/3 ready · first image/)).toBeVisible();}
 async function publish(p,label){await expect(p.getByRole('button',{name:label,exact:true})).toBeEnabled();await p.getByRole('button',{name:label,exact:true}).click();await screen(p,'success');}
@@ -78,8 +78,8 @@ try{
     const device=width===375?'mobile':'desktop';const {c,p}=await createContext(width);
     try{
       const row=await create(p,fixture(m,campus.id,api));await open(p,row);
-      const order=['place-type','location','utilities','rules','building-photos','layout','photos','rent','copy','another','review'];
-      for(let i=0;i<9;i++){
+      const order=[...m.PLACE_SCREENS,...m.UNIT_SCREENS,'another'];
+      for(let i=0;i<order.length-1;i++){
         if(order[i]==='utilities'){
           const marker=p.getByTestId('wizard-water-marker');
           await marker.evaluate(el=>{for(let a=el.parentElement;a;a=a.parentElement)if(a.scrollHeight>a.clientHeight+10&&getComputedStyle(a).overflowY==='auto'){a.scrollTop+=el.getBoundingClientRect().top-a.getBoundingClientRect().top-a.clientHeight*.35;return;}});
@@ -87,7 +87,58 @@ try{
           await marker.evaluate(el=>{for(let a=el.parentElement;a;a=a.parentElement)if(a.scrollHeight>a.clientHeight+10&&getComputedStyle(a).overflowY==='auto'){a.scrollTop=0;return;}});
           await expect(p.locator('[data-wizard-art-asset]')).toHaveAttribute('data-wizard-art-asset','utilities');
         }
-        await capture(p,`${device}-${String(i+1).padStart(2,'0')}-${order[i]}`);await next(p,order[i],order[i+1],order[i]==='building-photos'?'Skip for now':order[i]==='copy'?'Finish unit':'Next');
+        if(order[i]==='photos'){
+          await expect(p.getByTestId('photo-examples-trigger')).toHaveCount(1);
+          await expect(p.getByRole('heading',{name:'Your room',exact:true})).toBeVisible();
+          const buildingHeading=p.getByRole('heading',{name:'The building',exact:true});
+          const scrollCue=p.getByTestId('wizard-stage').getByRole('button',{name:'Scroll down to building photos'});
+          await expect(p.getByTestId('create-wizard-footer').getByRole('button',{name:'Scroll down to building photos'})).toHaveCount(0);
+          const optional=p.getByRole('button',{name:'Optional building photos'});
+          const tooltip=p.getByRole('tooltip');
+          const buildingHelp='Add up to 15 photos of the entrance, building front, stairs and shared areas. These show on every unit in this building and are never used as a cover.';
+          await expect(buildingHeading).toBeVisible();
+          await expect(p.getByText('Add photos of the room first. Building photos are optional.',{exact:true})).toHaveCount(0);
+          await expect(p.getByText(/Required · Add 3–15 photos/)).toHaveCount(0);
+          await expect(tooltip).toHaveCount(0);
+          await expect(scrollCue).toBeVisible();
+          const cueBox=await scrollCue.boundingBox();
+          const footerBox=await p.getByTestId('create-wizard-footer').boundingBox();
+          assert.ok(cueBox&&footerBox&&cueBox.y+cueBox.height<=footerBox.y,'Scroll cue sits above the footer');
+          await buildingHeading.scrollIntoViewIfNeeded();
+          await expect(scrollCue).toHaveCount(0);
+          await p.getByRole('heading',{name:'Your room',exact:true}).evaluate(el=>{
+            for(let parent=el.parentElement;parent;parent=parent.parentElement){
+              if(getComputedStyle(parent).overflowY==='auto'&&parent.scrollHeight>parent.clientHeight){
+                parent.scrollTop=0;
+                break;
+              }
+            }
+          });
+          await expect(scrollCue).toBeVisible();
+          await scrollCue.click();
+          await expect(scrollCue).toHaveCount(0);
+          if(device==='desktop'){
+            await optional.hover();
+            await expect(tooltip).toHaveText(buildingHelp);
+            await tooltip.hover();
+            await expect(tooltip).toBeVisible();
+            await p.mouse.move(0,0);
+            await expect(tooltip).toHaveCount(0);
+            await p.keyboard.press('Tab');
+            await optional.focus();
+            await expect(tooltip).toHaveText(buildingHelp);
+            await p.keyboard.press('Escape');
+            await expect(tooltip).toHaveCount(0);
+            await expect(optional).toBeFocused();
+          }else{
+            await optional.tap();
+            await expect(tooltip).toHaveText(buildingHelp);
+            await buildingHeading.tap();
+            await expect(tooltip).toHaveCount(0);
+          }
+          await expect(p.locator('[data-photo-drop]')).toHaveCount(2);
+        }
+        await capture(p,`${device}-${String(i+1).padStart(2,'0')}-${order[i]}`);await next(p,order[i],order[i+1],order[i]==='card'?'Finish unit':'Next');
       }
       await capture(p,`${device}-10-another`);await p.reload();await screen(p,'another');
       await p.getByRole('button',{name:'Done — review units',exact:true}).click();await screen(p,'review');await capture(p,`${device}-11-review`);
@@ -98,16 +149,24 @@ try{
       checks.push(`${device}: every screen captured, real one-unit publishing and a second browser recovers the receipt`);
 
       let payload=fixture(m,campus.id,api);payload.completedPlace=[...m.PLACE_SCREENS];payload.units[0].finished=true;payload.position.screen='another';
+      payload.place.photos=photos(api,'building');
       const many=await create(p,payload);await open(p,many);
       for(let n=2;n<=3;n++){
         await p.getByRole('button',{name:'Copy this unit',exact:true}).click();await screen(p,'layout');await capture(p,`${device}-copy-unit-${n}-layout`);
-        await next(p,'layout','photos');await expect(p.locator('[data-photo-tile]')).toHaveCount(0);await capture(p,`${device}-copy-unit-${n}-empty-photos`);await uploadThree(p);
-        await next(p,'photos','rent');await p.getByLabel('Monthly rent in USD').fill(n===2?'750':'850');await next(p,'rent','copy');
+        await next(p,'layout','photos');await expect(p.locator('[data-photo-tile]')).toHaveCount(0);await capture(p,`${device}-copy-unit-${n}-empty-photos`);
+        await expect(p.getByText('Building photos · 3 added')).toBeVisible();
+        await expect(p.locator('[data-photo-drop]')).toHaveCount(1);
+        await expect(p.getByRole('button',{name:'Next',exact:true})).toBeDisabled();
+        await p.getByRole('button',{name:'Edit building photos'}).click();
+        await expect(p.locator('[data-photo-drop]').nth(1).locator('[data-photo-tile]')).toHaveCount(3);
+        await expect(p.getByTestId('photo-examples-trigger')).toHaveCount(1);
+        await uploadThree(p);
+        await next(p,'photos','rent');await p.getByLabel('Monthly rent (USD), whole unit').fill(n===2?'750':'850');await next(p,'rent','copy');
         await expect(p.getByLabel('Listing title')).toHaveValue(/\(copy\)$/);await capture(p,`${device}-copy-unit-${n}-title`);if(n===3)await p.getByLabel('Listing title').fill('Third floor near campus');
-        await next(p,'copy','another','Finish unit');await expect(p.getByTestId('creation-unit-row')).toHaveCount(n);
+        await next(p,'copy','card');await next(p,'card','another','Finish unit');await expect(p.getByTestId('creation-unit-row')).toHaveCount(n);
       }
       await capture(p,`${device}-three-unit-summary`);await p.getByRole('button',{name:'Done — review units',exact:true}).click();await screen(p,'review');
-      await p.getByRole('button',{name:'Edit unit 2',exact:true}).click();await screen(p,'layout');await next(p,'layout','photos');await next(p,'photos','rent');await p.getByLabel('Monthly rent in USD').fill('775');await next(p,'rent','copy');await next(p,'copy','review','Save unit');
+      await p.getByRole('button',{name:'Edit unit 2',exact:true}).click();await screen(p,'layout');await next(p,'layout','photos');await next(p,'photos','rent');await p.getByLabel('Monthly rent (USD), whole unit').fill('775');await next(p,'rent','copy');await next(p,'copy','card');await next(p,'card','review','Save unit');
       await expect(p.getByTestId('creation-unit-row').nth(1)).toContainText('$775');await capture(p,`${device}-three-unit-review`);
       await p.getByRole('button',{name:'Remove unit 3',exact:true}).click();await capture(p,`${device}-remove-confirmation`);await p.getByRole('button',{name:'Keep unit',exact:true}).click();
       await publish(p,'Publish all');await capture(p,`${device}-three-unit-published`);
@@ -120,10 +179,18 @@ try{
       let ex=await apiRequest(p,api,`/api/listings/creation-drafts/${existingId}`);
       ex.payload.units[0].data=fixture(m,campus.id,api).units[0].data;
       ex=await apiRequest(p,api,`/api/listings/creation-drafts/${existingId}`,'PUT',{payload:ex.payload,revision:ex.revision});
-      await open(p,ex);await expect(p.getByRole('button',{name:'Place · existing',exact:true})).toBeDisabled();
-      for(const [i,from,to,label] of [[0,'layout','photos','Next'],[1,'photos','rent','Next'],[2,'rent','copy','Next'],[3,'copy','another','Finish unit']]){await capture(p,`${device}-existing-${i+1}-${from}`);await next(p,from,to,label);}
+      await open(p,ex);if(width>=1024)await expect(p.getByRole('button',{name:'Place · existing',exact:true})).toBeDisabled();
+      for(const [i,from,to,label] of [[0,'layout','photos','Next'],[1,'photos','rent','Next'],[2,'rent','copy','Next'],[3,'copy','card','Next'],[4,'card','another','Finish unit']]){
+        if(from==='photos'){
+          await expect(p.getByRole('heading',{name:'The building',exact:true})).toHaveCount(0);
+          await expect(p.getByRole('button',{name:'Optional building photos'})).toHaveCount(0);
+          await expect(p.getByRole('button',{name:'Scroll down to building photos'})).toHaveCount(0);
+          await expect(p.getByRole('button',{name:'Edit building photos'})).toHaveCount(0);
+          await expect(p.locator('[data-photo-drop]')).toHaveCount(1);
+        }
+        await capture(p,`${device}-existing-${i+1}-${from}`);await next(p,from,to,label);}
       await p.getByRole('button',{name:'Done — review units',exact:true}).click();await screen(p,'review');
-      await p.getByRole('button',{name:'Landlord / owner',exact:true}).click();await p.getByLabel('Contact name').fill('Acceptance Host');await p.getByLabel('Lebanese mobile number 1',{exact:true}).fill('123456');
+      await p.getByRole('button',{name:'Landlord / owner',exact:true}).click();await p.getByLabel('Contact name').fill('Acceptance Host');await p.getByLabel('Phone number 1',{exact:true}).fill('71123456');
       await capture(p,`${device}-existing-review`);await publish(p,'Publish');
       assert.equal((await apiRequest(p,api,`/api/listings/creation-drafts/${ex.id}`)).result.placeId,firstPlace);
       checks.push(`${device}: existing place skips all place screens and publishes only the new unit into the original place`);
@@ -134,10 +201,14 @@ try{
   try{
     let payload=fixture(m,campus.id,api);payload.completedPlace=[...m.PLACE_SCREENS];payload.units[0].finished=true;payload.position.screen='another';
     const row=await create(p,payload);await open(p,row);await p.getByRole('button',{name:'Start blank',exact:true}).click();await screen(p,'layout');
-    await p.getByRole('button',{name:'Next',exact:true}).click();await expect(p.getByRole('alert')).toContainText('Choose a rental type');
-    await p.getByRole('button',{name:'Whole apartment',exact:true}).click();await p.getByRole('button',{name:'Apartment',exact:true}).click();await p.getByRole('button',{name:'Private bathroom',exact:true}).click();await p.getByRole('button',{name:'Fully furnished',exact:true}).click();
-    await next(p,'layout','photos');await uploadThree(p);await next(p,'photos','rent');await expect(p.getByLabel('Monthly rent in USD')).toHaveValue('');await p.getByLabel('Monthly rent in USD').fill('500');await next(p,'rent','copy');
-    await expect(p.getByLabel('Listing title')).toHaveValue('');await p.getByLabel('Listing title').fill('A new apartment from scratch');await p.getByLabel('Listing description').fill('A bright apartment with a comfortable study space and a private bathroom.');await next(p,'copy','another','Finish unit');
+    await p.getByRole('button',{name:'Next',exact:true}).click();await expect(p.getByRole('alert').filter({hasText:/^Choose a rental type\.$/})).toBeVisible();
+    await p.getByRole('radio',{name:'Whole apartment',exact:true}).click();await p.getByRole('radio',{name:'Apartment',exact:true}).click();await p.getByRole('radio',{name:'Private bathroom',exact:true}).click();await p.getByRole('radio',{name:'Fully furnished',exact:true}).click();
+    await next(p,'layout','photos');await uploadThree(p);await next(p,'photos','rent');await expect(p.getByLabel('Monthly rent (USD), whole unit')).toHaveValue('');await p.getByLabel('Monthly rent (USD), whole unit').fill('500');
+    for(const name of ['No deposit','Semester','Available immediately','Paid monthly']){
+      await p.getByRole('radio',{name,exact:true}).click();
+    }
+    await next(p,'rent','copy');
+    await expect(p.getByLabel('Listing title')).toHaveValue('');await p.getByLabel('Listing title').fill('A new apartment from scratch');await p.getByLabel('Listing description').fill('A bright apartment with a comfortable study space and a private bathroom.');await next(p,'copy','card');await next(p,'card','another','Finish unit');
     await p.getByRole('button',{name:'Done — review units',exact:true}).click();await screen(p,'review');
     await p.getByRole('button',{name:'Remove unit 2',exact:true}).click();await p.getByRole('button',{name:'Remove unit',exact:true}).click();await expect(p.getByTestId('creation-unit-row')).toHaveCount(1);
     await p.getByRole('button',{name:'Remove unit 1',exact:true}).click();await p.getByRole('button',{name:'Remove unit',exact:true}).click();await expect(p.getByRole('button',{name:'Publish',exact:true})).toBeDisabled();
@@ -186,12 +257,12 @@ try{
     const payload=fixture(m,campus.id,api);payload.completedPlace=[...m.PLACE_SCREENS];payload.position.screen='review';payload.reviewVisited=true;
     payload.units=Array.from({length:20},(_,i)=>({...structuredClone(payload.units[0]),id:i?randomUUID():payload.units[0].id,finished:true}));
     const row=await create(max.p,payload);await open(max.p,row);
-    const inHeader=async label=>expect.poll(async()=>{const box=await max.p.getByRole('button',{name:label,exact:true}).boundingBox();return Boolean(box&&box.x>=0&&box.x+box.width<=375);}).toBe(true);
-    await inHeader('Review');await expect(max.p.getByRole('button',{name:'+ Add another unit',exact:true})).toBeDisabled();
+    const progress=max.p.getByRole('progressbar',{name:'Wizard progress'});
+    await expect(progress).toHaveAttribute('aria-valuenow','89');await expect(max.p.getByRole('button',{name:'+ Add another unit',exact:true})).toBeDisabled();
     await shot(max.p,'mobile-progress-20-units.png');screenshots.push('mobile-progress-20-units.png');
-    await max.p.getByRole('button',{name:'Edit unit 1',exact:true}).click();await screen(max.p,'layout');await inHeader('Unit 1');
+    await max.p.getByRole('button',{name:'Edit unit 1',exact:true}).click();await screen(max.p,'layout');await expect(progress).toHaveAttribute('aria-valuenow','40');
     await shot(max.p,'mobile-progress-jump-unit-1.png');screenshots.push('mobile-progress-jump-unit-1.png');
-    checks.push('At the 20-unit maximum on mobile, adding is disabled and the progress header follows Review and jumps back to the edited unit');
+    checks.push('At the 20-unit maximum on mobile, adding is disabled and the progress bar reflects Review and the edited unit’s layout');
     const motion=max.p.locator('[data-wizard-art-asset]');
     const mutations=()=>max.p.evaluate(()=>new Promise(resolve=>{let count=0;const svg=document.querySelector('[data-wizard-art-asset] svg');const observer=new MutationObserver(records=>{count+=records.length;});observer.observe(svg,{attributes:true,subtree:true});setTimeout(()=>{observer.disconnect();resolve(count);},700);}));
     await max.p.emulateMedia({reducedMotion:'no-preference'});await expect(motion).toHaveAttribute('data-wizard-motion','playing');await max.p.waitForTimeout(300);assert.ok(await mutations()>0,'Original artwork animates with motion enabled');

@@ -7,7 +7,7 @@ import { powerFactChip } from "@/lib/electricityFacts";
 import type { Listing } from "@/types/listing";
 
 export function WaterFactChips({ listing }: { listing: Pick<Listing, "water" | "waterSources" | "hotWater" | "waterBillIncluded"> }) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(base);
   const chips = waterFactChips(listing);
   if (!chips.length) return null;
@@ -15,7 +15,7 @@ export function WaterFactChips({ listing }: { listing: Pick<Listing, "water" | "
     <View style={styles.row} accessibilityLabel={chips.join(", ")}>
       {chips.map((chip) => (
         <View key={chip} style={styles.chip}>
-          <LText variant="caption" style={{ fontSize: designSize(12), color: Studently.color.ink }}>
+          <LText variant="caption" style={styles.chipText}>
             {chip}
           </LText>
         </View>
@@ -32,14 +32,14 @@ export function PowerFactChip({ listing }: { listing: Pick<Listing, "electricity
   return (
     <View style={styles.row}>
       <View style={styles.chip}>
-        <LText variant="caption">{chip}</LText>
+        <LText variant="caption" style={styles.chipText}>{chip}</LText>
       </View>
     </View>
   );
 }
 
 const base = StyleSheet.create({
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 2 },
   chip: {
     borderWidth: 1,
     borderColor: Studently.color.border,
@@ -47,5 +47,11 @@ const base = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     backgroundColor: Studently.color.surface,
+    maxWidth: "100%",
+  },
+  chipText: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: Studently.color.ink,
   },
 });

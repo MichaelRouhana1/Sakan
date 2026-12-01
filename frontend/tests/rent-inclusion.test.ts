@@ -4,6 +4,8 @@ import { nextParkingIncludedInRent } from "../features/listings/create/parkingIn
 import {
   formatWhatsAppInclusionLines,
   rentInclusionLines,
+  resolveListingInternet,
+  resolveListingUtilityBilling,
 } from "../lib/rentInclusion.ts";
 import { buildWhatsAppListingMessage } from "../lib/whatsapp.ts";
 
@@ -130,4 +132,77 @@ test("parking amenity defaults included in rent only when it turns on", () => {
     }),
     false,
   );
+});
+
+test("resolveListingInternet never contradicts a configured fiber connection", () => {
+  assert.deepEqual(
+    resolveListingInternet({
+      wifiIncluded: true,
+      infrastructure: { internet: { hasFiber: true, speedMbps: 100 } },
+    }),
+    { label: "Fiber 100 Mbps", hasInternetSet: true, billing: "included" },
+  );
+
+  assert.deepEqual(
+    resolveListingInternet({
+      wifiIncluded: false,
+      infrastructure: { internet: { hasFiber: true, speedMbps: 100 } },
+    }),
+    { label: "Fiber 100 Mbps", hasInternetSet: true, billing: "separate" },
+  );
+
+  assert.deepEqual(
+    resolveListingInternet({
+      infrastructure: { internet: { hasFiber: true, speedMbps: 100 } },
+    }),
+    { label: "Fiber 100 Mbps", hasInternetSet: true, billing: null },
+  );
+
+  assert.deepEqual(
+    resolveListingInternet({
+      wifiIncluded: true,
+      infrastructure: { internet: { hasFiber: false, speedMbps: 100 } },
+    }),
+    { label: "Wi\u2011Fi", hasInternetSet: true, billing: "included" },
+  );
+
+  assert.deepEqual(
+    resolveListingInternet({
+      wifiIncluded: false,
+      infrastructure: { internet: { hasFiber: false, speedMbps: 100 } },
+    }),
+    { label: "Ask about Wi\u2011Fi", hasInternetSet: false, billing: null },
+  );
+});
+
+test("resolveListingUtilityBilling maps column tags and other costs cleanly", () => {
+  const billing = resolveListingUtilityBilling({
+    generatorIncluded: true,
+    waterBillIncluded: false,
+    wifiIncluded: false,
+    cookingGasIncluded: false,
+    buildingFeesIncluded: true,
+    infrastructure: { internet: { hasFiber: true, speedMbps: 100 } },
+  });
+  assert.equal(billing.generator, true);
+  assert.equal(billing.water, false);
+  assert.deepEqual(billing.internet, {
+    label: "Fiber 100 Mbps",
+    hasInternetSet: true,
+    billing: "separate",
+  });
+  assert.deepEqual(billing.otherCosts, [
+    { key: "cookingGas", label: "Cooking gas", included: false },
+    { key: "buildingFees", label: "Building fees", included: true },
+  ]);
+
+  const withParking = resolveListingUtilityBilling({
+    ...separate,
+    parkingIncludedInRent: true,
+  });
+  assert.deepEqual(withParking.otherCosts, [
+    { key: "cookingGas", label: "Cooking gas", included: false },
+    { key: "buildingFees", label: "Building fees", included: false },
+    { key: "parking", label: "Parking", included: true },
+  ]);
 });

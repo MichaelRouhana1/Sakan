@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -5,9 +6,15 @@ import { LText } from "@/components/lister/Typography";
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
 import { ListingListRatingDisplay } from "@/components/listings/ListingRatingBadge";
 import { ListingMoneyStack } from "@/components/listings/detail/ListingMoneyStack";
-import { RentInclusionLines } from "@/components/listings/detail/RentInclusionLines";
+import {
+  UtilityBillingTag,
+  UtilityOtherCostsRow,
+} from "@/components/listings/detail/UtilityBillingTag";
+import {
+  MobileUtilityDetailsPanel,
+  MobileUtilityInfoButton,
+} from "@/components/listings/detail/UtilityInfoPopover";
 import { UtilityBadges } from "@/components/listings/UtilityBadges";
-import { PowerFactChip, WaterFactChips } from "@/components/listings/WaterFactChips";
 import { Studently } from "@/constants/theme";
 import { formatFreshUsd } from "@/lib/format";
 import { formatDistanceMeters } from "@/lib/formatDistance";
@@ -16,7 +23,8 @@ import {
   labelGenderRestriction,
   labelWater,
 } from "@/lib/listingLabels";
-import { formatWindowsSummary } from "@/lib/electricityCuts";
+import { resolveListingUtilityBilling } from "@/lib/rentInclusion";
+import { resolveListingUtilityDetails } from "@/lib/utilityDetails";
 import { rentPriceType } from "@/lib/rentPriceType";
 import { elevatorStatus } from "@/lib/listingDetailDisplay";
 import type { Listing } from "@/types/listing";
@@ -43,14 +51,11 @@ export function ListingDetailOverview({ listing, onViewMap }: Props) {
   const reviewCount = listing.reviewCount ?? 0;
   const elec = listing.infrastructure?.electricity.status ?? listing.electricity;
   const water = listing.infrastructure?.water.status ?? listing.water;
-  const wifiLabel = listing.infrastructure?.internet.hasFiber
-    ? `Fiber${listing.infrastructure.internet.speedMbps ? ` ${listing.infrastructure.internet.speedMbps}Mbps` : ""}`
-    : listing.wifiIncluded
-      ? "Wi‑Fi included"
-      : null;
-  const upsHours =
-    listing.infrastructure?.internet.routerUpsHours ??
-    (listing.routerUps ? 8 : null);
+  const utilityBilling = resolveListingUtilityBilling(listing);
+  const utilityDetails = resolveListingUtilityDetails(listing);
+  const [openDetail, setOpenDetail] = useState<"electricity" | "water" | "internet" | null>(null);
+  const toggleDetail = (key: "electricity" | "water" | "internet") =>
+    setOpenDetail((cur) => (cur === key ? null : key));
 
   return (
     <View style={styles.card}>
@@ -160,73 +165,100 @@ export function ListingDetailOverview({ listing, onViewMap }: Props) {
         <View style={styles.infraGrid}>
           <View style={styles.infraBox}>
             <Ionicons name="flash-outline" size={designSize(18)} color={Studently.color.warning} />
-            <View style={{ flex: 1 }}>
-              <LText variant="caption" tone="muted">
-                Electricity
-              </LText>
+            <View style={styles.infraBody}>
+              <View style={styles.infraLabelRow}>
+                <LText variant="caption" tone="muted">
+                  Electricity
+                </LText>
+                <MobileUtilityInfoButton
+                  title="Electricity details"
+                  hasDetails={utilityDetails.electricity.length > 0}
+                  open={openDetail === "electricity"}
+                  onToggle={() => toggleDetail("electricity")}
+                  testID="utility-info-electricity"
+                />
+              </View>
               <LText variant="subtitle">{labelElectricity(elec)}</LText>
-              <PowerFactChip listing={listing} />
-              {listing.electricity === "scheduled_cuts" ||
-              elec === "scheduled_cuts" ? (
-                <LText variant="caption" tone="muted">
-                  {[
-                    formatWindowsSummary(
-                      listing.electricityCutWindows ??
-                        listing.infrastructure?.electricity.windows ??
-                        [],
-                    ),
-                    listing.electricityHoursOn != null
-                      ? `${listing.electricityHoursOn}/24 hours with power`
-                      : listing.infrastructure?.electricity.hoursOn != null
-                        ? `${listing.infrastructure.electricity.hoursOn}/24 hours with power`
-                        : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") ||
-                    listing.infrastructure?.electricity.generatorSpecs}
-                </LText>
-              ) : listing.infrastructure?.electricity.generatorSpecs ? (
-                <LText variant="caption" tone="muted">
-                  {listing.infrastructure.electricity.generatorSpecs}
-                </LText>
-              ) : null}
+              <UtilityBillingTag
+                status={utilityBilling.generator ? "included" : "separate"}
+                context="Generator fee"
+                testID="rent-inclusion-generator"
+              />
+              <MobileUtilityDetailsPanel
+                items={utilityDetails.electricity}
+                open={openDetail === "electricity"}
+                testID="utility-info-electricity-popover"
+              />
             </View>
           </View>
           <View style={styles.infraBox}>
             <Ionicons name="water-outline" size={designSize(18)} color="#0284C7" />
-            <View style={{ flex: 1 }}>
-              <LText variant="caption" tone="muted">
-                Water
-              </LText>
+            <View style={styles.infraBody}>
+              <View style={styles.infraLabelRow}>
+                <LText variant="caption" tone="muted">
+                  Water
+                </LText>
+                <MobileUtilityInfoButton
+                  title="Water details"
+                  hasDetails={utilityDetails.water.length > 0}
+                  open={openDetail === "water"}
+                  onToggle={() => toggleDetail("water")}
+                  testID="utility-info-water"
+                />
+              </View>
               <LText variant="subtitle">{labelWater(water)}</LText>
-              <WaterFactChips listing={listing} />
+              <UtilityBillingTag
+                status={utilityBilling.water ? "included" : "separate"}
+                context="Water bill"
+                testID="rent-inclusion-water"
+              />
+              <MobileUtilityDetailsPanel
+                items={utilityDetails.water}
+                open={openDetail === "water"}
+                testID="utility-info-water-popover"
+              />
             </View>
           </View>
           <View style={styles.infraBox}>
             <Ionicons name="wifi-outline" size={designSize(18)} color="#16A34A" />
-            <View style={{ flex: 1 }}>
-              <LText variant="caption" tone="muted">
-                Internet
-              </LText>
-              <LText variant="subtitle">
-                {wifiLabel ?? (listing.wifiIncluded ? "Wi‑Fi included" : "Ask about Wi‑Fi")}
-              </LText>
-              {upsHours ? (
+            <View style={styles.infraBody}>
+              <View style={styles.infraLabelRow}>
                 <LText variant="caption" tone="muted">
-                  Router UPS ~{upsHours}h
+                  Internet
                 </LText>
-              ) : null}
+                <MobileUtilityInfoButton
+                  title="Internet details"
+                  hasDetails={utilityDetails.internet.length > 0}
+                  open={openDetail === "internet"}
+                  onToggle={() => toggleDetail("internet")}
+                  testID="utility-info-internet"
+                />
+              </View>
+              <LText variant="subtitle">{utilityBilling.internet.label}</LText>
+              <UtilityBillingTag
+                status={utilityBilling.internet.billing}
+                context="Wi-Fi"
+                testID="rent-inclusion-wifi"
+              />
+              <MobileUtilityDetailsPanel
+                items={utilityDetails.internet}
+                open={openDetail === "internet"}
+                testID="utility-info-internet-popover"
+              />
             </View>
           </View>
           <View style={styles.infraBox} testID="listing-elevator">
             <Ionicons name="swap-vertical-outline" size={designSize(18)} color={Studently.color.primary} />
-            <View style={{ flex: 1 }}>
+            <View style={styles.infraBody}>
               <LText variant="caption" tone="muted">Elevator</LText>
               <LText variant="subtitle">{elevatorStatus(listing)}</LText>
             </View>
           </View>
+          <UtilityOtherCostsRow
+            items={utilityBilling.otherCosts}
+            variant="mobile"
+          />
         </View>
-        <RentInclusionLines listing={listing} />
       </View>
     </View>
   );
@@ -308,5 +340,16 @@ const baseStyles = StyleSheet.create({
     backgroundColor: Studently.color.surfaceMuted,
     borderWidth: 1,
     borderColor: Studently.color.border,
+  },
+  infraBody: {
+    flex: 1,
+    gap: 4,
+  },
+  infraLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    minHeight: 20,
   },
 });

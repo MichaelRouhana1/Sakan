@@ -67,6 +67,12 @@ export function FilterDropdownShell({
       ? Math.max(12, Math.min(anchor.left, window.innerWidth - width - 16))
       : anchor.left;
 
+  const baseMaxHeight = designSize(520);
+  const clampedMaxHeight =
+    Platform.OS === "web" && typeof window !== "undefined"
+      ? Math.min(baseMaxHeight, Math.max(designSize(240), window.innerHeight - anchor.top - 16))
+      : baseMaxHeight;
+
   return (
     <View
       style={[
@@ -75,6 +81,7 @@ export function FilterDropdownShell({
           top: anchor.top,
           left: clampedLeft,
           width,
+          maxHeight: clampedMaxHeight,
         },
       ]}
     >
@@ -97,7 +104,7 @@ export function FilterDropdownShell({
           </LText>
         </Pressable>
       </View>
-      {children}
+      <View style={styles.body}>{children}</View>
     </View>
   );
 }
@@ -242,6 +249,7 @@ const baseStyles = StyleSheet.create({
     padding: 16,
     gap: 12,
     maxHeight: 520,
+    overflow: "hidden",
     boxShadow: "0 12px 32px rgba(18, 24, 38, 0.16)",
   },
   header: {
@@ -251,6 +259,12 @@ const baseStyles = StyleSheet.create({
     paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: "#E2E8F0",
+    flexShrink: 0,
+  },
+  body: {
+    flexShrink: 1,
+    minHeight: 0,
+    gap: 12,
   },
   title: {
     fontSize: 16,

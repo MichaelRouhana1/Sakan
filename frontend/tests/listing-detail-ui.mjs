@@ -194,19 +194,26 @@ try {
           await expect(excluded).toHaveText('In the building, not in this unit: Dedicated parking');
           assert.equal(await excluded.evaluate(el => getComputedStyle(el).textDecorationLine), 'none');
           await expect(utilities).toContainText('Scheduled Cuts');
-          await expect(utilities).toContainText('22/24');
-          await expect(utilities).toContainText('2:00 PM');
+          await utilities.getByTestId('utility-info-electricity').click();
+          const elecPopover = page.getByTestId('utility-info-electricity-popover');
+          await expect(elecPopover).toContainText('22/24');
+          await expect(elecPopover).toContainText('2:00 PM');
+          await utilities.getByTestId('utility-info-electricity').click();
+          await expect(utilities).not.toContainText('Included in the USD rent');
           await expect(utilities).toContainText('Ask about Wi');
-          await expect(utilities).toContainText('Generator fee billed separately');
-          await expect(page.getByTestId('listing-house-rules')).toContainText(/Pets\s*yes/);
+          await expect(utilities.getByTestId('rent-inclusion-generator')).toContainText('Billed separately');
+          await expect(utilities.getByTestId('utility-other-costs')).toContainText('Other costs');
+          await expect(page.getByTestId('listing-house-rules').getByTestId('house-rule-yes')).toHaveCount(1);
           await expect(page.getByTestId('listing-house-rules')).not.toContainText('cats only');
           // Parking is described only as excluded building context, never as a unit amenity.
           await expect(page.getByText('Dedicated parking', { exact: true })).toHaveCount(0);
           await expect(page.getByText('Study desk & chair', { exact: true })).toHaveCount(1);
         } else {
           await expect(page.getByTestId('place-excluded-amenities')).toHaveCount(0);
+          await expect(utilities).not.toContainText('Included in the USD rent');
           await expect(utilities).toContainText('24/7 Generator');
-          await expect(utilities).toContainText('Generator fee included');
+          await expect(utilities.getByTestId('rent-inclusion-generator')).toContainText('Included in rent');
+          await expect(utilities.getByTestId('utility-other-costs')).toContainText('Other costs');
           await expect(page.getByTestId('listing-house-rules')).toContainText(/Pets\s*cats only/);
           await expect(page.getByText('Dedicated parking', { exact: true })).toHaveCount(1);
         }

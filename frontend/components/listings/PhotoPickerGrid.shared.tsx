@@ -47,7 +47,11 @@ export type DraftPhoto = {
   error?: string;
 };
 
+type PhotoSection = { title: string; titleAccessory?: ReactNode };
+
 export type PhotoPickerGridProps = {
+  section?: PhotoSection;
+  hideGuidance?: boolean;
   shared?: boolean;
   photos: DraftPhoto[];
   setPhotos: Dispatch<SetStateAction<DraftPhoto[]>>;
@@ -488,6 +492,7 @@ export function AddPhotoTile({
 }
 
 export function PhotoGridHeader({
+  section,
   shared = false,
   photoCount,
   uploading,
@@ -495,29 +500,35 @@ export function PhotoGridHeader({
   shared?: boolean;
   photoCount: number;
   uploading: boolean;
+  section?: PhotoSection;
 }) {
   const photoPickerStyles = usePhotoPickerStyles();
   return (
     <>
       <View style={photoPickerStyles.headerRow}>
         <View style={photoPickerStyles.headerCopy}>
-          <LText
-            nativeID="photo-step-heading"
-            accessibilityRole="header"
-            tabIndex={-1}
-            variant="subtitle"
-          >
-            {shared ? 'Shared photos · optional' : 'Unit photos'}
-          </LText>
-          <LText variant="body" tone="muted">
-            {shared
-              ? Platform.OS === "web"
-                ? "Shared spaces and building photos. Add up to 15; these never become a unit cover."
-                : "Shared spaces and building photos. Hold and drag to reorder; these never become a unit cover."
-              : Platform.OS === "web"
-                ? "Drop images here or click to add. Drag photos to reorder. First is the search cover."
-                : "Hold and drag to reorder. First photo is the cover renters see in search."}
-          </LText>
+          <View style={section && photoPickerStyles.headingRow}>
+            <LText
+              nativeID={shared && section ? "building-photo-step-heading" : "photo-step-heading"}
+              accessibilityRole="header"
+              tabIndex={-1}
+              variant="subtitle"
+            >
+              {section?.title ?? (shared ? 'Shared photos · optional' : 'Unit photos')}
+            </LText>
+            {section?.titleAccessory}
+          </View>
+          {!section && (
+            <LText variant="body" tone="muted">
+              {shared
+                ? Platform.OS === "web"
+                  ? "Shared spaces and building photos. Add up to 15; these never become a unit cover."
+                  : "Shared spaces and building photos. Hold and drag to reorder; these never become a unit cover."
+                : Platform.OS === "web"
+                  ? "Drop images here or click to add. Drag photos to reorder. First is the search cover."
+                  : "Hold and drag to reorder. First photo is the cover renters see in search."}
+            </LText>
+          )}
         </View>
         <View
           style={photoPickerStyles.countPill}
@@ -564,6 +575,7 @@ const photoPickerBase = StyleSheet.create({
     alignItems: "flex-start",
   },
   headerCopy: { flex: 1, gap: 6 },
+  headingRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 },
   countPill: {
     paddingHorizontal: 10,
     paddingVertical: 6,

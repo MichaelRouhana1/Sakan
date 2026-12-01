@@ -11,6 +11,34 @@ export type RentInclusionInput = {
   buildingFeesIncluded?: boolean | null;
   parkingIncludedInRent?: boolean | null;
   amenities?: readonly string[] | null;
+  infrastructure?: {
+    internet?: {
+      wifiIncluded?: boolean | null;
+      hasFiber?: boolean | null;
+      speedMbps?: number | null;
+    } | null;
+  } | null;
+};
+
+export type UtilityBillingStatus = "included" | "separate" | null;
+
+export type InternetUtilityDisplay = {
+  label: string;
+  hasInternetSet: boolean;
+  billing: UtilityBillingStatus;
+};
+
+export type UtilityOtherCostItem = {
+  key: "cookingGas" | "buildingFees" | "parking";
+  label: string;
+  included: boolean;
+};
+
+export type ListingUtilityBilling = {
+  generator: boolean;
+  water: boolean;
+  internet: InternetUtilityDisplay;
+  otherCosts: UtilityOtherCostItem[];
 };
 
 export type RentInclusionLine = {
@@ -71,4 +99,72 @@ export function formatWhatsAppInclusionLines(
   return rentInclusionLines(input)
     .map((line) => line.whatsapp)
     .join("\n");
+}
+
+/**
+ * Resolves internet headline + billing tag without contradicting a configured
+ * connection (e.g. Fiber 100 Mbps never falls back to "Ask about Wi-Fi").
+ */
+export function resolveListingInternet(
+  input: RentInclusionInput | null | undefined,
+): InternetUtilityDisplay {
+  const src = input ?? {};
+  const internet = src.infrastructure?.internet;
+  const hasFiber = internet?.hasFiber === true;
+  const speedMbps =
+    typeof internet?.speedMbps === "number" && Number.isFinite(internet.speedMbps) && internet.speedMbps > 0
+      ? internet.speedMbps
+      : null;
+  const rawWifi =
+    typeof src.wifiIncluded === "boolean"
+      ? src.wifiIncluded
+      : typeof internet?.wifiIncluded === "boolean"
+        ? internet.wifiIncluded
+        : null;
+
+  if (hasFiber) {
+    return {
+      label: speedMbps ? `Fiber ${speedMbps} Mbps` : "Fiber",
+      hasInternetSet: true,
+      billing: rawWifi === true ? "included" : rawWifi === false ? "separate" : null,
+    };
+  }
+
+  if (rawWifi === true) {
+    return {
+      label: "Wi\u2011Fi",
+      hasInternetSet: true,
+      billing: "included",
+    };
+  }
+
+  return {
+    label: WIFI_ASK,
+    hasInternetSet: false,
+    billing: null,
+  };
+}
+
+/** Structured per-column and other-cost billing states for the utilities section. */
+export function resolveListingUtilityBilling(
+  input: RentInclusionInput | null | undefined,
+): ListingUtilityBilling {
+  const src = input ?? {};
+  const otherCosts: UtilityOtherCostItem[] = [
+    { key: "cookingGas", label: "Cooking gas", included: on(src.cookingGasIncluded) },
+    { key: "buildingFees", label: "Building fees", included: on(src.buildingFeesIncluded) },
+  ];
+  if ((src.amenities ?? []).includes("parking")) {
+    otherCosts.push({
+      key: "parking",
+      label: "Parking",
+      included: on(src.parkingIncludedInRent),
+    });
+  }
+  return {
+    generator: on(src.generatorIncluded),
+    water: on(src.waterBillIncluded),
+    internet: resolveListingInternet(src),
+    otherCosts,
+  };
 }

@@ -324,6 +324,11 @@ export function LocationFilterPicker({
         ? styles.popoverList
         : styles.inlineList;
 
+  const levelWrapStyle =
+    mode === "sheet"
+      ? [styles.levelWrap, styles.levelWrapSheet]
+      : styles.levelWrap;
+
   const renderPlaceRow = useCallback(
     ({ item }: ListRenderItemInfo<RowItem>) => {
       if (item.rowKind === "header") {
@@ -419,8 +424,38 @@ export function LocationFilterPicker({
     [isSearchItemSelected, styles, testIDPrefix, toggleSearchItem],
   );
 
+  const chipsContent = chips.map((chip) => (
+    <Pressable
+      key={`${chip.kind}:${chip.id}`}
+      testID={`${testIDPrefix}-chip-${chip.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={`Remove ${chip.label}`}
+      onPress={() => removeChip(chip)}
+      style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
+        styles.chip,
+        (hovered || pressed) && styles.chipHover,
+      ]}
+    >
+      <LText variant="caption" numberOfLines={1} style={styles.chipText}>
+        {chip.label}
+      </LText>
+      <Ionicons
+        name="close"
+        size={designSize(13)}
+        color={Studently.color.primaryDeep}
+      />
+    </Pressable>
+  ));
+
   return (
-    <View style={[styles.container, mode === "sheet" && styles.containerSheet]} testID={`${testIDPrefix}-root`}>
+    <View
+      style={[
+        styles.container,
+        mode === "popover" && styles.containerPopover,
+        mode === "sheet" && styles.containerSheet,
+      ]}
+      testID={`${testIDPrefix}-root`}
+    >
       {/* Top search bar */}
       <View style={styles.searchWrap}>
         <Ionicons
@@ -460,30 +495,21 @@ export function LocationFilterPicker({
 
       {/* Selected chips tray */}
       {chips.length > 0 ? (
-        <View style={styles.chipsTray} testID={`${testIDPrefix}-selected-chips`}>
-          {chips.map((chip) => (
-            <Pressable
-              key={`${chip.kind}:${chip.id}`}
-              testID={`${testIDPrefix}-chip-${chip.id}`}
-              accessibilityRole="button"
-              accessibilityLabel={`Remove ${chip.label}`}
-              onPress={() => removeChip(chip)}
-              style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
-                styles.chip,
-                (hovered || pressed) && styles.chipHover,
-              ]}
-            >
-              <LText variant="caption" numberOfLines={1} style={styles.chipText}>
-                {chip.label}
-              </LText>
-              <Ionicons
-                name="close"
-                size={designSize(13)}
-                color={Studently.color.primaryDeep}
-              />
-            </Pressable>
-          ))}
-        </View>
+        mode === "popover" ? (
+          <ScrollView
+            style={styles.chipsScrollPopover}
+            contentContainerStyle={styles.chipsTray}
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+            testID={`${testIDPrefix}-selected-chips`}
+          >
+            {chipsContent}
+          </ScrollView>
+        ) : (
+          <View style={styles.chipsTray} testID={`${testIDPrefix}-selected-chips`}>
+            {chipsContent}
+          </View>
+        )
       ) : null}
 
       {/* Mode 1: Alias-powered search across all 1,585+ places + districts + governorates */}
@@ -611,7 +637,7 @@ export function LocationFilterPicker({
         </ScrollView>
       ) : level.kind === "governorate" ? (
         /* Level 1: Governorate -> "All of <Governorate>" + Districts A–Z */
-        <View style={styles.levelWrap} testID={`${testIDPrefix}-level-districts`}>
+        <View style={levelWrapStyle} testID={`${testIDPrefix}-level-districts`}>
           <Pressable
             testID={`${testIDPrefix}-back`}
             accessibilityRole="button"
@@ -729,7 +755,7 @@ export function LocationFilterPicker({
         </View>
       ) : level.kind === "beirut" ? (
         /* Level 1B: Beirut (skips districts -> "All of Beirut" + Popular + Neighborhoods A–Z) */
-        <View style={styles.levelWrap} testID={`${testIDPrefix}-level-beirut`}>
+        <View style={levelWrapStyle} testID={`${testIDPrefix}-level-beirut`}>
           <Pressable
             testID={`${testIDPrefix}-back`}
             accessibilityRole="button"
@@ -800,7 +826,7 @@ export function LocationFilterPicker({
         </View>
       ) : (
         /* Level 2: District -> "All of <District>" + Popular + All Towns A–Z */
-        <View style={styles.levelWrap} testID={`${testIDPrefix}-level-towns`}>
+        <View style={levelWrapStyle} testID={`${testIDPrefix}-level-towns`}>
           <Pressable
             testID={`${testIDPrefix}-back`}
             accessibilityRole="button"
@@ -985,6 +1011,10 @@ const baseStyles = StyleSheet.create({
   container: {
     gap: 10,
   },
+  containerPopover: {
+    flexShrink: 1,
+    minHeight: 0,
+  },
   containerSheet: {
     flex: 1,
     minHeight: 0,
@@ -1014,6 +1044,11 @@ const baseStyles = StyleSheet.create({
     padding: 2,
     ...webPointer,
   },
+  chipsScrollPopover: {
+    flexGrow: 0,
+    flexShrink: 0,
+    maxHeight: 74,
+  },
   chipsTray: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1042,6 +1077,8 @@ const baseStyles = StyleSheet.create({
     flexShrink: 1,
   },
   popoverList: {
+    flexShrink: 1,
+    minHeight: 0,
     maxHeight: 310,
   },
   inlineList: {
@@ -1052,9 +1089,13 @@ const baseStyles = StyleSheet.create({
     minHeight: 0,
   },
   levelWrap: {
-    flex: 1,
+    flexShrink: 1,
     minHeight: 0,
     gap: 4,
+  },
+  levelWrapSheet: {
+    flex: 1,
+    minHeight: 0,
   },
   backBar: {
     flexDirection: "row",

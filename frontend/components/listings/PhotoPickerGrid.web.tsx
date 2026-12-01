@@ -106,6 +106,8 @@ type PointerDownEvent = {
 
 export function PhotoPickerGrid({
   shared = false,
+  hideGuidance = false,
+  section,
   photos,
   setPhotos,
   style,
@@ -447,11 +449,12 @@ export function PhotoPickerGrid({
   return (
     <View style={[photoPickerStyles.root, style]}>
       <PhotoGridHeader
+        section={section}
         shared={shared}
         photoCount={photos.length}
         uploading={uploading}
       />
-      <PhotoGuidance />
+      {!hideGuidance && <PhotoGuidance />}
       {!cropController.locked &&
         cropController.state.notices.map((notice, i) => (
           <LText key={i} accessibilityLiveRegion="polite" variant="caption">

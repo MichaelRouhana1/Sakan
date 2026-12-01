@@ -45,13 +45,6 @@ function listingToc(listing: Listing, hasNearby: boolean): ListingTocItem[] {
     icon: "flash-outline",
     title: "Utilities",
   });
-  if (hasNearby) {
-    items.push({
-      id: "listing-campus",
-      icon: "school-outline",
-      title: "Near campus",
-    });
-  }
   const hasRooms = Boolean(listing.pbsaRoomTypes?.length);
   items.push({
     id: "listing-unit",
@@ -83,6 +76,13 @@ function listingToc(listing: Listing, hasNearby: boolean): ListingTocItem[] {
       id: "listing-rules",
       icon: "shield-checkmark-outline",
       title: "House rules",
+    });
+  }
+  if (hasNearby) {
+    items.push({
+      id: "listing-campus",
+      icon: "school-outline",
+      title: "Near campus",
     });
   }
   if (multiUnit) {
