@@ -3,7 +3,7 @@ import { PromotionAction } from "./PromotionAction";
 import axios from "axios";
 import { useRouter } from "expo-router";
 import { safeBack } from "@/lib/safeBack";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -40,9 +40,11 @@ import { appleTabScrollInset } from "@/components/ui/Glass";
 import {
   HOST_ANALYTICS_PATH,
   POSTER_ANALYTICS_TAB,
+  type HostEditSection,
 } from "@/constants/hostRoutes";
 import { WEB_CONTENT_PAD_X } from "@/constants/webLayout";
 import { Studently } from "@/constants/theme";
+import { openListingEdit } from "@/features/listings/edit/openListingEdit";
 import type { HostAnalyticsListing } from "@/features/listings/hostAnalytics";
 import { useListing } from "@/features/listings/useListing";
 import { useListingAnalytics } from "@/features/listings/useListingAnalytics";
@@ -51,8 +53,25 @@ import { useConnectionLoadState } from "@/features/network/useConnectionLoadStat
 import type { Listing } from "@/types/listing";
 import { useBreakpoint } from "@/lib/breakpoints";
 
+export type HostListingAnalyticsWebProps = {
+  listingId: string;
+  listing: HostAnalyticsListing | null;
+  cardListing: Listing | null;
+  compact: boolean;
+  refreshing: boolean;
+  unavailable: ReactNode;
+  status: { label: string; tone: HostListingStatusTone } | null;
+  canViewPublic: boolean;
+  onBack: () => void;
+  onViewPublic: () => void;
+  onEdit: (section?: HostEditSection) => void;
+  onPromote: (product?: string) => void;
+  onRenew: () => void;
+};
+
 type Props = {
   listingId: string;
+  WebLayout?: ComponentType<HostListingAnalyticsWebProps>;
 };
 
 function errorStatus(error: unknown): number | null {
@@ -65,7 +84,7 @@ function leadTotal(value: number | null | undefined): number {
   return Math.max(0, Math.floor(value));
 }
 
-export function HostListingAnalyticsPage({ listingId }: Props) {
+export function HostListingAnalyticsPage({ listingId, WebLayout }: Props) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
@@ -118,6 +137,25 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
     router.push(`/(renter)/listing/${listingId}` as never);
   }
 
+  function openEdit(section?: HostEditSection) {
+    openListingEdit(router, listingId, section ?? null);
+  }
+
+  function openPromote(product?: string) {
+    if (product) {
+      router.push({
+        pathname: "/hosting/listing/[id]/promote",
+        params: { id: listingId, product },
+      } as never);
+      return;
+    }
+    router.push(`/hosting/listing/${listingId}/promote` as never);
+  }
+
+  function openRenew() {
+    router.push(`/hosting/listing/${listingId}/renew` as never);
+  }
+
   const viewCta =
     canViewPublic ? (
       <Pressable
@@ -135,9 +173,9 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
 
   const inlineError = null;
 
-  let body: ReactNode;
+  let unavailable: ReactNode = null;
   if (!listingId) {
-    body = (
+    unavailable = (
       <View style={styles.empty} accessibilityRole="alert">
         <Text style={styles.emptyTitle}>Listing not found</Text>
         <Text style={styles.emptyBody}>
@@ -154,12 +192,12 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
       </View>
     );
   } else if (connection.phase === "skeleton") {
-    body = <DashboardSkeleton statCount={3} rows={3} />;
+    unavailable = <DashboardSkeleton statCount={3} rows={3} />;
   } else if (
     connection.phase === "offline_error" ||
     connection.phase === "server_error"
   ) {
-    body = (
+    unavailable = (
       <ConnectionErrorState
         variant={
           connection.phase === "offline_error" ? "offline" : "server_error"
@@ -170,7 +208,7 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
   } else if (!data) {
     const is404 = statusCode === 404;
     const is403 = statusCode === 403;
-    body = (
+    unavailable = (
       <View style={styles.empty} accessibilityRole="alert">
         <Text style={styles.emptyTitle}>
           {is404
@@ -205,6 +243,45 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
         )}
       </View>
     );
+  }
+
+  const refreshing = isFetching && !isLoading;
+
+  if (WebLayout && Platform.OS === "web") {
+    return (
+      <ScrollView
+        contentContainerStyle={[styles.scroll, compact && styles.scrollCompact]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refetch()}
+            tintColor={Studently.color.primary}
+            colors={[Studently.color.primary]}
+          />
+        }
+      >
+        <WebLayout
+          listingId={listingId}
+          listing={data ?? null}
+          cardListing={cardListing}
+          compact={compact}
+          refreshing={refreshing}
+          unavailable={unavailable}
+          status={status}
+          canViewPublic={canViewPublic}
+          onBack={goOverview}
+          onViewPublic={openPublicListing}
+          onEdit={openEdit}
+          onPromote={openPromote}
+          onRenew={openRenew}
+        />
+      </ScrollView>
+    );
+  }
+
+  let body: ReactNode;
+  if (unavailable) {
+    body = unavailable;
   } else if (data && status) {
     const identity = (
       <IdentityColumn
@@ -248,7 +325,7 @@ export function HostListingAnalyticsPage({ listingId }: Props) {
       contentContainerStyle={[styles.scroll, compact && styles.scrollCompact]}
       refreshControl={
         <RefreshControl
-          refreshing={isFetching && !isLoading}
+          refreshing={refreshing}
           onRefresh={() => void refetch()}
           tintColor={Studently.color.primary}
           colors={[Studently.color.primary]}

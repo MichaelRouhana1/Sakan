@@ -1,6 +1,6 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { useRouter } from "expo-router";
-import { useMemo } from "react";
+import { useMemo, type ComponentType, type ReactNode } from "react";
 import {
   Platform,
   Pressable,
@@ -36,15 +36,35 @@ import {
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { openNewCreateListing } from "@/features/auth/useEnsureSession";
-import type { HostAnalyticsListing } from "@/features/listings/hostAnalytics";
+import type {
+  HostAnalyticsListing,
+  HostAnalyticsTotals,
+} from "@/features/listings/hostAnalytics";
 import { useHostAnalytics } from "@/features/listings/useHostAnalytics";
 import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { useServiceStatus } from "@/features/network/ServiceStatusProvider";
 import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
 import { useBreakpoint } from "@/lib/breakpoints";
 
-export function HostAnalyticsPage() {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+export type HostAnalyticsWebProps = {
+  classic: ReactNode;
+  unavailable: ReactNode;
+  empty: ReactNode;
+  listings: HostAnalyticsListing[];
+  totals?: HostAnalyticsTotals;
+  compact: boolean;
+  refreshing: boolean;
+};
+
+export const hostAnalyticsViewDefinition =
+  "Views count when someone opens the listing. Search appearances aren’t counted yet.";
+
+export function HostAnalyticsPage({
+  WebLayout,
+}: {
+  WebLayout?: ComponentType<HostAnalyticsWebProps>;
+} = {}) {
+  const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
   const router = useRouter();
@@ -90,120 +110,113 @@ export function HostAnalyticsPage() {
     router.push(href as never);
   }
 
+  const refreshing = isFetching && !isLoading;
   const refreshControl = (
     <RefreshControl
-      refreshing={isFetching && !isLoading}
+      refreshing={refreshing}
       onRefresh={() => void refetch()}
       tintColor={Studently.color.primary}
       colors={[Studently.color.primary]}
     />
   );
 
-  const pageBody = (
-      <View style={[styles.page, compact && styles.pageCompact]}>
-        <View style={styles.header}>
-          <Animated.Text
-            accessibilityRole="header"
-            style={[
-              styles.title,
-              mobileHeaderEnabled && mobileHeader.largeTitleStyle,
-            ]}
-            onLayout={
-              mobileHeaderEnabled ? mobileHeader.onLargeTitleLayout : undefined
-            }
-          >
-            Analytics
-          </Animated.Text>
-          <Text style={styles.trust}>
-            Views count when someone opens the listing. Search appearances
-            aren’t counted yet.
-          </Text>
-        </View>
+  const unavailable = connection.phase === "skeleton" ? (
+    <DashboardSkeleton statCount={3} rows={4} />
+  ) : connection.phase === "offline_error" ||
+    connection.phase === "server_error" ||
+    connection.phase === "client_error" ? (
+    <ConnectionErrorState
+      variant={connection.phase === "offline_error" ? "offline" : "server_error"}
+      onAction={() => void connection.handleRetry()}
+    />
+  ) : null;
 
-        {connection.phase === "skeleton" ? (
-          <DashboardSkeleton statCount={3} rows={4} />
-        ) : connection.phase === "offline_error" ||
-          connection.phase === "server_error" ||
-          connection.phase === "client_error" ? (
-          <ConnectionErrorState
-            variant={
-              connection.phase === "offline_error" ? "offline" : "server_error"
-            }
-            onAction={() => void connection.handleRetry()}
+  const empty = (
+    <View style={styles.empty}>
+      <Text style={styles.emptyTitle}>No listings yet</Text>
+      <Text style={styles.emptyBody}>
+        Start your first listing — it only takes a few minutes.
+      </Text>
+      <Pressable
+        disabled={isMaintenance}
+        onPress={() => openNewCreateListing(router)}
+        style={[styles.retryBtn, isMaintenance && { opacity: 0.5 }]}
+        accessibilityRole="button"
+        accessibilityLabel={
+          isMaintenance ? "Posting is paused during maintenance" : "Create a listing"
+        }
+        accessibilityState={{ disabled: isMaintenance }}
+      >
+        <Text style={styles.retryText}>Create a listing</Text>
+      </Pressable>
+      {isMaintenance ? <MaintenanceReadOnlyNotice compact /> : null}
+    </View>
+  );
+
+  const classic = unavailable ?? (
+    <ContentFadeReveal>
+      {totals ? (
+        <View style={[styles.stats, compact && styles.statsCompact]}>
+          <HostAnalyticsStatCard
+            label="Total views"
+            value={formatAnalyticsViews(totals.totalViews)}
+            compact={compact}
+            glass
           />
-        ) : (
-          <ContentFadeReveal>
-            {totals ? (
-              <View style={[styles.stats, compact && styles.statsCompact]}>
-                <HostAnalyticsStatCard
-                  label="Total views"
-                  value={formatAnalyticsViews(totals.totalViews)}
-                  compact={compact}
-                  glass
-                />
-                <HostAnalyticsStatCard
-                  label="Live listings"
-                  value={formatAnalyticsViews(totals.liveCount)}
-                  compact={compact}
-                  glass
-                />
-                <HostAnalyticsStatCard
-                  label="Ending in 7 days"
-                  value={formatAnalyticsViews(totals.endingIn7Days)}
-                  tone={totals.endingIn7Days > 0 ? "warning" : "default"}
-                  compact={compact}
-                  glass
-                />
-                {totals.avgViewsPerLive != null ? (
-                  <HostAnalyticsStatCard
-                    label="Avg views per live"
-                    value={formatAnalyticsAvgViews(totals.avgViewsPerLive)}
-                    compact={compact}
-                    glass
-                  />
-                ) : null}
-              </View>
-            ) : null}
+          <HostAnalyticsStatCard
+            label="Live listings"
+            value={formatAnalyticsViews(totals.liveCount)}
+            compact={compact}
+            glass
+          />
+          <HostAnalyticsStatCard
+            label="Ending in 7 days"
+            value={formatAnalyticsViews(totals.endingIn7Days)}
+            tone={totals.endingIn7Days > 0 ? "warning" : "default"}
+            compact={compact}
+            glass
+          />
+          {totals.avgViewsPerLive != null ? (
+            <HostAnalyticsStatCard
+              label="Avg views per live"
+              value={formatAnalyticsAvgViews(totals.avgViewsPerLive)}
+              compact={compact}
+              glass
+            />
+          ) : null}
+        </View>
+      ) : null}
 
-            {listings.length === 0 ? (
-              <View style={styles.empty}>
-                <Text style={styles.emptyTitle}>No listings yet</Text>
-                <Text style={styles.emptyBody}>
-                  Start your first listing — it only takes a few minutes.
-                </Text>
-                <Pressable
-                  disabled={isMaintenance}
-                  onPress={() => openNewCreateListing(router)}
-                  style={[styles.retryBtn, isMaintenance && { opacity: 0.5 }]}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    isMaintenance
-                      ? "Posting is paused during maintenance"
-                      : "Create a listing"
-                  }
-                  accessibilityState={{ disabled: isMaintenance }}
-                >
-                  <Text style={styles.retryText}>Create a listing</Text>
-                </Pressable>
-                {isMaintenance ? <MaintenanceReadOnlyNotice compact /> : null}
-              </View>
-            ) : (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Your listings</Text>
-                <HostAnalyticsListingTable
-                  listings={listings}
-                  compact={compact}
-                  onPressListing={openListing}
-                />
-              </View>
-            )}
-          </ContentFadeReveal>
-        )}
+      {listings.length === 0 ? empty : (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Your listings</Text>
+          <HostAnalyticsListingTable
+            listings={listings}
+            compact={compact}
+            onPressListing={openListing}
+          />
+        </View>
+      )}
+    </ContentFadeReveal>
+  );
 
-        {isFetching && !isLoading ? (
-          <Text style={styles.refreshHint}>Refreshing…</Text>
-        ) : null}
+  const pageBody = (
+    <View style={[styles.page, compact && styles.pageCompact]}>
+      <View style={styles.header}>
+        <Animated.Text
+          accessibilityRole="header"
+          style={[styles.title, mobileHeaderEnabled && mobileHeader.largeTitleStyle]}
+          onLayout={mobileHeaderEnabled ? mobileHeader.onLargeTitleLayout : undefined}
+        >
+          Analytics
+        </Animated.Text>
+        <Text style={styles.trust}>{hostAnalyticsViewDefinition}</Text>
       </View>
+
+      {classic}
+
+      {refreshing ? <Text style={styles.refreshHint}>Refreshing…</Text> : null}
+    </View>
   );
 
   if (mobileHeaderEnabled) {
@@ -235,7 +248,17 @@ export function HostAnalyticsPage() {
       contentContainerStyle={[styles.scroll, compact && styles.scrollCompact]}
       refreshControl={refreshControl}
     >
-      {pageBody}
+      {WebLayout ? (
+        <WebLayout
+          classic={pageBody}
+          compact={compact}
+          unavailable={unavailable}
+          empty={empty}
+          listings={listings}
+          totals={totals}
+          refreshing={refreshing}
+        />
+      ) : pageBody}
     </ScrollView>
   );
 }
