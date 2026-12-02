@@ -114,18 +114,7 @@ export function HostInventoryControl({listingId}: {listingId: string}) {
   return <Pressable style={styles.box} accessible={false} focusable={false} onPress={event => event.stopPropagation()}>
     {reason ? <Text style={styles.reason}>{reason}</Text> : <Text style={styles.body}>{row.availability === 'rented' ? 'Rented' : row.availability === 'pending' ? 'Under offer' : shared && row.bedsAvailable === 0 ? 'Full' : 'Available'}</Text>}
     {row.status !== 'active' ? <Text style={styles.body}>This listing is {row.status}. Freeing it updates occupancy; it does not publish or renew it.</Text> : null}
-    {shared && !row.inventoryNeedsConfirmation ? (
-      <HostBedsControl
-        listing={{
-          id: row.id,
-          unitType: row.unitType,
-          bedsTotal: row.bedsTotal,
-          bedsAvailable: row.bedsAvailable,
-          inventoryVersion: row.inventoryVersion,
-          inventoryNeedsConfirmation: row.inventoryNeedsConfirmation,
-        }}
-      />
-    ) : null}
+    <HostBedsControl listing={row} disabled={busy} />
     <View style={styles.actions}>
       {shared ? row.inventoryNeedsConfirmation
         ? <Button label="Confirm available beds" onPress={confirmBeds} disabled={busy}/>

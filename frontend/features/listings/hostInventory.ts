@@ -30,7 +30,7 @@ export const inventoryKey = (id: string) => ['host-inventory', id] as const;
 export async function fetchInventory(id: string): Promise<UnitInventory> {
   return (await api.get<{data: UnitInventory}>(`/api/listings/${id}/inventory`)).data.data;
 }
-export async function saveInventory(row: UnitInventory, change: InventoryChange): Promise<UnitInventory> {
+export async function saveInventory(row: Pick<UnitInventory, 'id' | 'inventoryVersion'>, change: InventoryChange): Promise<UnitInventory> {
   return (await api.patch<{data: UnitInventory}>(`/api/listings/${row.id}/inventory`, {
     expectedVersion: row.inventoryVersion, ...change,
   })).data.data;

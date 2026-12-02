@@ -7,7 +7,7 @@ import { SquishSwitch } from '@/components/ui/SquishSwitch';
 import { Studently } from '@/constants/theme';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import type { Listing } from '@/types/listing';
-import { HostBedsControl } from '@/components/listings/HostBedsControl';
+import { hasEditableBedCount, HostBedsControl } from '@/components/listings/HostBedsControl';
 import { Button, MenuTrigger, type Anchor } from './hostWorkspacePrimitives';
 import { autoRenewCaption, autoRenewInfo, date, unitCampusName, unitTitle, unitTypeName, workspaceFacts, type WorkspaceAction } from './listingsWorkspaceModel';
 
@@ -60,6 +60,7 @@ export function UnitCard({ unit, now, singlePlace, autoBusy, onAction, onMenu, o
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const s = resolveStyles(base);
   const f = workspaceFacts(unit, now);
+  const showBedCount = hasEditableBedCount(unit);
   const info = autoRenewInfo(unit, now);
   const caption = autoRenewCaption(unit, now);
   const title = unitTitle(unit);
@@ -85,11 +86,12 @@ export function UnitCard({ unit, now, singlePlace, autoBusy, onAction, onMenu, o
     <View style={s.body}>
       <Text style={s.title} numberOfLines={2}>{title}</Text>
       <Text style={s.meta} numberOfLines={1}>{meta}</Text>
-      <View style={s.priceRow}>
+      <View style={[s.priceRow, showBedCount && s.bedPriceRow]}>
         <Text style={s.price}>${unit.monthlyRentUsd.toLocaleString()}<Text style={s.priceUnit}>{unitSuffix}</Text></Text>
-        <Text style={[s.availability, f.needsBeds && s.warnText]} numberOfLines={1}>{f.availability}</Text>
+        {showBedCount
+          ? <HostBedsControl listing={unit} />
+          : <Text style={[s.availability, f.needsBeds && s.warnText]} numberOfLines={1}>{f.availability}</Text>}
       </View>
-      <HostBedsControl listing={unit} compact />
       <Pressable accessibilityRole="button" accessibilityLabel={`Analytics for ${title}`} hitSlop={6} onPress={onAnalytics} style={s.stats}>
         <Ionicons name="stats-chart-outline" size={designSize(14)} color={Studently.color.inkMuted} />
         <Text style={s.statsText}>{unit.viewCount ?? 0} views · {unit.contactTapCount ?? 0} taps</Text>
@@ -205,6 +207,7 @@ const base = StyleSheet.create({
   title: { fontFamily: Studently.type.bodySemi, fontSize: 16, lineHeight: 21, color: '#1A1A1A', minHeight: 21 },
   meta: { fontFamily: Studently.type.body, fontSize: 13, lineHeight: 18, color: '#625E59' },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginTop: 4 },
+  bedPriceRow: { alignItems: 'center', flexWrap: 'wrap', rowGap: 8 },
   price: { fontFamily: Studently.type.bodyBold, fontSize: 19, lineHeight: 24, color: '#1A1A1A', letterSpacing: -0.3, fontVariant: ['tabular-nums'] },
   priceUnit: { fontFamily: Studently.type.body, fontSize: 13, color: '#625E59', letterSpacing: 0 },
   availability: { flexShrink: 1, fontFamily: Studently.type.bodyMedium, fontSize: 13, lineHeight: 18, color: '#37332F' },
