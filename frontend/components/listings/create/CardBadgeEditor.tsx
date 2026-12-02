@@ -9,7 +9,7 @@ import { LText } from "@/components/lister/Typography";
 import { ListingAmberPillView } from "@/components/listings/ListingAmberPill";
 import { ListingResultCard, badgeBandMaxHeight, splitIntoTwoBadgeRows } from "@/components/web/ListingResultCard";
 import { Lister } from "@/constants/listerTheme";
-import { WEB_CONTENT_MAX, WEB_CONTENT_PAD_X } from "@/constants/webLayout";
+import { searchPageCardWidths } from "@/constants/webLayout";
 import {
   applyCardBadgeDrop,
   CARD_BADGE_FULL_MESSAGE,
@@ -37,8 +37,10 @@ type Props = {
   onChange: (keys: string[]) => void;
   /** Wizard cards without the review headline. Used by the edit slide page. */
   showHeading?: boolean;
-  /** Cap the list card at the search-page results column width. */
+  /** Match desktop list and grid card widths to the web `/search` page. */
   matchSearchList?: boolean;
+  /** Inner width of the outer page scroller (accounts for classic scrollbars). */
+  searchContainerWidth?: number;
 };
 
 function CardBadgeSubsetEditor({ listing, onChange }: Props) {
@@ -301,20 +303,6 @@ const wizardGripStyle = Platform.OS === "web"
 const LIST_BADGE_ROWS = 3;
 const LIST_CARD_MIN = 720;
 const LIST_CARD_FIT = 560;
-const SEARCH_LIST_SIDEBAR = 300;
-const SEARCH_LIST_GAP = 24;
-const SEARCH_DESKTOP_MIN = 1024;
-
-/** Width of one list card in the search results column. */
-function searchListCardWidth(viewport: number, scale = 1): number {
-  const s = scale || 1;
-  const content = Math.min(viewport, WEB_CONTENT_MAX * s);
-  const inner = content - WEB_CONTENT_PAD_X * s * 2;
-  if (viewport / s >= SEARCH_DESKTOP_MIN) {
-    return Math.round(inner - SEARCH_LIST_GAP * s - SEARCH_LIST_SIDEBAR * s);
-  }
-  return Math.round(inner);
-}
 
 const base_wizardStyles = StyleSheet.create({
   stage: { gap: 28, width: "100%" },
@@ -433,7 +421,7 @@ const base_wizardStyles = StyleSheet.create({
   listPillText: { fontSize: 12 },
 });
 
-export function WizardBadgeOrder({ listing, onChange, showHeading = true, matchSearchList = false }: Props) {
+export function WizardBadgeOrder({ listing, onChange, showHeading = true, matchSearchList = false, searchContainerWidth }: Props) {
   const { size: designSize, scale: designScale, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const wizardStyles = resolveStyles(base_wizardStyles);
@@ -449,7 +437,9 @@ export function WizardBadgeOrder({ listing, onChange, showHeading = true, matchS
   const [railViewportWidth, setRailViewportWidth] = useState(0);
   const [railOverflows, setRailOverflows] = useState(false);
   const [contentWidth, setContentWidth] = useState(0);
-  const searchListWidth = matchSearchList ? searchListCardWidth(viewport, designScale) : 0;
+  const searchCards = matchSearchList && Platform.OS === "web" && !mobileOnly
+    ? searchPageCardWidths(viewport, designScale, searchContainerWidth ?? viewport)
+    : null;
 
   function checkRailOverflow(nextWidth = railWidthRef.current, nextContent = railContentRef.current) {
     if (nextWidth > 0 && nextWidth !== railWidthRef.current) {
@@ -742,7 +732,11 @@ export function WizardBadgeOrder({ listing, onChange, showHeading = true, matchS
       testID="list-card-preview"
       style={[
         wizardStyles.listStage,
-        searchListWidth > 0 && { maxWidth: searchListWidth, alignSelf: "flex-start" },
+        searchCards && searchCards.listWidth > 0 && {
+          width: searchCards.listWidth,
+          maxWidth: "100%",
+          alignSelf: "flex-start",
+        },
       ]}
     >
       <View style={wizardStyles.listFrame}>
@@ -759,7 +753,18 @@ export function WizardBadgeOrder({ listing, onChange, showHeading = true, matchS
   );
 
   const gridStage = (
-    <View testID="grid-card-preview" style={[wizardStyles.gridStage, mobileOnly && wizardStyles.gridStageMobile]}>
+    <View
+      testID="grid-card-preview"
+      style={[
+        wizardStyles.gridStage,
+        mobileOnly && wizardStyles.gridStageMobile,
+        searchCards && searchCards.gridWidth > 0 && {
+          width: searchCards.gridWidth,
+          maxWidth: "100%",
+          alignSelf: "flex-start",
+        },
+      ]}
+    >
       <ListingResultCard
         listing={listing}
         interactive={false}

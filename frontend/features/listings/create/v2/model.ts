@@ -5,9 +5,14 @@ import { nextParkingIncludedInRent } from '../parkingIncluded';
 
 export const PLACE_SCREENS = ['place-type', 'location', 'utilities', 'rules'] as const;
 export const UNIT_SCREENS = ['layout', 'photos', 'rent', 'copy', 'card'] as const;
+export const UNIT_PROGRESS_SCREENS = ['layout', 'photos', 'rent', 'copy'] as const;
+export const REVIEW_PROGRESS_SCREENS = ['card', 'another', 'review'] as const;
 export type PlaceScreen = typeof PLACE_SCREENS[number];
 export type UnitScreen = typeof UNIT_SCREENS[number];
-export type Screen = PlaceScreen | UnitScreen | 'another' | 'review' | 'success';
+export type UnitProgressScreen = typeof UNIT_PROGRESS_SCREENS[number];
+export type ReviewProgressScreen = typeof REVIEW_PROGRESS_SCREENS[number];
+export type WizardProgressPhase = 'place' | 'unit' | 'review';
+export type Screen = 'place-intro' | PlaceScreen | 'unit-intro' | UnitScreen | 'another' | 'review' | 'success';
 export type Position = { screen: Screen; unitId: string };
 export type Unit = { id: string; data: Partial<CreateListingDraft>; finished: boolean };
 export type WizardV2Draft = {
@@ -69,7 +74,7 @@ export function restoreWizard(saved: SavedWizard): WizardV2Draft {
 export function newWizard(unitId: string, placeId?: string): WizardV2Draft {
   return { version: 2, place: { id: placeId, kind: null, data: {}, photos: [] }, contact: {},
     units: [{ id: unitId, data: unitData(), finished: false }],
-    position: { screen: placeId ? 'layout' : 'place-type', unitId },
+    position: { screen: placeId ? 'layout' : 'place-intro', unitId },
     completedPlace: [], returnTo: null, reviewVisited: false };
 }
 
@@ -90,6 +95,37 @@ export function unitErrors(state: WizardV2Draft, id: string, screen: UnitScreen)
 }
 export function unitComplete(state: WizardV2Draft, unit: Unit): boolean {
   return unit.finished && UNIT_SCREENS.every(s => unitErrors(state, unit.id, s).length === 0);
+}
+export function wizardProgressPhase(screen: Screen): WizardProgressPhase {
+  if (screen === 'place-intro' || PLACE_SCREENS.includes(screen as PlaceScreen)) return 'place';
+  if (screen === 'unit-intro' || UNIT_PROGRESS_SCREENS.includes(screen as UnitProgressScreen)) return 'unit';
+  return 'review';
+}
+export function unitProgressComplete(state: WizardV2Draft, unit: Unit): boolean {
+  if (unitComplete(state, unit)) return true;
+  return state.position.screen === 'card'
+    && state.position.unitId === unit.id
+    && UNIT_PROGRESS_SCREENS.every(s => unitErrors(state, unit.id, s).length === 0);
+}
+export function wizardStepLabel(screen: Screen, unitIndex: number): string {
+  const placeIdx = PLACE_SCREENS.indexOf(screen as PlaceScreen);
+  if (placeIdx >= 0) return `Place · ${placeIdx + 1} of ${PLACE_SCREENS.length}`;
+  const unitIdx = UNIT_PROGRESS_SCREENS.indexOf(screen as UnitProgressScreen);
+  if (unitIdx >= 0) return `Unit ${unitIndex + 1} · ${unitIdx + 1} of ${UNIT_PROGRESS_SCREENS.length}`;
+  const reviewIdx = REVIEW_PROGRESS_SCREENS.indexOf(screen as ReviewProgressScreen);
+  if (reviewIdx >= 0) return `Review · ${reviewIdx + 1} of ${REVIEW_PROGRESS_SCREENS.length}`;
+  return 'Your place, together';
+}
+export function mobileWizardProgress(screen: Screen): readonly [number, number, number] {
+  if (screen === 'place-intro') return [0, 0, 0];
+  if (screen === 'unit-intro') return [1, 0, 0];
+  const placeIdx = PLACE_SCREENS.indexOf(screen as PlaceScreen);
+  if (placeIdx >= 0) return [(placeIdx + 1) / (PLACE_SCREENS.length + 1), 0, 0];
+  const unitIdx = UNIT_PROGRESS_SCREENS.indexOf(screen as UnitProgressScreen);
+  if (unitIdx >= 0) return [1, (unitIdx + 1) / (UNIT_PROGRESS_SCREENS.length + 1), 0];
+  const reviewIdx = REVIEW_PROGRESS_SCREENS.indexOf(screen as ReviewProgressScreen);
+  if (reviewIdx >= 0) return [1, 1, (reviewIdx + 1) / (REVIEW_PROGRESS_SCREENS.length + 1)];
+  return [1, 1, 1];
 }
 export function placeErrors(state: WizardV2Draft, screen: PlaceScreen): string[] {
   if (state.place.id) return [];
@@ -156,11 +192,14 @@ export function reduceWizard(state: WizardV2Draft, action: Action): WizardV2Draf
     }
     case 'next': {
       if (screenErrors(state).length) return state;
+      if (state.position.screen === 'place-intro') return { ...state, position: { ...state.position, screen: 'place-type' } };
+      if (state.position.screen === 'unit-intro') return { ...state, position: { ...state.position, screen: 'layout' } };
       const placeIndex = PLACE_SCREENS.indexOf(state.position.screen as PlaceScreen);
       if (placeIndex >= 0) {
         const completedPlace = [...new Set([...state.completedPlace, PLACE_SCREENS[placeIndex]])];
         if (placeIndex < PLACE_SCREENS.length - 1) return { ...state, completedPlace, position: { ...state.position, screen: PLACE_SCREENS[placeIndex + 1] } };
-        return { ...state, completedPlace, position: state.returnTo ?? { ...state.position, screen: 'layout' }, returnTo: null };
+        const firstUnit = !state.place.id && state.position.unitId === state.units[0]?.id;
+        return { ...state, completedPlace, position: state.returnTo ?? { ...state.position, screen: firstUnit ? 'unit-intro' : 'layout' }, returnTo: null };
       }
       const unitIndex = UNIT_SCREENS.indexOf(state.position.screen as UnitScreen);
       if (unitIndex >= 0) {
@@ -173,9 +212,11 @@ export function reduceWizard(state: WizardV2Draft, action: Action): WizardV2Draf
       return state;
     }
     case 'back': {
+      if (state.position.screen === 'unit-intro') return { ...state, position: { ...state.position, screen: 'rules' } };
       const pi = PLACE_SCREENS.indexOf(state.position.screen as PlaceScreen);
       const ui = UNIT_SCREENS.indexOf(state.position.screen as UnitScreen);
       if (ui === 0 && state.returnTo) return { ...state, position: state.returnTo, returnTo: null };
+      if (pi === 0) return { ...state, position: state.returnTo ?? { ...state.position, screen: 'place-intro' }, returnTo: null };
       if (pi > 0) return { ...state, position: { ...state.position, screen: PLACE_SCREENS[pi - 1] } };
       if (ui > 0) return { ...state, position: { ...state.position, screen: UNIT_SCREENS[ui - 1] } };
       if (state.position.screen === 'another') return { ...state, position: { ...state.position, screen: 'card' } };
@@ -186,7 +227,7 @@ export function reduceWizard(state: WizardV2Draft, action: Action): WizardV2Draf
       }
       const unitIndex = state.units.findIndex(u => u.id === state.position.unitId);
       if (ui === 0 && unitIndex > 0) return { ...state, position: { screen: 'another', unitId: state.units[unitIndex - 1].id } };
-      if (ui === 0 && !state.place.id) return { ...state, position: { ...state.position, screen: 'rules' } };
+      if (ui === 0 && !state.place.id) return { ...state, position: { ...state.position, screen: unitIndex === 0 ? 'unit-intro' : 'rules' } };
       return state;
     }
     case 'add': {

@@ -22,7 +22,9 @@ export async function creationDraftChecks(client, check, details) {
   await check('last save wins, increments revisions and reports another device changing the draft', async () => {
     const a = structuredClone(draft.payload), b = structuredClone(draft.payload);
     a.units[0].data.title = 'Device A'; b.units[0].data.title = 'Device B';
-    const savedA = await drafts.saveCreationDraft(owner.id, draft.id, { payload: a, revision: 1 });
+    a.position.screen = 'unit-intro';
+    const savedA = await drafts.saveCreationDraft(owner.id, draft.id, drafts.saveDraftSchema.parse({ payload: a, revision: 1 }));
+    assert.equal((await drafts.readCreationDraft(owner.id, draft.id)).payload.position.screen, 'unit-intro');
     const savedB = await drafts.saveCreationDraft(owner.id, draft.id, { payload: b, revision: 1 });
     assert.equal(savedA.revision, 2); assert.equal(savedA.updatedElsewhere, false);
     assert.equal(savedB.revision, 3); assert.equal(savedB.updatedElsewhere, true);

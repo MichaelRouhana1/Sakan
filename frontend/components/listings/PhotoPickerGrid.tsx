@@ -34,6 +34,7 @@ import {
 } from "@/lib/photoGridGeometry";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { PhotoCropModal } from "./photos/PhotoCropModal";
+import { PhotoExamplesCard } from "./photos/PhotoExamplesCard";
 import { PhotoGuidance } from "./photos/PhotoGuidance";
 import { usePhotoDragScroll } from "./photoDragScroll";
 import {
@@ -147,6 +148,7 @@ function SortablePhotoCell({
 export function PhotoPickerGrid({
   shared = false,
   hideGuidance = false,
+  showExamplesCard = false,
   section,
   photos,
   setPhotos,
@@ -466,6 +468,9 @@ export function PhotoPickerGrid({
   const activeGhostIndex = activeGhost
     ? photos.findIndex((p) => p.localId === activeGhost.localId)
     : -1;
+  const examplesTile = showExamplesCard && remaining > 0
+    ? <PhotoExamplesCard style={cellWidthStyle} />
+    : null;
 
   return (
     <View style={[photoPickerStyles.root, style]}>
@@ -475,7 +480,7 @@ export function PhotoPickerGrid({
         photoCount={photos.length}
         uploading={uploading}
       />
-      {!hideGuidance && <PhotoGuidance />}
+      {!hideGuidance && !showExamplesCard && <PhotoGuidance />}
       {!cropController.locked &&
         cropController.state.notices.map((notice, i) => (
           <LText key={i} accessibilityLiveRegion="polite" variant="caption">
@@ -483,6 +488,7 @@ export function PhotoPickerGrid({
           </LText>
         ))}
       <PhotoCropModal controller={cropController} photoCount={photos.length} />
+      {showExamplesCard && remaining <= 0 && <PhotoExamplesCard compact />}
 
       <GestureDetector gesture={dragGesture}>
         <View
@@ -532,6 +538,7 @@ export function PhotoPickerGrid({
             </SortablePhotoCell>
           ))}
 
+          {photos.length > 0 && examplesTile}
           {remaining > 0 ? (
             <AddPhotoTile
               remaining={remaining}
@@ -541,6 +548,7 @@ export function PhotoPickerGrid({
               style={cellWidthStyle}
             />
           ) : null}
+          {photos.length === 0 && examplesTile}
 
           {activeGhost ? (
             <Animated.View

@@ -26,7 +26,6 @@ import {
   legacyElectricity,
   powerFromLegacy,
 } from "@/lib/electricityFacts";
-import { WaterSectionMarker } from "@/features/listings/create/WizardArtSync";
 import { useListingForm } from "@/features/listings/forms/ListingFormContext";
 import {
   MAX_CUT_WINDOWS,
@@ -613,7 +612,6 @@ export function CreateStepAmenities({ look = "2" }: { look?: UtilitiesLook } = {
           </View>
         ) : null}
         <Enter delay={140}>
-          <WaterSectionMarker />
           <WizardFieldLabel required>Where does the water come from?</WizardFieldLabel>
           <FieldSource label="water" keys={["water", "waterSources"]} draft={draft} onReset={reset} />
           <View style={{ height: designSize(8) }} />
@@ -1156,7 +1154,6 @@ export function CreateStepAmenities({ look = "2" }: { look?: UtilitiesLook } = {
 
       {/* 2. Water & heating (scroll marker triggers Water Lottie illustration) */}
       <View style={styles.v2SectionDivided}>
-        <WaterSectionMarker />
         <View style={styles.v2SectionHeader}>
           <View style={styles.v2SectionHeadingStack}>
             <WizardFieldLabel required>Water & heating</WizardFieldLabel>

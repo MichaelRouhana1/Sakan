@@ -5,12 +5,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { AccessibilityInfo, BackHandler, findNodeHandle, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, findNodeHandle, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StudentlyAuthModal } from '@/components/auth/StudentlyAuthModal';
 import { LButton } from '@/components/lister/Button';
-import { PhotoGuidance } from '@/components/listings/photos/PhotoGuidance';
 import { PhotoPickerGrid, type DraftPhoto } from '@/components/listings/PhotoPickerGrid';
 import { BuildingPhotoHint } from './BuildingPhotoHint';
 import { ConnectionErrorState } from '@/components/network/ConnectionErrorState';
@@ -35,8 +34,10 @@ import { CreateStepContact } from './CreateStepContact';
 import { EnterAnimationContext } from '@/components/lister/Enter';
 import { CreateFooter } from './CreateFooter';
 import { CreationWizardStage } from './CreationWizardStage';
+import { StepIntro } from './StepIntro';
 import { Lister } from '@/constants/listerTheme';
 import { Studently } from '@/constants/theme';
+import { WEB_CONTENT_PAD_X, searchPageCardWidths } from '@/constants/webLayout';
 import { PROPERTY_TYPE_OPTIONS, SPACE_TYPE_OPTIONS } from '@/constants/listingWizard';
 import { priceBasisForSpaceType } from '@/lib/bedsAvailability';
 import { HOST_CREDITS_PATH, HOST_LISTINGS_PATH } from '@/constants/hostRoutes';
@@ -44,7 +45,7 @@ import { safeBack } from '@/lib/safeBack';
 import { useAuthSession } from '@/features/auth/AuthSessionProvider';
 import { ListingFormContext, type ListingFormApi } from '@/features/listings/forms/ListingFormContext';
 import { fieldErrorMessage } from '@/features/listings/create/validators';
-import { formDraft, PLACE_SCREENS, UNIT_SCREENS, screenErrors, unitComplete, type Screen, type Unit } from '@/features/listings/create/v2/model';
+import { formDraft, mobileWizardProgress, PLACE_SCREENS, screenErrors, unitComplete, wizardStepLabel, type Screen, type Unit } from '@/features/listings/create/v2/model';
 import { useCreationWizard, type PublishQuote } from '@/features/listings/create/v2/useCreationWizard';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
@@ -52,10 +53,12 @@ import { api } from '@/lib/api';
 import { eventId } from '@/features/promotions/activity';
 
 const META: Record<Screen, { title: string; subtitle: string; section: number }> = {
-  'place-type': { title: 'First, describe the place.', subtitle: '', section: 0 },
-  location: { title: 'Where is your place?', subtitle: '', section: 1 },
+  'place-intro': { title: 'Tell us about your place', subtitle: 'Share the location, utilities, amenities, and house rules.', section: 0 },
+  'place-type': { title: 'First, describe the place.', subtitle: 'Choose whether you’re listing one apartment or several apartments in the same building.', section: 0 },
+  location: { title: 'Where is your place?', subtitle: 'Add the address, confirm the map pin, and choose the nearest campus.', section: 1 },
   utilities: { title: 'The everyday essentials.', subtitle: 'Power, water and amenities shared by the units in this place.', section: 3 },
   rules: { title: 'Set the house rules.', subtitle: 'Tell students what living here is like. Answer once for the place.', section: 4 },
+  'unit-intro': { title: 'Tell us about your unit', subtitle: 'Share the layout, size, furnishing, photos and price.', section: 2 },
   layout: { title: 'A space of their own.', subtitle: 'Describe this unit’s layout, size and furnishing.', section: 2 },
   photos: { title: 'Show off the place.', subtitle: '', section: 5 },
   rent: { title: 'Set the rent and terms.', subtitle: 'What does this unit cost, and when can someone move in?', section: 6 },
@@ -119,8 +122,10 @@ export function CreationWizard(props: { draftId?: string; placeId?: string; fres
 }
 
 function Wizard(props: { userId: string; draftId?: string; placeId?: string; fresh?: boolean }) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const { size: designSize, scale: designScale, styles: resolveStyles } = useDesktopDesign();
   const s = resolveStyles(base_s);
+  const { width: viewportWidth } = useWindowDimensions();
+  const [stageInnerWidth, setStageInnerWidth] = useState(0);
   
   const flow = useCreationWizard(props);
   const { state, record, send, persist, saveState } = flow;
@@ -144,25 +149,19 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   const heading = useRef<Text>(null);
   const content = useRef<ScrollView>(null);
   const buildingPhotos = useRef<View>(null);
-  const progress = useRef<ScrollView>(null);
-  const progressPositions = useRef<Record<string, number>>({});
   const fields = useRef<View>(null);
   const reduced = useReducedMotion();
   const layoutWidth = useLayoutWidth();
   const narrow = layoutWidth < 600;
   const split = layoutWidth >= (Platform.OS === 'web' ? 1024 : 768);
   const insets = useSafeAreaInsets();
-  const screen = state?.position.screen ?? 'place-type';
+  const screen = state?.position.screen ?? 'place-intro';
+  const isPlaceIntro = screen === 'place-intro';
+  const isUnitIntro = screen === 'unit-intro';
+  const isIntro = isPlaceIntro || isUnitIntro;
+  const placeStepIdx = PLACE_SCREENS.indexOf(screen as typeof PLACE_SCREENS[number]);
+  const isPlace = isPlaceIntro || placeStepIdx >= 0;
   const activeId = state?.position.unitId ?? '';
-  const progressKey = screen === 'review' || screen === 'success' ? 'review' : PLACE_SCREENS.includes(screen as typeof PLACE_SCREENS[number]) ? 'place' : activeId;
-  const progressLayout = (key: string, x: number) => {
-    progressPositions.current[key] = x;
-    if (key === progressKey) progress.current?.scrollTo({ x: Math.max(0, x - 90), animated: !reduced });
-  };
-  useEffect(() => {
-    const x = progressPositions.current[progressKey];
-    if (x !== undefined) progress.current?.scrollTo({ x: Math.max(0, x - 90), animated: !reduced });
-  }, [progressKey, reduced]);
   const fieldsLocked = flow.publishing || Boolean(state?.pendingAttempt) || record?.status === 'published';
   useEffect(() => { if (Platform.OS === 'web' && fields.current) (fields.current as unknown as HTMLElement).inert = fieldsLocked; }, [fieldsLocked, screen]);
   const quote = useQuery({ queryKey: ['publish-quote', props.userId, state?.units.length],
@@ -195,7 +194,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
       if (removeId) { setRemoveId(null); return true; }
       if (!state || !record) { exit(); return true; }
       if (screen === 'success') { exitAfterPublish(); return true; }
-      if (screen === 'place-type') {
+      if (isPlaceIntro) {
         void persist().then(exit).catch(() => {});
         return true;
       }
@@ -203,7 +202,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
       return true;
     });
     return () => sub.remove();
-  }, [removeId, state, record, screen, persist, send]);
+  }, [removeId, state, record, screen, isPlaceIntro, persist, send]);
   if (loadConnection.phase === 'skeleton') {
     return <View style={[s.root, { paddingTop: insets.top }]}>
       <View style={[s.header, !split && s.headerStacked]}>
@@ -231,9 +230,9 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   if (flow.loadError) return <View style={s.center}><Text accessibilityRole="alert" style={s.errorText}>{flow.loadError}</Text><LButton label="Retry loading draft" onPress={() => void loadConnection.handleRetry()} /><Link label="Back to your listings" onPress={exit} /></View>;
   if (!state || !record) return <View style={s.center}><FormScreenSkeleton rows={4} /></View>;
   const meta = META[screen];
+  const { subtitle } = meta;
+  const oneLineSubtitle = screen === 'card';
   const index = state.units.findIndex(u => u.id === activeId);
-  const isPlace = PLACE_SCREENS.includes(screen as typeof PLACE_SCREENS[number]);
-  const isUnit = UNIT_SCREENS.includes(screen as typeof UNIT_SCREENS[number]);
   const locked = flow.publishing || Boolean(state.pendingAttempt) || record.status !== 'active';
   const draft = { ...formDraft(state), step: meta.section };
   const errors = screenErrors(state);
@@ -241,7 +240,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   const setPhotos: ListingFormApi['setPhotos'] = update => send({ type: 'gallery', id: activeId, update });
   const saveExit = async () => { try { await persist(); exit(); } catch { /* Keep the form open with its save error and Retry. */ } };
   const next = () => { setShowValidation(true); if (!errors.length) send({ type: 'next' }); return !errors.length; };
-  const form: ListingFormApi = { draft, committedStep: -1, patch, setPhotos, setStep: () => {}, goNext: next, goBack: () => send({ type: 'back' }),
+  const form: ListingFormApi = { draft, committedStep: -1, patch, setPhotos, setStep: () => {}, goNext: next, goBack: () => { if (isPlaceIntro) void saveExit(); else send({ type: 'back' }); },
     saveAndExit: saveExit, reset: async () => {}, showValidation, fieldErrors: errors, fieldInvalid: f => showValidation && errors.includes(f), setShowValidation,
     formChrome: 'wizard', lockedFields: NO_LOCKS, isLocked: () => false };
   const quoteReady = quote.data && quote.data.units.length === state.units.length;
@@ -254,25 +253,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
       onEdit={editable && !locked ? () => send({ type: 'editUnit', id: u.id }) : undefined} onRemove={editable && !locked ? () => setRemoveId(u.id) : undefined} />)}
   </View>;
   const goPublish = () => { setShowValidation(true); if (!errors.length && (quote.data || state.pendingAttempt)) void flow.publish(quote.data ?? { units: [], total: 0, balance: 0 }); };
-  const placeComplete = state.completedPlace.length === PLACE_SCREENS.length;
-  const progressControl = <View testID="wizard-progress" style={[s.progressWrap, split && s.progressDesktop]}><ScrollView horizontal ref={progress} showsHorizontalScrollIndicator={false} accessibilityLabel="Wizard progress" contentContainerStyle={s.progress}>
-        <Phase label={state.place.id ? 'Place · existing' : 'Place'} current={isPlace} complete={placeComplete} disabled={locked || Boolean(state.place.id) || isPlace || !placeComplete} onPress={() => send({ type: 'editPlace' })} onLayout={x => progressLayout('place', x)} />
-        {state.units.map((u, i) => <Phase key={u.id} label={`Unit ${i + 1}`} current={!isPlace && activeId === u.id && screen !== 'review' && screen !== 'success'} complete={unitComplete(state, u)}
-          disabled={locked || !placeComplete || (activeId === u.id && isUnit)} onPress={() => send({ type: 'editUnit', id: u.id })}
-          onLayout={x => progressLayout(u.id, x)} />)}
-        <Phase label="Review" current={screen === 'review' || screen === 'success'} complete={record.status === 'published'} disabled={locked || !state.reviewVisited || screen === 'review'} onPress={() => send({ type: 'review' })} onLayout={x => progressLayout('review', x)} />
-      </ScrollView></View>;
-  const placeStepIdx = PLACE_SCREENS.indexOf(screen as typeof PLACE_SCREENS[number]);
-  const unitStepIdx = UNIT_SCREENS.indexOf(screen as typeof UNIT_SCREENS[number]);
-  const mobileProgress: readonly [number, number, number] = isPlace
-    ? [(placeStepIdx + 1) / PLACE_SCREENS.length, 0, 0]
-    : isUnit
-      ? [1, (unitStepIdx + 1) / UNIT_SCREENS.length, 0]
-      : screen === 'another'
-        ? [1, 1, 0.33]
-        : screen === 'review'
-          ? [1, 1, 0.67]
-          : [1, 1, 1];
+  const wizardProgress = mobileWizardProgress(screen);
   const footerLabel = screen === 'success' ? 'Your listings' : screen === 'review' ? flow.publishing ? 'Publishing…' : state.pendingAttempt ? 'Retry publishing' : state.units.length > 1 ? 'Publish all' : 'Publish' : screen === 'another' ? 'Done — review units' : screen === 'card' ? state.returnTo ? 'Save unit' : 'Finish unit' : 'Next';
   const footerAction = () => {
     if (screen === 'success') exitAfterPublish();
@@ -280,14 +261,28 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
     else if (screen === 'another') { setShowValidation(true); if (!errors.length) send({ type: 'review' }); }
     else next();
   };
+  const cardSearchStyle = screen === 'card' && Platform.OS === 'web' && split
+    ? (() => {
+        const { listWidth } = searchPageCardWidths(viewportWidth, designScale, stageInnerWidth || viewportWidth);
+        const padX = designSize(WEB_CONTENT_PAD_X);
+        return { maxWidth: listWidth + padX * 2, paddingHorizontal: padX };
+      })()
+    : null;
   return <ListingFormContext.Provider value={form}>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.root, { paddingTop: insets.top }]} testID="creation-wizard">
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[
+        s.root,
+        { paddingTop: insets.top },
+        Platform.OS === 'web' ? ({ ['--sk-desktop-scale' as string]: String(designScale) } as object) : null,
+      ]}
+      testID="creation-wizard"
+    >
       <View style={[s.header, !split && s.headerStacked, headerScrolled && s.headerScrolled]} testID="wizard-header">
         <View style={[s.headerSide, s.headerLeft, !split && s.headerSideMobile]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Save & exit" onPress={() => void saveExit()} style={[s.saveExit, !split && s.saveExitPill]}><Text style={[s.saveExitText, !split && s.saveExitPillText]}>Save & exit</Text></Pressable>
           <DesktopScaleToggle />
         </View>
-        {split ? <View style={s.headerProgress}>{progressControl}</View> : null}
         <View style={[s.headerSide, s.saveActions, !split && s.headerStatusMobile]}>
           {screen === 'utilities' ? <UtilitiesLookToggle look={utilitiesLook} onChange={setUtilitiesLook} /> : null}
           {screen === 'rules' ? <RulesLookToggle look={rulesLook} onChange={setRulesLook} /> : null}
@@ -299,11 +294,12 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
         </View>
       </View>
       {flow.changedElsewhere && screen !== 'success' ? <View style={s.notice} accessibilityRole="alert"><Text style={s.noticeText}>Updated on another device. Reload?</Text><Link label="Reload" onPress={() => void flow.reload()} /><Link label="Dismiss" onPress={flow.dismissNotice} /></View> : null}
-      <CreationWizardStage screen={screen} unitId={activeId} placeName={state.place.data.buildingName} unitCount={state.units.length} scrollRef={content} onScrolledChange={setHeaderScrolled}
+      <CreationWizardStage screen={screen} unitId={activeId} scrollRef={content} onScrolledChange={setHeaderScrolled}
+        onInnerWidthChange={setStageInnerWidth}
         scrollCueTarget={screen === 'photos' && !state.place.id && !locked ? buildingPhotos : undefined}>
-        <EnterAnimationContext.Provider value={false}><Animated.View key={`${screen}:${activeId}`} entering={reduced ? undefined : FadeIn.duration(160)} style={[screen === 'card' && split ? s.cardCard : s.formCard, screen === 'review' && s.reviewCard, screen === 'card' && !split && s.cardCardFull, !split && s.formStacked, narrow && s.formNarrow, !split && screen === 'place-type' && s.formPlaceTypeMobile]} testID={`screen-${screen}`}>
+        <EnterAnimationContext.Provider value={false}><Animated.View key={`${screen}:${activeId}`} entering={isPlace || isUnitIntro || reduced ? undefined : FadeIn.duration(160)} style={isIntro ? s.stepIntro : [screen === 'card' ? s.cardCard : s.formCard, cardSearchStyle, screen === 'review' && s.reviewCard, !split && s.formStacked, narrow && s.formNarrow]} testID={`screen-${screen}`}>
           {isMaintenance && screen !== 'success' ? (
-            <MaintenanceReadOnlyNotice style={{ marginBottom: 14 }} />
+            <MaintenanceReadOnlyNotice style={isIntro ? s.introNotice : { marginBottom: 14 }} />
           ) : null}
           {flow.draftPrompt && screen !== 'success' ? (
             <DraftRestoreBanner
@@ -317,21 +313,29 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
               secondaryLabel={flow.draftPrompt.newer === 'local' ? 'Start over' : 'Use device copy'}
               onContinue={flow.continueDraftPrompt}
               onStartOver={flow.discardDraftPrompt}
-              style={{ marginBottom: 16 }}
+              style={isIntro ? s.introNotice : { marginBottom: 16 }}
             />
           ) : null}
-          <Text style={[s.eyebrow, !split && screen === 'place-type' && s.eyebrowCompact]}>{isPlace ? `Place · ${PLACE_SCREENS.indexOf(screen as typeof PLACE_SCREENS[number]) + 1} of ${PLACE_SCREENS.length}` : isUnit ? `Unit ${index + 1} · ${UNIT_SCREENS.indexOf(screen as typeof UNIT_SCREENS[number]) + 1} of ${UNIT_SCREENS.length}` : screen === 'another' ? `${state.units.length} ${state.units.length === 1 ? 'unit' : 'units'} added` : 'Your place, together'}</Text>
-          {(() => {
-            const subtitle = meta.subtitle;
-            const oneLineSubtitle = screen === 'card';
-            return <>
-              <Text ref={heading} accessibilityRole="header" tabIndex={-1} style={[s.title, !split && s.titleCompact, narrow && s.titleNarrow, !subtitle && s.titleNoSubtitle, !subtitle && !split && s.titleNoSubtitleCompact, !split && screen === 'place-type' && s.titlePlaceTypeMobile]}>{screen === 'success' && state.units.length > 1 ? 'Your listings are published' : meta.title}</Text>
+          {isIntro ? (
+            <StepIntro
+              stepNumber={isUnitIntro ? 2 : 1}
+              title={meta.title}
+              description={meta.subtitle}
+              videoSource={isUnitIntro ? require('@/assets/animations/step2_buildin.mp4') : require('@/assets/animations/step1_buildin.mp4')}
+              poster={isUnitIntro ? require('@/assets/animations/step2_buildin_poster.png') : require('@/assets/animations/step1_buildin_poster.png')}
+              headingRef={heading}
+            />
+          ) : (
+            <>
+              <Text style={s.eyebrow}>{wizardStepLabel(screen, index)}</Text>
+              <Text ref={heading} accessibilityRole="header" tabIndex={-1} style={[s.title, !split && s.titleCompact, narrow && s.titleNarrow, !subtitle && s.titleNoSubtitle, !subtitle && !split && s.titleNoSubtitleCompact]}>{screen === 'success' && state.units.length > 1 ? 'Your listings are published' : meta.title}</Text>
               {subtitle ? (
                 <Text
                   numberOfLines={oneLineSubtitle ? 1 : undefined}
                   adjustsFontSizeToFit={oneLineSubtitle}
                   style={[
                     s.intro,
+                    isPlace && s.placeHelper,
                     oneLineSubtitle && s.introOneLine,
                     oneLineSubtitle && narrow && s.introOneLineNarrow,
                   ]}
@@ -339,8 +343,8 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
                   {subtitle}
                 </Text>
               ) : null}
-            </>;
-          })()}
+            </>
+          )}
           {state.place.id && screen !== 'success' ? <View style={s.placeContext}><Ionicons name="business-outline" size={designSize(20)} color={Studently.color.inkMuted} /><View style={s.flex}><Text style={s.sectionLabel}>{state.place.data.buildingName || 'Existing place'}</Text><Text style={s.helper}>{state.place.data.area} · Shared place details already saved</Text></View></View> : null}
           <View ref={fields} pointerEvents={locked && screen !== 'success' ? 'none' : 'auto'} accessibilityElementsHidden={locked} importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'} style={locked && screen !== 'success' ? s.locked : undefined}>
             {screen === 'place-type' ? <CreateStepPlaceType kind={state.place.kind} onSelect={kind => send({ type: 'kind', kind })} /> : null}
@@ -370,8 +374,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
             ) : null}
             {screen === 'photos' ? (
               <View style={s.fields}>
-                <PhotoGuidance />
-                <PhotoPickerGrid hideGuidance photos={draft.photos} setPhotos={setPhotos} section={{ title: 'Your room' }} />
+                <PhotoPickerGrid showExamplesCard photos={draft.photos} setPhotos={setPhotos} section={{ title: 'Your room' }} />
                 {!state.place.id && (
                   <BuildingPhotos sectionRef={buildingPhotos} firstUnit={index === 0} photos={state.place.photos}
                     setPhotos={update => send({ type: 'gallery', id: 'place', update })} />
@@ -380,7 +383,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
             ) : null}
             {screen === 'rent' ? <View style={s.fields}><CreateStepPricing /></View> : null}
             {screen === 'copy' ? <CreateStepCopy look={copyLook} /> : null}
-            {screen === 'card' ? <CreateStepReview showHeading={false} matchSearchList /> : null}
+            {screen === 'card' ? <CreateStepReview showHeading={false} matchSearchList searchContainerWidth={stageInnerWidth || undefined} /> : null}
             {screen === 'another' ? <><Text style={s.sectionTitle}>Your units so far</Text>{rows()}<View style={s.options}>
               <Choice title="Copy this unit" detail="Keep layout, rent and writing. Add new photos." icon="copy-outline" disabled={state.units.length >= 20} onPress={() => add(activeId)} />
               <Choice title="Start blank" detail="Add a different unit with fresh details." icon="add-outline" disabled={state.units.length >= 20} onPress={() => add()} />
@@ -434,8 +437,8 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
         </Animated.View></EnterAnimationContext.Provider>
       </CreationWizardStage>
       <View style={{ paddingBottom: !split ? Math.max(insets.bottom, 16) : insets.bottom, backgroundColor: Lister.color.surface }}>
-        {!split ? <MobileProgressBar segments={mobileProgress} reduced={reduced} /> : null}
-        <CreateFooter borderless={!split} hideBack={screen === 'place-type' || screen === 'success' || (screen === 'layout' && Boolean(state.place.id) && index === 0 && !state.returnTo)} onBack={form.goBack}
+        <FooterProgressBar segments={wizardProgress} split={split} reduced={reduced} />
+        <CreateFooter hideTopBorder borderless={!split} hideBack={screen === 'success' || (screen === 'layout' && Boolean(state.place.id) && index === 0 && !state.returnTo)} onBack={form.goBack}
           nextLabel={footerLabel} onNext={footerAction} nextLoading={screen === 'review' && flow.publishing}
           nextDisabled={screen === 'success' ? false : screen === 'review' ? isMaintenance || (!state.pendingAttempt && (!quoteReady || !afford || quote.isError)) : locked || (screen === 'photos' && errors.length > 0)} />
       </View>
@@ -446,19 +449,21 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   </ListingFormContext.Provider>;
 }
 
-function MobileProgressSegment({ progress, reduced }: { progress: number; reduced: boolean }) {
+const PROGRESS_EASING = Easing.bezier(0.2, 0, 0, 1);
+
+function FooterProgressSegment({ progress, reduced }: { progress: number; reduced: boolean }) {
   const clamped = Math.max(0, Math.min(1, progress));
   const fill = useSharedValue(clamped);
   useEffect(() => {
-    fill.value = reduced ? clamped : withTiming(clamped, { duration: 260, easing: Easing.out(Easing.cubic) });
+    fill.value = reduced ? clamped : withTiming(clamped, { duration: 200, easing: PROGRESS_EASING });
   }, [clamped, reduced, fill]);
   const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
-  return <View style={base_s.mobileProgressSegment}><Animated.View style={[base_s.mobileProgressFill, fillStyle]} /></View>;
+  return <View style={base_s.footerProgressSegment}><Animated.View style={[base_s.footerProgressFill, fillStyle]} /></View>;
 }
-function MobileProgressBar({ segments, reduced }: { segments: readonly [number, number, number]; reduced: boolean }) {
+function FooterProgressBar({ segments, split, reduced }: { segments: readonly [number, number, number]; split: boolean; reduced: boolean }) {
   const totalPct = Math.round(((segments[0] + segments[1] + segments[2]) / 3) * 100);
-  return <View testID="wizard-progress" accessibilityRole="progressbar" accessibilityLabel="Wizard progress" accessibilityValue={{ min: 0, max: 100, now: totalPct }} aria-valuemin={0} aria-valuemax={100} aria-valuenow={totalPct} style={base_s.mobileProgressTrack}>
-    {segments.map((value, i) => <MobileProgressSegment key={i} progress={value} reduced={reduced} />)}
+  return <View testID="wizard-progress" accessibilityRole="progressbar" accessibilityLabel="Wizard progress" accessibilityValue={{ min: 0, max: 100, now: totalPct }} aria-valuemin={0} aria-valuemax={100} aria-valuenow={totalPct} style={[base_s.footerProgressTrack, split && base_s.footerProgressTrackDesktop]}>
+    {segments.map((value, i) => <FooterProgressSegment key={i} progress={value} reduced={reduced} />)}
   </View>;
 }
 function BuildingPhotos({ sectionRef, firstUnit, photos, setPhotos }: {
@@ -496,14 +501,6 @@ function Link({ label, onPress, disabled = false }: { label: string; onPress: ()
   
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={[s.link, disabled && s.locked]}><Text style={s.linkText}>{label}</Text></Pressable>;
 }
-function Phase({ label, current, complete, disabled, onPress, onLayout }: { label: string; current: boolean; complete: boolean; disabled: boolean; onPress: () => void; onLayout?: (x: number) => void }) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
-  const s = resolveStyles(base_s);
-  
-  const layoutWidth = useLayoutWidth();
-  const footer = layoutWidth < (Platform.OS === 'web' ? 1024 : 768);
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: current, disabled }} disabled={disabled} onPress={onPress} onLayout={e => onLayout?.(e.nativeEvent.layout.x)} style={s.phase}><View style={[s.phaseTick, complete && s.phaseTickDone, current && s.phaseTickCurrent, footer && s.footerTick, footer && (complete || current) && s.footerTickDone]} /><Text style={[s.phaseText, current && s.activePhaseText]}>{label}</Text></Pressable>;
-}
 function Choice({ title, detail, icon, disabled, onPress }: { title: string; detail: string; icon: keyof typeof Ionicons.glyphMap; disabled: boolean; onPress: () => void }) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const s = resolveStyles(base_s);
@@ -527,17 +524,19 @@ const base_s = StyleSheet.create({
   center: { flex: 1, minHeight: 400, padding: 32, gap: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Platform.OS === 'web' ? 32 : 24, paddingTop: Platform.OS === 'web' ? 20 : 0, paddingBottom: 12, gap: 16, backgroundColor: Lister.color.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'transparent', zIndex: 10 }, headerStacked: { paddingTop: 12, paddingBottom: 12 }, headerScrolled: { borderBottomColor: '#E5E5E5', ...(Platform.OS === 'web' ? { boxShadow: '0 2px 6px rgba(0, 0, 0, 0.06)' } : Platform.OS === 'ios' ? { shadowColor: '#000000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 3 } : { elevation: 3, shadowColor: 'rgba(0, 0, 0, 0.2)' }) },
   brandText: { fontFamily: Studently.type.bodyBold, fontSize: 29, letterSpacing: -1.3, color: '#242321' }, brandDot: { color: '#EA3F4A' },
-  headerSide: { width: 248, minHeight: 44, justifyContent: 'center', alignItems: 'flex-start' }, headerLeft: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'flex-start' }, headerSideMobile: { width: undefined }, headerStatusMobile: { width: undefined, flex: 1, minWidth: 0 }, headerProgress: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'center' },
+  headerSide: { minHeight: 44, justifyContent: 'center', alignItems: 'flex-start' }, headerLeft: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'flex-start' }, headerSideMobile: { width: undefined }, headerStatusMobile: { width: undefined, flex: 1, minWidth: 0 },
   saveActions: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'flex-end' }, saveLabel: { fontFamily: Studently.type.body, fontSize: 12, lineHeight: 20, minWidth: 52, textAlign: 'right', color: '#6B6460' },
   saveExit: { paddingVertical: 10, paddingHorizontal: 4, cursor: 'pointer' }, saveExitText: { fontFamily: Lister.type.bodySemi, fontSize: 15, lineHeight: 20, color: Lister.color.ink, textDecorationLine: 'underline' },
   saveExitPill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 24, borderWidth: 1, borderColor: '#B0B0B0', backgroundColor: Lister.color.surface }, saveExitPillText: { fontSize: 14, textDecorationLine: 'none' },
-  progressWrap: { flex: 1, minWidth: 0, flexDirection: 'row' }, progressDesktop: { maxWidth: 720, transform: [{ translateY: 18 }] }, progress: { flexGrow: 1, gap: 5 }, mobileProgressTrack: { flexDirection: 'row', width: '100%', gap: 4, backgroundColor: '#FFFFFF' }, mobileProgressSegment: { flex: 1, height: 6, backgroundColor: '#DDDDDD', overflow: 'hidden' }, mobileProgressFill: { height: '100%', backgroundColor: '#222222' },
-  phase: { flex: 1, minWidth: 68, minHeight: 44, justifyContent: 'center' }, phaseTick: { position: 'absolute', top: 2, left: 0, height: 3, borderRadius: 2, backgroundColor: Lister.color.border, width: '100%' }, phaseTickDone: { backgroundColor: Lister.color.primary }, phaseTickCurrent: { backgroundColor: Lister.color.primaryDeep },
-  footerTick: { height: 2, borderRadius: 1, backgroundColor: '#DDDDDD' }, footerTickDone: { backgroundColor: '#222222' },
-  phaseText: { fontFamily: Studently.type.body, fontSize: 12, lineHeight: 20, color: '#6B6460', textAlign: 'center' }, activePhaseText: { fontFamily: Studently.type.bodySemi, color: Lister.color.ink },
-  formCard: { width: '100%', maxWidth: 640, paddingHorizontal: Platform.OS === 'web' ? 48 : 28, paddingTop: 48, paddingBottom: 64, alignSelf: 'flex-start' }, reviewCard: { maxWidth: 900 }, cardCard: { width: '100%', maxWidth: '100%', paddingLeft: Platform.OS === 'web' ? 48 : 28, paddingRight: Platform.OS === 'web' ? 20 : 28, paddingTop: Platform.OS === 'web' ? 24 : 48, paddingBottom: 64, alignSelf: 'flex-start' }, cardCardFull: { maxWidth: '100%' }, formStacked: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 48 }, formNarrow: { paddingHorizontal: 24, paddingTop: 8 }, formPlaceTypeMobile: { paddingTop: 4, paddingBottom: 8 },
-  eyebrow: { fontFamily: Studently.type.bodySemi, fontSize: 11, lineHeight: 18, letterSpacing: 1.5, textTransform: 'uppercase', color: '#6B6460', marginBottom: 14 }, eyebrowCompact: { lineHeight: 16, marginBottom: 4 },
-  title: { fontFamily: Studently.type.display, fontSize: 42, lineHeight: 50, letterSpacing: -.8, color: '#242321', maxWidth: 560 }, titleCompact: { fontSize: 36, lineHeight: 43 }, titleNarrow: { fontSize: 32, lineHeight: 38 }, titlePlaceTypeMobile: { fontSize: 28, lineHeight: 33 }, titleNoSubtitle: { marginBottom: 28 }, titleNoSubtitleCompact: { marginBottom: 12 }, intro: { fontFamily: Studently.type.body, fontSize: 16, lineHeight: 25, color: '#6B6460', marginTop: 16, marginBottom: 32, maxWidth: 530 }, introOneLine: { maxWidth: undefined }, introOneLineNarrow: { fontSize: 13, lineHeight: 20, marginTop: 10, marginBottom: 20 },
+  footerProgressTrack: { flexDirection: 'row', width: '100%', gap: 4, backgroundColor: Lister.color.surface },
+  footerProgressTrackDesktop: { gap: 6 },
+  footerProgressSegment: { flex: 1, height: 6, backgroundColor: Lister.color.border, overflow: 'hidden' },
+  footerProgressFill: { height: '100%', backgroundColor: Lister.color.primary },
+  formCard: { width: '100%', maxWidth: 680, paddingHorizontal: Platform.OS === 'web' ? 40 : 28, paddingTop: 48, paddingBottom: 64, alignSelf: 'center' }, reviewCard: { maxWidth: 880 }, cardCard: { width: '100%', maxWidth: 960, paddingHorizontal: Platform.OS === 'web' ? 40 : 28, paddingTop: 44, paddingBottom: 64, alignSelf: 'center' }, formStacked: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 48 }, formNarrow: { paddingHorizontal: 20, paddingTop: 20 },
+  stepIntro: { flexGrow: 1 }, introNotice: { alignSelf: 'center', width: '90%', maxWidth: 640, marginTop: 16 },
+  placeHelper: { marginTop: 10, marginBottom: 24 },
+  eyebrow: { fontFamily: Studently.type.bodySemi, fontSize: 11, lineHeight: 18, letterSpacing: 1.5, textTransform: 'uppercase', color: '#6B6460', marginBottom: 14 },
+  title: { fontFamily: Studently.type.display, fontSize: 42, lineHeight: 50, letterSpacing: -.8, color: '#242321', maxWidth: 560 }, titleCompact: { fontSize: 36, lineHeight: 43 }, titleNarrow: { fontSize: 32, lineHeight: 38 }, titleNoSubtitle: { marginBottom: 28 }, titleNoSubtitleCompact: { marginBottom: 12 }, intro: { fontFamily: Studently.type.body, fontSize: 16, lineHeight: 25, color: '#6B6460', marginTop: 16, marginBottom: 32, maxWidth: 530 }, introOneLine: { maxWidth: undefined }, introOneLineNarrow: { fontSize: 13, lineHeight: 20, marginTop: 10, marginBottom: 20 },
   sectionTitle: { fontFamily: Studently.type.bodySemi, fontSize: 20, lineHeight: 27, color: '#242321', marginBottom: 16 }, sectionLabel: { fontFamily: Studently.type.bodySemi, fontSize: 16, lineHeight: 22, color: '#242321' },
   body: { fontFamily: Studently.type.body, fontSize: 14, lineHeight: 22, color: '#37332F' }, helper: { fontFamily: Studently.type.body, fontSize: 13, lineHeight: 19, color: '#625E59' }, fields: { gap: 18 }, spacer: { height: 20 }, flex: { flex: 1, minWidth: 0 },
   placeContext: { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14, borderWidth: 1, borderColor: '#E4E5E7', borderRadius: 8, backgroundColor: '#F9FAFB', marginBottom: 24 },

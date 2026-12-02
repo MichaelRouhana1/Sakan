@@ -48,7 +48,7 @@ import {
 } from "@/components/web/HoverCommitCursor";
 import { useWebShellChrome } from "@/components/web/WebShellChrome";
 import { Studently } from "@/constants/theme";
-import { WEB_CONTENT_MAX, WEB_CONTENT_PAD_X } from "@/constants/webLayout";
+import { WEB_CONTENT_MAX, WEB_CONTENT_PAD_X, WEB_SEARCH_MAIN_GAP } from "@/constants/webLayout";
 import { useSearchListings } from "@/features/listings/useSearchListings";
 import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { isSearchLocationError } from '@/features/search/locationError';
@@ -952,7 +952,7 @@ const baseStyles = StyleSheet.create({
   mainRow: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 24,
+    gap: WEB_SEARCH_MAIN_GAP,
   },
   resultsCol: {
     flex: 1,

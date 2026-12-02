@@ -1,5 +1,6 @@
 import { usePhotoCropQueue } from "@/features/listings/usePhotoCropQueue";
 import { PhotoCropModal } from "./photos/PhotoCropModal";
+import { PhotoExamplesCard } from "./photos/PhotoExamplesCard";
 import { PhotoGuidance } from "./photos/PhotoGuidance";
 import { SwipeToast, type SwipeToastReason } from "@/components/ui/SwipeToast.web";
 import { createElement, useEffect, useRef, useState } from "react";
@@ -107,6 +108,7 @@ type PointerDownEvent = {
 export function PhotoPickerGrid({
   shared = false,
   hideGuidance = false,
+  showExamplesCard = false,
   section,
   photos,
   setPhotos,
@@ -445,6 +447,7 @@ export function PhotoPickerGrid({
   const activeGhostIndex = ghost
     ? photos.findIndex((p) => p.localId === ghost.localId)
     : -1;
+  const examplesTile = showExamplesCard && remaining > 0 ? <PhotoExamplesCard /> : null;
 
   return (
     <View style={[photoPickerStyles.root, style]}>
@@ -454,7 +457,7 @@ export function PhotoPickerGrid({
         photoCount={photos.length}
         uploading={uploading}
       />
-      {!hideGuidance && <PhotoGuidance />}
+      {!hideGuidance && !showExamplesCard && <PhotoGuidance />}
       {!cropController.locked &&
         cropController.state.notices.map((notice, i) => (
           <LText key={i} accessibilityLiveRegion="polite" variant="caption">
@@ -462,6 +465,7 @@ export function PhotoPickerGrid({
           </LText>
         ))}
       <PhotoCropModal controller={cropController} photoCount={photos.length} />
+      {showExamplesCard && remaining <= 0 && <PhotoExamplesCard compact />}
 
       {createElement(
         "div",
@@ -496,6 +500,7 @@ export function PhotoPickerGrid({
               </TileEnter>
             </View>
           ))}
+          {photos.length > 0 && examplesTile}
           {remaining > 0 ? (
             <AddPhotoTile
               remaining={remaining}
@@ -505,6 +510,7 @@ export function PhotoPickerGrid({
               onPress={() => void cropController.pick()}
             />
           ) : null}
+          {photos.length === 0 && examplesTile}
         </View>,
         fileDropActive && remaining > 0 ? (
           <View style={photoPickerStyles.fileDropOverlay}>

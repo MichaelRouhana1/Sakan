@@ -52,6 +52,7 @@ type PhotoSection = { title: string; titleAccessory?: ReactNode };
 export type PhotoPickerGridProps = {
   section?: PhotoSection;
   hideGuidance?: boolean;
+  showExamplesCard?: boolean;
   shared?: boolean;
   photos: DraftPhoto[];
   setPhotos: Dispatch<SetStateAction<DraftPhoto[]>>;
@@ -425,9 +426,6 @@ export function PhotoTile({
             fontSize: designSize(14),
           }}
         />
-        <LText variant="caption" tone="faint" style={{ textAlign: "right" }}>
-          {(photo.caption ?? "").length}/{PHOTO_CAPTION_LIMIT}
-        </LText>
       </View>
     </View>
   );
@@ -560,11 +558,7 @@ export function PhotoGridFooter({ readyCount, shared = false }: { readyCount: nu
       </LText>
     );
   }
-  return (
-    <LText variant="caption" tone="muted">
-      {readyCount} ready · first image is your cover in the feed.
-    </LText>
-  );
+  return null;
 }
 
 const photoPickerBase = StyleSheet.create({

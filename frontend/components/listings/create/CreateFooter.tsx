@@ -13,6 +13,8 @@ type Props = {
   hideBack?: boolean;
   hideNext?: boolean;
   /** No top border — used when progress strip sits above. */
+  hideTopBorder?: boolean;
+  /** Compact mobile footer style without top border. */
   borderless?: boolean;
   endContent?: ReactNode;
 };
@@ -25,6 +27,7 @@ export function CreateFooter({
   nextLoading,
   hideBack,
   hideNext,
+  hideTopBorder,
   borderless,
   endContent,
 }: Props) {
@@ -32,7 +35,7 @@ export function CreateFooter({
   const styles = resolveStyles(baseStyles);
   
   return (
-    <View testID="create-wizard-footer" style={[styles.bar, borderless && styles.barBorderless]}>
+    <View testID="create-wizard-footer" style={[styles.bar, hideTopBorder && styles.barNoTopBorder, borderless && styles.barBorderless]}>
       <View style={[styles.row, endContent ? styles.rowWithContent : null]}>
         {hideBack ? (
           <View />
@@ -98,11 +101,15 @@ const baseStyles = StyleSheet.create({
     borderTopColor: Lister.color.border,
     zIndex: 10,
   },
+  barNoTopBorder: {
+    borderTopWidth: 0,
+    paddingTop: 16,
+  },
   barBorderless: {
     borderTopWidth: 0,
     paddingTop: 16,
     paddingBottom: 0,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: Lister.color.surface,
   },
   row: {
     flexDirection: "row",

@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { LText } from "@/components/lister/Typography";
 import { Studently } from "@/constants/theme";
-import { WEB_SIDEBAR_STICKY_TOP } from "@/constants/webLayout";
+import { WEB_SEARCH_SIDEBAR_WIDTH, WEB_SIDEBAR_STICKY_TOP } from "@/constants/webLayout";
 import {
   createStudentlyPreviewMap,
   destroyStudentlyMap,
@@ -290,7 +290,7 @@ export function FindBrowseSidebar({ onExploreMap, listings = [] }: Props) {
 
 const baseStyles = StyleSheet.create({
   sticky: {
-    width: 300,
+    width: WEB_SEARCH_SIDEBAR_WIDTH,
     flexGrow: 0,
     flexShrink: 0,
     alignSelf: "flex-start",

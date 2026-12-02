@@ -9,6 +9,7 @@ import { WebEmptyState } from "@/components/web/WebEmptyState";
 import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
 import { ContentFadeReveal, SkeletonBone } from "@/components/network/SkeletonPulse";
 import { Studently } from "@/constants/theme";
+import { WEB_SEARCH_GRID_GAP } from "@/constants/webLayout";
 import {
   campusFarSeparatorKey,
   withCampusDistanceSeparator,
@@ -286,7 +287,7 @@ const baseStyles = StyleSheet.create({
   /** Responsive Amber grid: 1 / 2 / 3 cols via `columns` prop */
   grid: {
     display: "grid",
-    gap: 20,
+    gap: WEB_SEARCH_GRID_GAP,
     alignItems: "start",
   } as Record<string, unknown>,
   grid3: {

@@ -9,9 +9,11 @@ import { draftCardBadgeKeys, sameBadgeKeys, wizardCardBadgeKeys } from '@/lib/li
 export function CreateStepReview({
   showHeading,
   matchSearchList,
+  searchContainerWidth,
 }: {
   showHeading?: boolean;
   matchSearchList?: boolean;
+  searchContainerWidth?: number;
 } = {}) {
   const { draft, patch, formChrome } = useListingForm();
   const listing = useMemo(() => {
@@ -37,6 +39,7 @@ export function CreateStepReview({
         onChange={cardBadges => patch({ cardBadges })}
         showHeading={showHeading}
         matchSearchList={matchSearchList}
+        searchContainerWidth={searchContainerWidth}
       />
     </View>
   );
