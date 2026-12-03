@@ -531,10 +531,26 @@ export function holidaysInMonSatWeek(
   return hits;
 }
 
+/**
+ * Display label for non-lecture meeting types ("Lab", "Tutorial", "Other").
+ * Lectures stay unlabeled (`null`).
+ */
+export function formatMeetingTypeLabel(
+  meetingType: ScheduleMeeting["meetingType"] | null | undefined,
+): string | null {
+  if (!meetingType || meetingType === "lecture") return null;
+  if (meetingType === "lab") return "Lab";
+  if (meetingType === "tutorial") return "Tutorial";
+  return "Other";
+}
+
 export function formatCourseMeetingsSummary(course: ScheduleCourse): string {
   if (course.meetings.length === 0) return "";
   // Group identical time windows across days (e.g. Mon, Wed · 9:30 AM – 10:45 AM)
-  const groups = new Map<string, { days: number[]; start: number; end: number; type: string }>();
+  const groups = new Map<
+    string,
+    { days: number[]; start: number; end: number; type: ScheduleMeeting["meetingType"] }
+  >();
   for (const m of course.meetings) {
     const key = `${m.startMinute}-${m.endMinute}-${m.meetingType}`;
     const existing = groups.get(key);
@@ -554,7 +570,8 @@ export function formatCourseMeetingsSummary(course: ScheduleCourse): string {
     .map((g) => {
       g.days.sort((a, b) => a - b);
       const dayText = g.days.map((d) => weekdayByIso(d).short).join(", ");
-      const typeTag = g.type !== "lecture" ? ` (${g.type})` : "";
+      const typeLabel = formatMeetingTypeLabel(g.type);
+      const typeTag = typeLabel ? ` · ${typeLabel}` : "";
       return `${dayText} · ${formatMinuteCompact(g.start)}–${formatMinuteCompact(g.end)}${typeTag}`;
     })
     .join("  •  ");

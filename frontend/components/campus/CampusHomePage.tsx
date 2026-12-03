@@ -67,8 +67,8 @@ const TOOLS: readonly {
     id: "schedule",
     live: true,
     href: "/campus/schedule",
-    title: "Class schedule",
-    body: "Build your Mon–Sat timetable, catch time clashes early, and see classes in the calendar.",
+    title: "Weekly class schedule",
+    body: "Add your classes, spot time clashes early, and see your week at a glance.",
     icon: "grid-outline",
   },
   {

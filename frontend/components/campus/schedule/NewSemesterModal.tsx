@@ -509,8 +509,8 @@ const baseStyles = StyleSheet.create({
     color: Studently.color.inkMuted,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
@@ -576,7 +576,7 @@ const baseStyles = StyleSheet.create({
   },
   yearPill: {
     flex: 1,
-    minHeight: 38,
+    minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: Studently.color.border,
@@ -697,7 +697,7 @@ const baseStyles = StyleSheet.create({
     backgroundColor: "#FAFBFD",
   },
   cancelBtn: {
-    minHeight: 42,
+    minHeight: 44,
     paddingHorizontal: 16,
     borderRadius: 10,
     borderWidth: 1,
@@ -713,7 +713,7 @@ const baseStyles = StyleSheet.create({
     color: Studently.color.ink,
   },
   submitBtn: {
-    minHeight: 42,
+    minHeight: 44,
     minWidth: 136,
     paddingHorizontal: 18,
     borderRadius: 10,

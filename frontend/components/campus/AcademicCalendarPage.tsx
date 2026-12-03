@@ -33,6 +33,7 @@ import {
 } from "@/constants/lebanonHolidays";
 import { Studently } from "@/constants/theme";
 import {
+  formatMeetingTypeLabel,
   formatMinuteRange,
   getCourseColor,
   publicHolidayNote,
@@ -372,6 +373,7 @@ export function AcademicCalendarPage() {
           accessibilityState={{ checked: showClasses }}
           style={({ pressed, hovered }: PressState) => [
             styles.classesToggle,
+            compact && styles.classesToggleCompact,
             showClasses && styles.classesToggleOn,
             (hovered || pressed) && styles.classesToggleHover,
           ]}
@@ -801,13 +803,17 @@ export function AcademicCalendarPage() {
                       {dayClasses.length > 0 ? (
                         <View
                           testID={`cal-day-dots-${iso}`}
-                          style={styles.dayClassDots}
+                          style={[
+                            styles.dayClassDots,
+                            compact && styles.dayClassDotsCompact,
+                          ]}
                         >
-                          {dayClasses.slice(0, 3).map((cls) => (
+                          {dayClasses.slice(0, compact ? 2 : 3).map((cls) => (
                             <View
                               key={`${cls.course.id}-${cls.meeting.id}`}
                               style={[
                                 styles.dayClassDot,
+                                compact && styles.dayClassDotCompact,
                                 {
                                   backgroundColor: isSel
                                     ? C.inverse
@@ -816,14 +822,15 @@ export function AcademicCalendarPage() {
                               ]}
                             />
                           ))}
-                          {dayClasses.length > 3 ? (
+                          {dayClasses.length > (compact ? 2 : 3) ? (
                             <Ink
                               style={[
                                 styles.dayClassMore,
+                                compact && styles.dayClassMoreCompact,
                                 isSel && styles.dayClassMoreSel,
                               ]}
                             >
-                              +{dayClasses.length - 3}
+                              +{dayClasses.length - (compact ? 2 : 3)}
                             </Ink>
                           ) : null}
                         </View>
@@ -897,7 +904,7 @@ export function AcademicCalendarPage() {
                   <Ink style={styles.detailBody}>
                     {selectedDate && isWeekend(selectedDate)
                       ? "Weekend — most private universities are closed."
-                      : "Regular class day. No national holiday."}
+                      : "No public holiday."}
                   </Ink>
                 ) : (
                   selectedHits.map((h) => (
@@ -926,18 +933,19 @@ export function AcademicCalendarPage() {
                         accessibilityRole="link"
                         style={({ pressed }) => [
                           styles.scheduleLinkBtn,
+                          compact && styles.scheduleLinkBtnCompact,
                           pressed && { opacity: 0.78 },
                         ]}
                       >
                         <Ink style={styles.scheduleLinkText}>
-                          Edit in Schedule →
+                          View my weekly class schedule →
                         </Ink>
                       </Pressable>
                     </View>
 
                     {!showClasses ? (
                       <Ink style={styles.classesEmptyNote}>
-                        Classes hidden. Turn on “Show my classes” above to overlay your timetable.
+                        Classes hidden. Turn on “Show my classes” above to overlay your weekly class schedule.
                       </Ink>
                     ) : !deskIso ? (
                       <Ink style={styles.classesEmptyNote}>
@@ -971,6 +979,9 @@ export function AcademicCalendarPage() {
                         <View style={styles.deskClassList}>
                           {deskClasses.map((cls) => {
                             const palette = getCourseColor(cls.course.colorToken);
+                            const typeLabel = formatMeetingTypeLabel(
+                              cls.meeting.meetingType,
+                            );
                             return (
                               <View
                                 key={`${cls.course.id}-${cls.meeting.id}`}
@@ -997,7 +1008,9 @@ export function AcademicCalendarPage() {
                                     ]}
                                     numberOfLines={1}
                                   >
-                                    {cls.course.code} · {cls.course.name}
+                                    {cls.course.code}
+                                    {typeLabel ? ` · ${typeLabel}` : ""} ·{" "}
+                                    {cls.course.name}
                                   </Ink>
                                   <Ink
                                     style={[
@@ -1049,10 +1062,10 @@ export function AcademicCalendarPage() {
                     />
                     <View style={styles.schedulePromoCopy}>
                       <Ink style={styles.schedulePromoTitle}>
-                        Overlay your class schedule
+                        Weekly class schedule
                       </Ink>
                       <Ink style={styles.schedulePromoSub}>
-                        Add your Mon–Sat courses to see them on calendar days →
+                        View my weekly class schedule →
                       </Ink>
                     </View>
                   </Pressable>
@@ -1514,8 +1527,10 @@ const baseStyles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: 14,
-    flexShrink: 0,
+    rowGap: 8,
+    columnGap: 12,
+    flexShrink: 1,
+    maxWidth: "100%",
   },
   legendItem: {
     flexDirection: "row",
@@ -2094,14 +2109,18 @@ const baseStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    minHeight: 30,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    minHeight: 34,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: C.border,
     backgroundColor: C.surface,
     cursor: "pointer",
+  },
+  classesToggleCompact: {
+    minHeight: 44,
+    paddingHorizontal: 14,
   },
   classesToggleOn: {
     borderColor: C.primary,
@@ -2133,17 +2152,33 @@ const baseStyles = StyleSheet.create({
     gap: 3,
     marginTop: "auto",
     paddingTop: 3,
+    maxWidth: "100%",
+    overflow: "hidden",
+  },
+  dayClassDotsCompact: {
+    gap: 2,
+    paddingTop: 2,
   },
   dayClassDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
+    flexShrink: 0,
+  },
+  dayClassDotCompact: {
+    width: 4.5,
+    height: 4.5,
+    borderRadius: 2.25,
   },
   dayClassMore: {
     fontFamily: Type.sansSemi,
     fontSize: 9.5,
     color: C.muted,
     fontVariant: ["tabular-nums"],
+  },
+  dayClassMoreCompact: {
+    fontSize: 8.5,
+    lineHeight: 10,
   },
   dayClassMoreSel: {
     color: C.inverse,
@@ -2156,16 +2191,23 @@ const baseStyles = StyleSheet.create({
   },
   classesBlockHead: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
+    rowGap: 4,
+    columnGap: 8,
   },
   scheduleLinkBtn: {
     cursor: "pointer",
+    minHeight: 32,
+    justifyContent: "center",
+  },
+  scheduleLinkBtnCompact: {
+    minHeight: 44,
   },
   scheduleLinkText: {
     fontFamily: Type.sansSemi,
-    fontSize: 12,
+    fontSize: 12.5,
     color: "#A81E29",
   },
   classesEmptyNote: {

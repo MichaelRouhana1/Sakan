@@ -15,6 +15,7 @@ import type {
 } from "@/features/schedules/scheduleTypes";
 import {
   WEEKDAYS_MON_SAT,
+  formatMeetingTypeLabel,
   formatMinuteCompact,
   formatMinuteRange,
   getCourseColor,
@@ -44,8 +45,8 @@ export function ScheduleWeeklyGrid({
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
 
-  const hourHeight = compact ? 48 : designSize(58);
-  const gutterWidth = compact ? 38 : designSize(62);
+  const hourHeight = compact ? 54 : designSize(58);
+  const gutterWidth = compact ? 30 : designSize(62);
 
   // Auto-expand hour bounds if any meeting starts before 8 AM or ends after 8 PM
   const { startHour, endHour, hours } = useMemo(() => {
@@ -196,13 +197,22 @@ export function ScheduleWeeklyGrid({
                   const showTime = !compact && heightPx >= 64;
                   const showRoom = !compact && heightPx >= 84 && Boolean(room);
 
+                  const isCompactSplit = compact && columnCount > 1;
+                  const isDesktopSplit = !compact && columnCount > 1;
+                  const typeLabel = formatMeetingTypeLabel(meeting.meetingType);
+                  const compactTypeLabel =
+                    typeLabel === "Tutorial" && isCompactSplit ? "Tut" : typeLabel;
+                  const compactCode = isCompactSplit
+                    ? course.code.replace(/\s+/, "\n")
+                    : course.code;
+
                   return (
                     <Pressable
                       key={`${course.id}-${meeting.id}`}
                       testID={`grid-block-${course.code.replace(/\s+/g, "-")}-d${wd.day}`}
                       onPress={() => onSelectCourse?.(course)}
                       accessibilityRole="button"
-                      accessibilityLabel={`${course.code} ${course.name}, ${wd.full} ${formatMinuteRange(meeting.startMinute, meeting.endMinute)}${room ? `, ${room}` : ""}${hasClash ? ", time clash" : ""}${readOnly ? ", read-only" : ""}`}
+                      accessibilityLabel={`${course.code}${typeLabel ? ` ${typeLabel}` : ""} ${course.name}, ${wd.full} ${formatMinuteRange(meeting.startMinute, meeting.endMinute)}${room ? `, ${room}` : ""}${hasClash ? ", time clash" : ""}${readOnly ? ", read-only" : ""}`}
                       style={({ pressed, hovered }: PressState) => [
                         styles.block,
                         compact && styles.blockCompact,
@@ -211,7 +221,11 @@ export function ScheduleWeeklyGrid({
                           height: heightPx,
                           left: `${leftPct}%` as unknown as number,
                           width: `${widthPct}%` as unknown as number,
-                          paddingHorizontal: columnCount > 1 ? 1.5 : 3,
+                          paddingHorizontal: compact
+                            ? 0.5
+                            : columnCount > 1
+                              ? 1.5
+                              : 3,
                         },
                         (hovered || pressed) && styles.blockHoverWrap,
                       ]}
@@ -220,6 +234,8 @@ export function ScheduleWeeklyGrid({
                         style={[
                           styles.blockInner,
                           compact && styles.blockInnerCompact,
+                          isCompactSplit && styles.blockInnerCompactSplit,
+                          isDesktopSplit && styles.blockInnerDesktopSplit,
                           {
                             backgroundColor: palette.bg,
                             borderColor: hasClash ? "#B45309" : palette.border,
@@ -229,20 +245,23 @@ export function ScheduleWeeklyGrid({
                       >
                         <View style={styles.blockTopRow}>
                           <Text
-                            numberOfLines={compact ? 2 : 1}
+                            numberOfLines={compact || isDesktopSplit ? 2 : 1}
                             style={[
                               styles.blockCode,
                               compact && styles.blockCodeCompact,
-                              columnCount > 1 && !compact && styles.blockCodeSplit,
+                              isCompactSplit && styles.blockCodeCompactSplit,
+                              isDesktopSplit && styles.blockCodeSplit,
                               { color: palette.ink },
                             ]}
                           >
-                            {course.code}
-                            {!compact && course.section && columnCount === 1
-                              ? ` · ${course.section}`
-                              : ""}
+                            {compactCode}
+                            {!compact && typeLabel
+                              ? ` · ${typeLabel}`
+                              : !compact && course.section && columnCount === 1
+                                ? ` · ${course.section}`
+                                : ""}
                           </Text>
-                          {hasClash ? (
+                          {hasClash && !isCompactSplit ? (
                             <View
                               testID={`grid-clash-badge-${course.code.replace(/\s+/g, "-")}`}
                               style={[
@@ -251,7 +270,7 @@ export function ScheduleWeeklyGrid({
                               ]}
                             >
                               {compact || columnCount > 1 ? (
-                                <Ionicons name="warning" size={10} color="#92400E" />
+                                <Ionicons name="warning" size={9.5} color="#92400E" />
                               ) : (
                                 <Text style={styles.clashPillText}>Clash</Text>
                               )}
@@ -260,17 +279,70 @@ export function ScheduleWeeklyGrid({
                         </View>
 
                         {compact ? (
-                          heightPx >= 42 ? (
-                            <Text
-                              numberOfLines={1}
-                              style={[
-                                styles.blockCompactTime,
-                                { color: palette.muted },
-                              ]}
-                            >
-                              {formatMinuteCompact(meeting.startMinute)}
-                            </Text>
-                          ) : null
+                          isCompactSplit ? (
+                            <View style={styles.compactMetaRow}>
+                              {compactTypeLabel ? (
+                                <View
+                                  testID={`grid-type-tag-${course.code.replace(/\s+/g, "-")}-d${wd.day}`}
+                                  style={[
+                                    styles.typeTagCompactSplit,
+                                    { borderColor: palette.border },
+                                  ]}
+                                >
+                                  <Text
+                                    numberOfLines={1}
+                                    style={[
+                                      styles.typeTagCompactSplitText,
+                                      { color: palette.ink },
+                                    ]}
+                                  >
+                                    {compactTypeLabel}
+                                  </Text>
+                                </View>
+                              ) : null}
+                              {hasClash ? (
+                                <View
+                                  testID={`grid-clash-badge-${course.code.replace(/\s+/g, "-")}`}
+                                  style={styles.compactSplitClashRow}
+                                >
+                                  <Ionicons name="warning" size={9} color="#92400E" />
+                                </View>
+                              ) : null}
+                            </View>
+                          ) : (
+                            <>
+                              {typeLabel ? (
+                                <View
+                                  testID={`grid-type-tag-${course.code.replace(/\s+/g, "-")}-d${wd.day}`}
+                                  style={[
+                                    styles.typeTagCompact,
+                                    { borderColor: palette.border },
+                                  ]}
+                                >
+                                  <Text
+                                    numberOfLines={1}
+                                    style={[
+                                      styles.typeTagCompactText,
+                                      { color: palette.ink },
+                                    ]}
+                                  >
+                                    {typeLabel}
+                                  </Text>
+                                </View>
+                              ) : null}
+                              {heightPx >= (typeLabel ? 56 : 42) ? (
+                                <Text
+                                  numberOfLines={1}
+                                  style={[
+                                    styles.blockCompactTime,
+                                    { color: palette.muted },
+                                  ]}
+                                >
+                                  {formatMinuteCompact(meeting.startMinute)}
+                                </Text>
+                              ) : null}
+                            </>
+                          )
                         ) : (
                           <>
                             {showName ? (
@@ -294,9 +366,6 @@ export function ScheduleWeeklyGrid({
                               >
                                 {formatMinuteCompact(meeting.startMinute)}–
                                 {formatMinuteCompact(meeting.endMinute)}
-                                {meeting.meetingType !== "lecture"
-                                  ? ` · ${meeting.meetingType}`
-                                  : ""}
                               </Text>
                             ) : null}
                             {showRoom ? (
@@ -408,7 +477,7 @@ const baseStyles = StyleSheet.create({
   gutterHour: {
     justifyContent: "flex-start",
     alignItems: "flex-end",
-    paddingRight: 8,
+    paddingRight: 5,
     paddingTop: 4,
   },
   gutterHourFirst: {
@@ -422,8 +491,8 @@ const baseStyles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   gutterTextCompact: {
-    fontSize: 9.5,
-    lineHeight: 12,
+    fontSize: 8.5,
+    lineHeight: 11,
     paddingRight: 0,
   },
   columnsWrap: {
@@ -478,11 +547,21 @@ const baseStyles = StyleSheet.create({
     paddingVertical: 2.5,
     gap: 0.5,
   },
+  blockInnerCompactSplit: {
+    borderRadius: 5,
+    paddingHorizontal: 1,
+    paddingVertical: 1.5,
+    gap: 1,
+  },
+  blockInnerDesktopSplit: {
+    paddingHorizontal: 4.5,
+    paddingVertical: 4,
+  },
   blockTopRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
-    gap: 4,
+    gap: 2,
   },
   blockCode: {
     flex: 1,
@@ -493,14 +572,60 @@ const baseStyles = StyleSheet.create({
     letterSpacing: -0.15,
   },
   blockCodeSplit: {
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 10.5,
+    lineHeight: 13,
     letterSpacing: -0.25,
   },
   blockCodeCompact: {
     fontSize: 9,
     lineHeight: 11,
     letterSpacing: -0.3,
+  },
+  blockCodeCompactSplit: {
+    fontSize: 6.6,
+    lineHeight: 8.2,
+    letterSpacing: -0.4,
+  },
+  compactMetaRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 2,
+  },
+  typeTagCompact: {
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(255, 255, 255, 0.78)",
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 3.5,
+    paddingVertical: 0.5,
+    marginTop: 1,
+  },
+  typeTagCompactText: {
+    fontFamily: Studently.type.bodyBold,
+    fontSize: 8,
+    lineHeight: 10,
+    letterSpacing: -0.1,
+  },
+  typeTagCompactSplit: {
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(255, 255, 255, 0.78)",
+    borderWidth: 1,
+    borderRadius: 3,
+    paddingHorizontal: 2,
+    paddingVertical: 0.5,
+  },
+  typeTagCompactSplitText: {
+    fontFamily: Studently.type.bodyBold,
+    fontSize: 6.5,
+    lineHeight: 8,
+  },
+  compactSplitClashRow: {
+    alignSelf: "flex-start",
+    backgroundColor: "#FEF3C7",
+    borderRadius: 4,
+    paddingHorizontal: 2,
+    paddingVertical: 0.5,
   },
   clashPill: {
     backgroundColor: "#FEF3C7",

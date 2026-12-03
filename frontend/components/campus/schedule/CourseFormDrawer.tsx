@@ -36,6 +36,8 @@ import {
   TIME_PICKER_OPTIONS,
   WEEKDAYS_MON_SAT,
   findDraftClashes,
+  formatCourseMeetingsSummary,
+  formatMeetingTypeLabel,
   formatMinute12h,
   formatMinuteRange,
   pickNextCourseColor,
@@ -228,7 +230,7 @@ function TimeSelect({
             },
             style: {
               width: "100%",
-              height: 40,
+              height: 44,
               borderRadius: 10,
               border: `1px solid ${Studently.color.border}`,
               backgroundColor: disabled ? "#F3F4F6" : "#FFFFFF",
@@ -601,6 +603,15 @@ export function CourseFormDrawer({
           <Text style={styles.headerTitle}>
             {editingCourse ? `Edit ${editingCourse.code}` : "Add a course"}
           </Text>
+          {editingCourse ? (
+            <Text
+              testID="course-drawer-meetings-summary"
+              style={styles.headerSummary}
+              numberOfLines={2}
+            >
+              {formatCourseMeetingsSummary(editingCourse)}
+            </Text>
+          ) : null}
         </View>
         <Pressable
           testID="course-drawer-close"
@@ -758,12 +769,20 @@ export function CourseFormDrawer({
             <Text style={styles.sectionSub}>Mon – Sat</Text>
           </View>
 
-          {form.meetingGroups.map((group, idx) => (
+          {form.meetingGroups.map((group, idx) => {
+            const slotTypeLabel = formatMeetingTypeLabel(group.meetingType);
+            return (
             <View
               key={group.id}
               testID={`meeting-group-${idx}`}
               style={styles.meetingCard}
             >
+              {form.meetingGroups.length > 1 || slotTypeLabel ? (
+                <Text style={styles.slotHeading}>
+                  {form.meetingGroups.length > 1 ? `Meeting ${idx + 1}` : "Meeting"}
+                  {slotTypeLabel ? ` · ${slotTypeLabel}` : ""}
+                </Text>
+              ) : null}
               <View style={styles.meetingCardTop}>
                 <View style={styles.typePills}>
                   {SCHEDULE_MEETING_TYPES.map((t) => {
@@ -898,7 +917,8 @@ export function CourseFormDrawer({
                 />
               </View>
             </View>
-          ))}
+            );
+          })}
 
           <Pressable
             testID="meeting-add-slot-btn"
@@ -984,8 +1004,12 @@ export function CourseFormDrawer({
         ) : null}
       </ScrollView>
 
-      {/* Live Clash Warning pinned cleanly above footer so it's always immediately visible */}
-      {draftClashes.length > 0 ? (
+      {/* Live Clash Warning pinned cleanly above footer (shown when editing or after student enters/adjusts a new course) */}
+      {draftClashes.length > 0 &&
+      (Boolean(editingCourse) ||
+        isDirty ||
+        form.code.trim().length > 0 ||
+        form.name.trim().length > 0) ? (
         <View style={styles.clashDock}>
           <View
             testID="course-form-clash-warning"
@@ -1089,7 +1113,7 @@ const selectStyles = StyleSheet.create({
     width: "100%",
   },
   nativeTrigger: {
-    height: 40,
+    height: 44,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: Studently.color.border,
@@ -1207,9 +1231,24 @@ const baseStyles = StyleSheet.create({
     letterSpacing: -0.35,
     color: Studently.color.ink,
   },
+  headerSummary: {
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: Studently.color.inkMuted,
+    marginTop: 2,
+    fontVariant: ["tabular-nums"],
+  },
+  slotHeading: {
+    fontFamily: Studently.type.bodySemi,
+    fontSize: 12,
+    lineHeight: 16,
+    color: Studently.color.inkMuted,
+    letterSpacing: 0.2,
+  },
   closeBtn: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: 10,
     backgroundColor: Studently.color.surfaceMuted,
     alignItems: "center",
@@ -1261,25 +1300,25 @@ const baseStyles = StyleSheet.create({
     color: Studently.color.inkMuted,
   },
   input: {
-    minHeight: 42,
+    minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: Studently.color.border,
     backgroundColor: "#FFFFFF",
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
     fontFamily: Studently.type.body,
     fontSize: 14,
     color: Studently.color.ink,
   },
   inputSmall: {
-    minHeight: 38,
+    minHeight: 44,
     borderRadius: 9,
     borderWidth: 1,
     borderColor: Studently.color.border,
     backgroundColor: "#FFFFFF",
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 9,
     fontFamily: Studently.type.body,
     fontSize: 13.5,
     color: Studently.color.ink,
@@ -1297,8 +1336,8 @@ const baseStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    minWidth: 42,
-    height: 34,
+    minWidth: 44,
+    height: 44,
     paddingHorizontal: 8,
     borderRadius: 999,
     ...webCursor,
@@ -1336,22 +1375,27 @@ const baseStyles = StyleSheet.create({
   },
   meetingCardTop: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
   },
   typePills: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 6,
   },
   typePill: {
+    minHeight: 44,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: Studently.color.border,
+    justifyContent: "center",
     ...webCursor,
   },
   typePillOn: {
@@ -1368,9 +1412,9 @@ const baseStyles = StyleSheet.create({
     fontFamily: Studently.type.bodySemi,
   },
   removeSlotBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 44,
+    height: 44,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#FFFFFF",
@@ -1380,11 +1424,11 @@ const baseStyles = StyleSheet.create({
   },
   dayPillsRow: {
     flexDirection: "row",
-    gap: 6,
+    gap: 4,
   },
   dayPill: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: 9,
     borderWidth: 1,
     borderColor: Studently.color.border,
@@ -1429,7 +1473,7 @@ const baseStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 7,
-    minHeight: 42,
+    minHeight: 44,
     borderRadius: 11,
     borderWidth: 1,
     borderStyle: "dashed",
@@ -1502,7 +1546,7 @@ const baseStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 7,
-    minHeight: 42,
+    minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: "#FECACA",
@@ -1540,7 +1584,7 @@ const baseStyles = StyleSheet.create({
     marginTop: 4,
   },
   confirmCancelBtn: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: 8,
     backgroundColor: "#FFFFFF",
@@ -1556,7 +1600,7 @@ const baseStyles = StyleSheet.create({
     color: Studently.color.ink,
   },
   confirmDeleteBtn: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: 8,
     backgroundColor: "#B91C1C",

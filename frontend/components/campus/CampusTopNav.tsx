@@ -55,7 +55,9 @@ export function CampusTopNav() {
   const onBenefitDetail = /^\/campus\/benefits\/[^/]+\/?$/.test(pathname);
   const onHome = pathname === "/campus" || pathname === "/campus/";
   const showBack = compact && !onHome;
-  const hideBrandWord = compact && showBack && width < 430;
+  const narrowPhone = compact && width <= 430;
+  const veryNarrowPhone = compact && width < 380;
+  const hideBrandWord = narrowPhone;
 
   const isActive = (match: (typeof NAV_ITEMS)[number]["match"]) => {
     if (match === "home") return onHome;
@@ -111,7 +113,13 @@ export function CampusTopNav() {
         style={[
           styles.inner,
           compact && styles.innerCompact,
-          { paddingHorizontal: compact ? 16 : WEB_CONTENT_PAD_X },
+          {
+            paddingHorizontal: veryNarrowPhone
+              ? 10
+              : compact
+                ? 14
+                : WEB_CONTENT_PAD_X,
+          },
         ]}
       >
         <View style={styles.brandGroup}>
@@ -127,10 +135,11 @@ export function CampusTopNav() {
               hitSlop={6}
               style={({ pressed }) => [
                 styles.backBtn,
+                veryNarrowPhone && styles.backBtnNarrow,
                 pressed && styles.menuBtnPressed,
               ]}
             >
-              <Ionicons name="chevron-back" size={22} color={Studently.color.ink} />
+              <Ionicons name="chevron-back" size={veryNarrowPhone ? 20 : 22} color={Studently.color.ink} />
             </Pressable>
           ) : null}
 
@@ -138,27 +147,40 @@ export function CampusTopNav() {
             onPress={goCampusHome}
             accessibilityRole="link"
             accessibilityLabel="Studently Campus home"
-            style={styles.brandHit}
+            style={[styles.brandHit, narrowPhone && styles.brandHitNarrow]}
           >
-            <StudentlyLogo size={designSize(compact ? 34 : 40)} />
+            <StudentlyLogo size={designSize(veryNarrowPhone ? 28 : compact ? 32 : 40)} />
             {!hideBrandWord ? (
               <Text style={[styles.brand, compact && styles.brandCompact]}>
                 Studently
               </Text>
             ) : null}
-            <View style={styles.mark}>
-              <Text style={styles.markText}>Campus</Text>
+            <View
+              testID="campus-nav-badge"
+              style={[styles.mark, narrowPhone && styles.markNarrow]}
+            >
+              <Text style={[styles.markText, veryNarrowPhone && styles.markTextNarrow]}>
+                Campus
+              </Text>
             </View>
           </Pressable>
         </View>
 
         {compact ? (
-          <View style={styles.compactActions}>
+          <View
+            style={[
+              styles.compactActions,
+              veryNarrowPhone && styles.compactActionsNarrow,
+            ]}
+          >
             <ProductSwitchControl
               variant="toHousing"
               label="Housing"
-              style={styles.housingPill}
-              textStyle={styles.housingPillText}
+              style={[styles.housingPill, narrowPhone && styles.housingPillNarrow]}
+              textStyle={[
+                styles.housingPillText,
+                veryNarrowPhone && styles.housingPillTextNarrow,
+              ]}
             />
             {Platform.OS === "web" ? <WebProfileMenu /> : null}
             <Pressable
@@ -332,6 +354,11 @@ const baseStyles = StyleSheet.create({
     flexShrink: 0,
     ...(Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null),
   },
+  backBtnNarrow: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+  },
   housingPill: {
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -342,10 +369,16 @@ const baseStyles = StyleSheet.create({
     minHeight: 38,
     justifyContent: "center",
   },
+  housingPillNarrow: {
+    paddingHorizontal: 10,
+  },
   housingPillText: {
     fontSize: 13,
     textDecorationLine: "none",
     color: Studently.color.ink,
+  },
+  housingPillTextNarrow: {
+    fontSize: 12.5,
   },
   brandHit: {
     flexDirection: "row",
@@ -356,6 +389,10 @@ const baseStyles = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
     cursor: "pointer",
+  },
+  brandHitNarrow: {
+    gap: 4,
+    paddingRight: 2,
   },
   brand: {
     fontFamily: Studently.type.bodyBold,
@@ -374,11 +411,18 @@ const baseStyles = StyleSheet.create({
     paddingVertical: 4,
     flexShrink: 0,
   },
+  markNarrow: {
+    marginLeft: 0,
+    paddingHorizontal: 8,
+  },
   markText: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 12,
     color: Studently.color.primary,
     letterSpacing: 0.2,
+  },
+  markTextNarrow: {
+    fontSize: 11.5,
   },
   links: {
     flexDirection: "row",
@@ -393,6 +437,9 @@ const baseStyles = StyleSheet.create({
     gap: 8,
     marginLeft: "auto",
     flexShrink: 0,
+  },
+  compactActionsNarrow: {
+    gap: 6,
   },
   menuBtn: {
     width: 44,

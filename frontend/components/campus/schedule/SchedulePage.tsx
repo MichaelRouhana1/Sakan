@@ -38,6 +38,7 @@ import {
   WEEKDAYS_MON_SAT,
   defaultSemesterDates,
   formatCourseMeetingsSummary,
+  formatMeetingTypeLabel,
   formatMinuteRange,
   getCourseColor,
   holidaysInMonSatWeek,
@@ -476,19 +477,19 @@ export function SchedulePage() {
       <View testID="schedule-signed-out" style={styles.signedOutWrap}>
         <View style={styles.signedOutCard}>
           <View style={styles.signedOutBadge}>
-            <Ionicons name="time-outline" size={designSize(14)} color={Studently.color.primary} />
-            <Text style={styles.signedOutBadgeText}>Campus · Class schedule</Text>
+            <Ionicons name="time-outline" size={designSize(14)} color="#A81E29" />
+            <Text style={styles.signedOutBadgeText}>Campus · Weekly class schedule</Text>
           </View>
-          <Text style={styles.signedOutTitle}>Build your weekly class schedule</Text>
+          <Text style={styles.signedOutTitle}>Weekly class schedule</Text>
           <Text style={styles.signedOutBody}>
             Add your courses once to map out your Monday–Saturday week, catch time overlaps early, and see your classes right inside the Campus Calendar.
           </Text>
 
           <View style={styles.signedOutFeatures}>
             <View style={styles.signedOutFeat}>
-              <Ionicons name="grid-outline" size={16} color={Studently.color.primary} />
+              <Ionicons name="grid-outline" size={16} color="#A81E29" />
               <Text style={styles.signedOutFeatText}>
-                Mon–Sat timetable tailored for Lebanese university schedules
+                Mon–Sat weekly class schedule tailored for Lebanese universities
               </Text>
             </View>
             <View style={styles.signedOutFeat}>
@@ -498,7 +499,7 @@ export function SchedulePage() {
               </Text>
             </View>
             <View style={styles.signedOutFeat}>
-              <Ionicons name="calendar-outline" size={16} color={Studently.color.primary} />
+              <Ionicons name="calendar-outline" size={16} color="#A81E29" />
               <Text style={styles.signedOutFeatText}>
                 Classes overlay directly onto your Academic Calendar dates
               </Text>
@@ -515,7 +516,7 @@ export function SchedulePage() {
                 (hovered || pressed) && styles.primaryBtnHover,
               ]}
             >
-              <Text style={styles.primaryBtnText}>Sign in to build your schedule</Text>
+              <Text style={styles.primaryBtnText}>Sign in to open your weekly class schedule</Text>
               <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
             </Pressable>
 
@@ -536,7 +537,7 @@ export function SchedulePage() {
         <StudentlyAuthModal
           visible={authModalOpen}
           onClose={() => setAuthModalOpen(false)}
-          title="Sign in to save your class schedule"
+          title="Sign in to save your weekly class schedule"
         />
       </View>
     );
@@ -579,12 +580,12 @@ export function SchedulePage() {
           <View style={styles.headerLeft}>
             <View style={styles.kickerRow}>
               <View style={styles.kickerRule} />
-              <Text style={styles.kicker}>Campus · Class schedule</Text>
+              <Text style={styles.kicker}>Campus · Mon–Sat</Text>
             </View>
 
             <View style={styles.titleRow}>
               <Text accessibilityRole="header" style={[styles.title, compact && styles.titleCompact]}>
-                Weekly timetable
+                Weekly class schedule
               </Text>
 
               {schedules.length > 0 && displayedSchedule ? (
@@ -876,11 +877,11 @@ export function SchedulePage() {
                 ? "No semester started yet"
                 : isViewingPast
                   ? `No courses saved in ${displayedSchedule.label}`
-                  : `Your ${displayedSchedule.label} timetable is empty`}
+                  : `Your ${displayedSchedule.label} weekly class schedule is empty`}
             </Text>
             <Text style={styles.emptyBody}>
               {!displayedSchedule
-                ? `Start ${suggestedDefaults.label} (${suggestedDefaults.startsOn} to ${suggestedDefaults.endsOn}) to map your Monday–Saturday classes and overlay them onto your Academic Calendar.`
+                ? `Start ${suggestedDefaults.label} (${suggestedDefaults.startsOn} to ${suggestedDefaults.endsOn}) to add your classes, see your week, and overlay them onto your Academic Calendar.`
                 : isViewingPast
                   ? "This past semester is view-only. Make it your active semester to add or edit classes."
                   : "Add your courses with their weekly days, times, and rooms. Back-to-back classes sit cleanly together, and overlaps are flagged automatically."}
@@ -1014,7 +1015,7 @@ export function SchedulePage() {
                       No classes on {weekdayByIso(mobileDay).full}
                     </Text>
                     <Text style={styles.mobileNoClassSub}>
-                      Tap another day above or switch to Week view to see your full timetable.
+                      Tap another day above or switch to Week view to see your full weekly class schedule.
                     </Text>
                   </View>
                 ) : (
@@ -1022,6 +1023,7 @@ export function SchedulePage() {
                     {mobileDayItems.map(({ course, meeting, hasClash }) => {
                       const palette = getCourseColor(course.colorToken);
                       const room = meeting.room ?? course.room;
+                      const typeLabel = formatMeetingTypeLabel(meeting.meetingType);
                       return (
                         <Pressable
                           key={`${course.id}-${meeting.id}`}
@@ -1044,7 +1046,10 @@ export function SchedulePage() {
                               ]}
                             >
                               {course.code}
-                              {course.section ? ` · Sec ${course.section}` : ""}
+                              {typeLabel ? ` · ${typeLabel}` : ""}
+                              {!typeLabel && course.section
+                                ? ` · Sec ${course.section}`
+                                : ""}
                             </Text>
                             <View style={styles.mobileClassBadges}>
                               {hasClash ? (
@@ -1080,8 +1085,8 @@ export function SchedulePage() {
                             ]}
                           >
                             {[
-                              meeting.meetingType !== "lecture"
-                                ? meeting.meetingType.toUpperCase()
+                              typeLabel && course.section
+                                ? `Sec ${course.section}`
                                 : null,
                               room,
                               course.instructor,
@@ -1442,9 +1447,9 @@ const baseStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    minHeight: 38,
-    paddingHorizontal: 13,
-    paddingVertical: 6,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: Studently.color.border,
@@ -1587,7 +1592,7 @@ const baseStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    minHeight: 42,
+    minHeight: 44,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 11,
@@ -1601,13 +1606,14 @@ const baseStyles = StyleSheet.create({
     fontFamily: Studently.type.bodySemi,
     fontSize: 14,
     color: "#FFFFFF",
+    flexShrink: 1,
   },
   secondaryBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 7,
-    minHeight: 42,
+    minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 11,
@@ -1661,9 +1667,9 @@ const baseStyles = StyleSheet.create({
     color: "#475569",
   },
   activateBtn: {
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: 16,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderRadius: 10,
     backgroundColor: Studently.color.ink,
     alignItems: "center",
@@ -1930,7 +1936,7 @@ const baseStyles = StyleSheet.create({
   },
   segmentBtn: {
     flex: 1,
-    minHeight: 38,
+    minHeight: 44,
     borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
@@ -1952,7 +1958,7 @@ const baseStyles = StyleSheet.create({
   },
   mobileDayStrip: {
     flexDirection: "row",
-    gap: 6,
+    gap: 4,
   },
   mobileDayPill: {
     flex: 1,
