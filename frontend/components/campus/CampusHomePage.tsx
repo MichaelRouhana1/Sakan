@@ -64,11 +64,12 @@ const TOOLS: readonly {
     icon: "calculator-outline",
   },
   {
-    id: "universities",
-    live: false,
-    title: "Universities",
-    body: "Campuses, faculties, buildings, and amenities — coming later.",
-    icon: "school-outline",
+    id: "schedule",
+    live: true,
+    href: "/campus/schedule",
+    title: "Class schedule",
+    body: "Build your Mon–Sat timetable, catch time clashes early, and see classes in the calendar.",
+    icon: "grid-outline",
   },
   {
     id: "calendar",
@@ -178,8 +179,8 @@ export function CampusHomePage() {const { size: designSize, styles: resolveStyle
               style={[styles.lede, compact && styles.ledeCompact]}
             >
               {uni
-                ? `Free tools for ${uni} students — tuition, calendar, benefits, and housing nearby.`
-                : "Free tools for UA students — tuition, calendar, benefits, and housing nearby."}
+                ? `Free tools for ${uni} students — tuition, schedule, calendar, benefits, and housing nearby.`
+                : "Free tools for UA students — tuition, schedule, calendar, benefits, and housing nearby."}
             </LText>
           </View>
           <Pressable

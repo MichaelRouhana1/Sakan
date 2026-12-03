@@ -8,6 +8,7 @@ import {
 } from "@expo-google-fonts/dm-sans";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts } from "expo-font";
+import { useRouter } from "expo-router";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   Platform,
@@ -31,6 +32,13 @@ import {
   type NationalHoliday,
 } from "@/constants/lebanonHolidays";
 import { Studently } from "@/constants/theme";
+import {
+  formatMinuteRange,
+  getCourseColor,
+  publicHolidayNote,
+  scheduleClassesOnDate,
+} from "@/features/schedules/scheduleUtils";
+import { useActiveSchedule } from "@/features/schedules/useSchedules";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 const MONTHS = [
@@ -173,14 +181,17 @@ function Ink({
   style,
   numberOfLines,
   accessibilityRole,
+  testID,
 }: {
   children: ReactNode;
   style?: object | object[];
   numberOfLines?: number;
   accessibilityRole?: "header" | "text";
+  testID?: string;
 }) {
   return (
     <Text
+      testID={testID}
       style={style}
       numberOfLines={numberOfLines}
       accessibilityRole={accessibilityRole}
@@ -202,6 +213,9 @@ export function AcademicCalendarPage() {
   });
   const { width } = useWindowDimensions();
   const layoutWidth = useLayoutWidth();
+  const router = useRouter();
+  const { activeSchedule } = useActiveSchedule();
+  const [showClasses, setShowClasses] = useState(true);
   const stacked = layoutWidth < 980;
   const compact = layoutWidth < 640;
   const showDayNames = width >= 900;
@@ -230,6 +244,26 @@ export function AcademicCalendarPage() {
       : viewingTodayMonth
         ? today
         : null;
+  const hasActiveClasses = Boolean(
+    activeSchedule && activeSchedule.courses.length > 0,
+  );
+  const deskHits = useMemo(
+    () => (deskIso ? holidaysOn(deskIso) : []),
+    [deskIso],
+  );
+  const deskClasses = useMemo(
+    () =>
+      showClasses && hasActiveClasses && deskIso
+        ? scheduleClassesOnDate(activeSchedule, deskIso)
+        : [],
+    [showClasses, hasActiveClasses, deskIso, activeSchedule],
+  );
+  const deskOutsideSemester = Boolean(
+    activeSchedule?.startsOn &&
+      activeSchedule?.endsOn &&
+      deskIso &&
+      (deskIso < activeSchedule.startsOn || deskIso > activeSchedule.endsOn),
+  );
   const countdownFrom = selected ?? today;
   const upcoming = useMemo(
     () => nextHolidayAfter(countdownFrom),
@@ -329,6 +363,36 @@ export function AcademicCalendarPage() {
     <View style={styles.legend}>
       <LegendSwatch tone="official" label="Official close" />
       <LegendSwatch tone="tbc" label="Moon window" />
+      {hasActiveClasses ? (
+        <Pressable
+          testID="calendar-show-classes-toggle"
+          onPress={() => setShowClasses((v) => !v)}
+          accessibilityRole="switch"
+          accessibilityLabel="Show my classes"
+          accessibilityState={{ checked: showClasses }}
+          style={({ pressed, hovered }: PressState) => [
+            styles.classesToggle,
+            showClasses && styles.classesToggleOn,
+            (hovered || pressed) && styles.classesToggleHover,
+          ]}
+          {...webProps("campus-cal-chip")}
+        >
+          <View
+            style={[
+              styles.classesToggleDot,
+              showClasses && styles.classesToggleDotOn,
+            ]}
+          />
+          <Ink
+            style={[
+              styles.classesToggleText,
+              showClasses && styles.classesToggleTextOn,
+            ]}
+          >
+            Show my classes
+          </Ink>
+        </Pressable>
+      ) : null}
     </View>
   );
 
@@ -643,6 +707,10 @@ export function AcademicCalendarPage() {
                   const weekend = inMonth && isWeekend(date);
                   const markTitle =
                     fillHits[0]?.title ?? windowHits[0]?.title ?? null;
+                  const dayClasses =
+                    inMonth && showClasses && hasActiveClasses
+                      ? scheduleClassesOnDate(activeSchedule, iso)
+                      : [];
                   const labelBits = [
                     date.toLocaleDateString("en-GB", {
                       weekday: "long",
@@ -654,11 +722,17 @@ export function AcademicCalendarPage() {
                   if (isToday) labelBits.push("today");
                   if (markTitle) labelBits.push(markTitle);
                   if (onWindow) labelBits.push("possible holiday window");
+                  if (dayClasses.length > 0) {
+                    labelBits.push(
+                      `${dayClasses.length} ${dayClasses.length === 1 ? "class" : "classes"}`,
+                    );
+                  }
                   if (isSel) labelBits.push("selected");
 
                   return (
                     <Pressable
                       key={iso}
+                      testID={`cal-cell-${iso}`}
                       onPress={() => {
                         if (!inMonth) return;
                         setSelected((cur) => (cur === iso ? null : iso));
@@ -723,6 +797,36 @@ export function AcademicCalendarPage() {
                         >
                           {markTitle}
                         </Ink>
+                      ) : null}
+                      {dayClasses.length > 0 ? (
+                        <View
+                          testID={`cal-day-dots-${iso}`}
+                          style={styles.dayClassDots}
+                        >
+                          {dayClasses.slice(0, 3).map((cls) => (
+                            <View
+                              key={`${cls.course.id}-${cls.meeting.id}`}
+                              style={[
+                                styles.dayClassDot,
+                                {
+                                  backgroundColor: isSel
+                                    ? C.inverse
+                                    : getCourseColor(cls.course.colorToken).dot,
+                                },
+                              ]}
+                            />
+                          ))}
+                          {dayClasses.length > 3 ? (
+                            <Ink
+                              style={[
+                                styles.dayClassMore,
+                                isSel && styles.dayClassMoreSel,
+                              ]}
+                            >
+                              +{dayClasses.length - 3}
+                            </Ink>
+                          ) : null}
+                        </View>
                       ) : null}
                       {onWindow ? (
                         <View
@@ -805,6 +909,153 @@ export function AcademicCalendarPage() {
                       <Ink style={styles.eventDetail}>{h.detail}</Ink>
                     </View>
                   ))
+                )}
+
+                {hasActiveClasses && activeSchedule ? (
+                  <View
+                    testID="calendar-day-classes"
+                    style={styles.classesBlock}
+                  >
+                    <View style={styles.classesBlockHead}>
+                      <Ink style={styles.blockKicker}>
+                        Your classes · {activeSchedule.label}
+                      </Ink>
+                      <Pressable
+                        testID="calendar-edit-schedule-link"
+                        onPress={() => router.push("/campus/schedule" as never)}
+                        accessibilityRole="link"
+                        style={({ pressed }) => [
+                          styles.scheduleLinkBtn,
+                          pressed && { opacity: 0.78 },
+                        ]}
+                      >
+                        <Ink style={styles.scheduleLinkText}>
+                          Edit in Schedule →
+                        </Ink>
+                      </Pressable>
+                    </View>
+
+                    {!showClasses ? (
+                      <Ink style={styles.classesEmptyNote}>
+                        Classes hidden. Turn on “Show my classes” above to overlay your timetable.
+                      </Ink>
+                    ) : !deskIso ? (
+                      <Ink style={styles.classesEmptyNote}>
+                        Select a date on the grid to see your classes for that day.
+                      </Ink>
+                    ) : deskClasses.length > 0 ? (
+                      <>
+                        {deskHits.length > 0 ? (
+                          <View
+                            testID="calendar-holiday-class-note"
+                            style={styles.holidayClassNote}
+                          >
+                            <Ionicons
+                              name="information-circle-outline"
+                              size={designSize(15)}
+                              color="#334155"
+                            />
+                            <View style={styles.holidayClassNoteCopy}>
+                              {deskHits.map((h) => (
+                                <Ink
+                                  key={h.id}
+                                  style={styles.holidayClassNoteText}
+                                >
+                                  {publicHolidayNote(h.title)}
+                                </Ink>
+                              ))}
+                            </View>
+                          </View>
+                        ) : null}
+
+                        <View style={styles.deskClassList}>
+                          {deskClasses.map((cls) => {
+                            const palette = getCourseColor(cls.course.colorToken);
+                            return (
+                              <View
+                                key={`${cls.course.id}-${cls.meeting.id}`}
+                                testID={`cal-desk-class-${cls.course.code.replace(/\s+/g, "-")}`}
+                                style={[
+                                  styles.deskClassRow,
+                                  {
+                                    backgroundColor: palette.bg,
+                                    borderColor: palette.border,
+                                  },
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    styles.deskClassDot,
+                                    { backgroundColor: palette.dot },
+                                  ]}
+                                />
+                                <View style={styles.deskClassCopy}>
+                                  <Ink
+                                    style={[
+                                      styles.deskClassTitle,
+                                      { color: palette.ink },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {cls.course.code} · {cls.course.name}
+                                  </Ink>
+                                  <Ink
+                                    style={[
+                                      styles.deskClassMeta,
+                                      { color: palette.muted },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {formatMinuteRange(
+                                      cls.meeting.startMinute,
+                                      cls.meeting.endMinute,
+                                    )}
+                                    {cls.room ? ` · ${cls.room}` : ""}
+                                  </Ink>
+                                </View>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </>
+                    ) : deskOutsideSemester ? (
+                      <Ink
+                        testID="calendar-outside-semester-note"
+                        style={styles.classesEmptyNote}
+                      >
+                        Outside {activeSchedule.label} dates (
+                        {activeSchedule.startsOn} to {activeSchedule.endsOn}).
+                      </Ink>
+                    ) : (
+                      <Ink style={styles.classesEmptyNote}>
+                        No classes scheduled on this day.
+                      </Ink>
+                    )}
+                  </View>
+                ) : (
+                  <Pressable
+                    testID="calendar-build-schedule-link"
+                    onPress={() => router.push("/campus/schedule" as never)}
+                    accessibilityRole="link"
+                    style={({ pressed, hovered }: PressState) => [
+                      styles.schedulePromo,
+                      (hovered || pressed) && styles.schedulePromoHover,
+                    ]}
+                  >
+                    <Ionicons
+                      name="grid-outline"
+                      size={designSize(16)}
+                      color={C.primary}
+                    />
+                    <View style={styles.schedulePromoCopy}>
+                      <Ink style={styles.schedulePromoTitle}>
+                        Overlay your class schedule
+                      </Ink>
+                      <Ink style={styles.schedulePromoSub}>
+                        Add your Mon–Sat courses to see them on calendar days →
+                      </Ink>
+                    </View>
+                  </Pressable>
                 )}
 
                 {monthHolidays.length > 0 ? (
@@ -1838,5 +2089,176 @@ const baseStyles = StyleSheet.create({
   },
   chipTextTentative: {
     color: C.tbc,
+  },
+  classesToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 30,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.surface,
+    cursor: "pointer",
+  },
+  classesToggleOn: {
+    borderColor: C.primary,
+    backgroundColor: C.mist,
+  },
+  classesToggleHover: {
+    opacity: 0.9,
+  },
+  classesToggleDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: C.faint,
+  },
+  classesToggleDotOn: {
+    backgroundColor: C.primary,
+  },
+  classesToggleText: {
+    fontFamily: Type.sansSemi,
+    fontSize: 12,
+    color: C.muted,
+  },
+  classesToggleTextOn: {
+    color: "#A81E29",
+  },
+  dayClassDots: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    marginTop: "auto",
+    paddingTop: 3,
+  },
+  dayClassDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  dayClassMore: {
+    fontFamily: Type.sansSemi,
+    fontSize: 9.5,
+    color: C.muted,
+    fontVariant: ["tabular-nums"],
+  },
+  dayClassMoreSel: {
+    color: C.inverse,
+  },
+  classesBlock: {
+    gap: 8,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: C.hair,
+  },
+  classesBlockHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  scheduleLinkBtn: {
+    cursor: "pointer",
+  },
+  scheduleLinkText: {
+    fontFamily: Type.sansSemi,
+    fontSize: 12,
+    color: "#A81E29",
+  },
+  classesEmptyNote: {
+    fontFamily: Type.sans,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: C.muted,
+  },
+  holidayClassNote: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: "#F4F6FA",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+  },
+  holidayClassNoteCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  holidayClassNoteText: {
+    fontFamily: Type.sansMed,
+    fontSize: 12,
+    lineHeight: 17,
+    color: "#1E293B",
+  },
+  deskClassList: {
+    gap: 6,
+  },
+  deskClassRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  deskClassDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    marginTop: 5,
+    flexShrink: 0,
+  },
+  deskClassCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1.5,
+  },
+  deskClassTitle: {
+    fontFamily: Type.sansSemi,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  deskClassMeta: {
+    fontFamily: Type.sans,
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontVariant: ["tabular-nums"],
+  },
+  schedulePromo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: "#FAFBFD",
+    cursor: "pointer",
+  },
+  schedulePromoHover: {
+    borderColor: C.primary,
+    backgroundColor: C.mist,
+  },
+  schedulePromoCopy: {
+    flex: 1,
+    gap: 1,
+  },
+  schedulePromoTitle: {
+    fontFamily: Type.sansSemi,
+    fontSize: 13,
+    color: C.ink,
+  },
+  schedulePromoSub: {
+    fontFamily: Type.sans,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: C.muted,
   },
 });

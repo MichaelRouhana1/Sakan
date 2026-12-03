@@ -34,6 +34,7 @@ const NAV_ITEMS = [
     match: "calculator" as const,
   },
   { href: "/campus/calendar", label: "Calendar", match: "calendar" as const },
+  { href: "/campus/schedule", label: "Schedule", match: "schedule" as const },
   { href: "/campus/benefits", label: "Benefits", match: "benefits" as const },
 ] as const;
 
@@ -49,6 +50,7 @@ export function CampusTopNav() {
 
   const onCalculator = pathname.includes("/calculator");
   const onCalendar = pathname.includes("/calendar");
+  const onSchedule = pathname.includes("/schedule");
   const onBenefits = pathname.includes("/benefits");
   const onBenefitDetail = /^\/campus\/benefits\/[^/]+\/?$/.test(pathname);
   const onHome = pathname === "/campus" || pathname === "/campus/";
@@ -59,6 +61,7 @@ export function CampusTopNav() {
     if (match === "home") return onHome;
     if (match === "calculator") return onCalculator;
     if (match === "calendar") return onCalendar;
+    if (match === "schedule") return onSchedule;
     return onBenefits;
   };
 

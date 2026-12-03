@@ -21,6 +21,7 @@ export default function CampusLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="calculator" />
         <Stack.Screen name="calendar" />
+        <Stack.Screen name="schedule" />
         <Stack.Screen name="benefits/index" />
         <Stack.Screen name="benefits/[id]" />
       </Stack>
