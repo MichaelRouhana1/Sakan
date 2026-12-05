@@ -1,6 +1,10 @@
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
+backups/
+*.dump
 uploads/
 *.log
 .DS_Store

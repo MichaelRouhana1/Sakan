@@ -3,7 +3,13 @@ import type { WebMapDisplayGroup } from "@/lib/webMapDisplayGroups.web";
 import { listingCardTitle } from "@/lib/listingCardMeta";
 import { amberPopupHtml, createAmberGroupItemsHtml, createAmberGroupPopupHtml } from "@/lib/studentlyMapbox.web";
 
-const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const escapeHtml = (text: string) =>
+  text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
 /** Opt-in layer presentation; the HTML-marker rollback keeps its old markup. */
 export function webMapPopupHtml(group: MapPinGroup | WebMapDisplayGroup): string {

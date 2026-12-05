@@ -7,13 +7,15 @@ web-build/
 .turbo/
 .vite/
 .env
-.env.local
+.env.*
+!.env.example
 .expo/
 *.log
 .DS_Store
 coverage/
 *.tsbuildinfo
 backups/
+*.dump
 # Local verification emails (may contain OTP codes) — never commit
 backend/.email-outbox/
 # Vendor dumps scraped for research — may contain third-party tokens.

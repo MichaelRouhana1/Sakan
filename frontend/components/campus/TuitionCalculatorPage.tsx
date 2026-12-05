@@ -28,6 +28,7 @@ import { WEB_NAV_HEIGHT } from "@/constants/webLayout";
 import { useCampusHousingStats } from "@/features/campus/useCampusHousingStats";
 import { useCampusInstitutions } from "@/features/campus/useCampusInstitutions";
 import { useProgramCosts } from "@/features/campus/useProgramCosts";
+import { openSafeExternalUrl } from "@/lib/safeUrl";
 import type { CostLine } from "@/features/campus/types";
 import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { homeBrowseHref, nativeBrowseHref } from "@/lib/browseSearchUrl";
@@ -1065,7 +1066,7 @@ export function TuitionCalculatorPage() {const { size: designSize, styles: resol
             {costs.data.program.sourceUrl ? (
               <Pressable
                 onPress={() =>
-                  void Linking.openURL(costs.data!.program.sourceUrl)
+                  void openSafeExternalUrl(costs.data!.program.sourceUrl)
                 }
                 accessibilityRole="link"
                 style={({ hovered, pressed }) => [

@@ -6,6 +6,7 @@ import axios from "axios";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { useCreatePurchase } from "@/features/credits/useCreatePurchase";
 import { api } from "@/lib/api";
+import { isSafeHttpUrl } from "@/lib/safeUrl";
 import type { CreditTransaction } from "@/types/credits";
 
 const POLL_MS = 2000;
@@ -118,8 +119,8 @@ export function useWhishCheckout(initialReferenceId?: string, returnTo?: string)
         await syncBalances();
         return;
       }
-      if (!created.checkoutUrl) {
-        setError("Checkout URL missing. Try again.");
+      if (!created.checkoutUrl || !isSafeHttpUrl(created.checkoutUrl)) {
+        setError("Checkout URL missing or invalid. Try again.");
         return;
       }
       if (Platform.OS === "web") {

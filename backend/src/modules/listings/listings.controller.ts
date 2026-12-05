@@ -11,7 +11,11 @@ import {
   type SetListingAvailabilityInput,
   type UpdateListingInput,
 } from "./listings.schemas.js";
-import { publicUrlForUpload } from "./photos.storage.js";
+import {
+  publicUrlForUpload,
+  removeUploadedFiles,
+  verifyAndFinalizeUploadedPhotos,
+} from "./photos.storage.js";
 import { priceGuideQuerySchema } from "./price-guide.js";
 import { listingExpiryService } from "./listing-expiry.service.js";
 import type {
@@ -34,6 +38,14 @@ function queryString(value: unknown): string | undefined {
     return value.join(",");
   }
   return undefined;
+}
+
+function parseListingUuid(raw: unknown): string {
+  const parsed = z.uuid().safeParse(raw);
+  if (!parsed.success) {
+    throw new ValidationError("Invalid listing id");
+  }
+  return parsed.data;
 }
 
 export class ListingsController {
@@ -114,7 +126,7 @@ export class ListingsController {
     try {
       const data = await listingsService.listingAnalytics(
         req.user!.id,
-        req.params.id as string,
+        parseListingUuid(req.params.id),
       );
       res.json({ data });
     } catch (err) {
@@ -124,7 +136,10 @@ export class ListingsController {
 
   async getById(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = await listingsService.getById(req.params.id as string);
+      const data = await listingsService.getById(
+        parseListingUuid(req.params.id),
+        req.user?.id,
+      );
       res.json({ data });
     } catch (err) {
       next(err);
@@ -133,7 +148,7 @@ export class ListingsController {
 
   async listNearby(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = await listingsService.listNearby(req.params.id as string);
+      const data = await listingsService.listNearby(parseListingUuid(req.params.id));
       res.json({ data });
     } catch (err) {
       next(err);
@@ -337,17 +352,19 @@ export class ListingsController {
   }
 
   async uploadPhotos(req: Request, res: Response, next: NextFunction) {
+    const files = req.files as Express.Multer.File[] | undefined;
     try {
-      const files = req.files as Express.Multer.File[] | undefined;
       if (!files || files.length === 0) {
         throw new ValidationError("At least one image file is required");
       }
       if (files.length > 15) {
+        await removeUploadedFiles(files);
         throw new ValidationError("Maximum 15 images per upload");
       }
 
+      const filenames = await verifyAndFinalizeUploadedPhotos(files);
       const host = req.get("host") ?? undefined;
-      const urls = files.map((file) => publicUrlForUpload(file.filename, host));
+      const urls = filenames.map((name) => publicUrlForUpload(name, host));
 
       res.status(201).json({
         data: {
@@ -359,6 +376,7 @@ export class ListingsController {
         },
       });
     } catch (err) {
+      await removeUploadedFiles(files);
       next(err);
     }
   }

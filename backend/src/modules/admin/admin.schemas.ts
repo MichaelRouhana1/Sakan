@@ -59,38 +59,52 @@ const optionalUrl = z
   .trim()
   .max(500)
   .url("must be a valid URL")
+  .refine((val) => {
+    try {
+      const protocol = new URL(val).protocol;
+      return protocol === "http:" || protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "URL must start with http:// or https://")
   .nullish();
 
-export const institutionCreateSchema = z.object({
-  name: z.string().trim().min(2).max(200),
-  shortName: z.string().trim().min(1).max(40),
-  slug: slugSchema,
-  website: optionalUrl,
-  logoUrl: optionalUrl,
-  active: z.boolean().optional(),
-});
+export const institutionCreateSchema = z
+  .object({
+    name: z.string().trim().min(2).max(200),
+    shortName: z.string().trim().min(1).max(40),
+    slug: slugSchema,
+    website: optionalUrl,
+    logoUrl: optionalUrl,
+    active: z.boolean().optional(),
+  })
+  .strict();
 
 export const institutionUpdateSchema = institutionCreateSchema
   .partial()
+  .strict()
   .refine((v) => Object.keys(v).length > 0, "No fields to update");
 
 const lngSchema = z.number().min(-180).max(180);
 const latSchema = z.number().min(-90).max(90);
 
-export const campusCreateSchema = z.object({
-  institutionId: z.string().uuid(),
-  name: z.string().trim().min(2).max(200),
-  slug: slugSchema,
-  city: z.string().trim().max(120).nullish(),
-  lng: lngSchema,
-  lat: latSchema,
-  isMain: z.boolean().optional(),
-  active: z.boolean().optional(),
-});
+export const campusCreateSchema = z
+  .object({
+    institutionId: z.string().uuid(),
+    name: z.string().trim().min(2).max(200),
+    slug: slugSchema,
+    city: z.string().trim().max(120).nullish(),
+    lng: lngSchema,
+    lat: latSchema,
+    isMain: z.boolean().optional(),
+    active: z.boolean().optional(),
+  })
+  .strict();
 
 export const campusUpdateSchema = campusCreateSchema
   .omit({ institutionId: true })
   .partial()
+  .strict()
   .refine((v) => Object.keys(v).length > 0, "No fields to update")
   .refine(
     (v) => (v.lng == null) === (v.lat == null),

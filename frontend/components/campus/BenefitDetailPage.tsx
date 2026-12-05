@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { safeBack } from "@/lib/safeBack";
+import { openSafeExternalUrl } from "@/lib/safeUrl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
@@ -413,9 +414,7 @@ export function BenefitDetailPage({ id }: Props) {
   };
 
   const openSource = () =>
-    row.sourceUrl
-      ? void Linking.openURL(row.sourceUrl).catch(() => undefined)
-      : undefined;
+    row.sourceUrl ? void openSafeExternalUrl(row.sourceUrl) : undefined;
 
   const facts = [
     {

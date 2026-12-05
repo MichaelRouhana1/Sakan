@@ -22,29 +22,131 @@ import { authDevRouter } from "./modules/auth/auth.dev.routes.js";
 import { promotionsRouter } from "./modules/promotions/promotions.routes.js";
 import { listingActivityRouter } from "./modules/listing-activity/listing-activity.routes.js";
 
+function buildAllowedOrigins(env: ReturnType<typeof loadEnv>): Set<string> {
+  const origins = new Set<string>();
+  const addOrigin = (raw: string | undefined) => {
+    if (!raw) return;
+    try {
+      origins.add(new URL(raw).origin);
+    } catch {
+      // ignore invalid URL entries
+    }
+  };
+
+  if (env.CORS_ORIGINS) {
+    for (const part of env.CORS_ORIGINS.split(",")) {
+      addOrigin(part.trim());
+    }
+  }
+  addOrigin(env.FRONTEND_PUBLIC_URL);
+  addOrigin(env.PUBLIC_BASE_URL);
+  addOrigin(env.WHISH_WEBSITE_URL);
+
+  if (env.NODE_ENV !== "production") {
+    origins.add("http://localhost:8081");
+    origins.add("http://127.0.0.1:8081");
+    origins.add("http://localhost:19006");
+    origins.add("http://127.0.0.1:19006");
+    origins.add("http://localhost:3000");
+    origins.add(`http://localhost:${env.PORT}`);
+    origins.add(`http://127.0.0.1:${env.PORT}`);
+  }
+  return origins;
+}
+
+function isDevLanOrigin(origin: string): boolean {
+  return /^http:\/\/(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{2,5})?$/.test(
+    origin,
+  );
+}
+
 export function createApp() {
   const app = express();
-  const hops = loadEnv().TRUST_PROXY;
+  const env = loadEnv();
+  app.disable("x-powered-by");
+
+  const hops = env.TRUST_PROXY;
   // Production behind nginx/Caddy: TRUST_PROXY=1 so walking-route limits key by client IP.
   if (hops) {
     app.set("trust proxy", hops);
   }
 
-  app.use(cors());
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader(
+      "Permissions-Policy",
+      "camera=(), microphone=(), geolocation=(self)",
+    );
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    if (env.NODE_ENV === "production") {
+      res.setHeader(
+        "Strict-Transport-Security",
+        "max-age=31536000; includeSubDomains",
+      );
+    }
+    next();
+  });
+
+  const allowedOrigins = buildAllowedOrigins(env);
+  app.use(
+    cors({
+      origin(origin, callback) {
+        // Native apps, curl, and same-origin requests send no Origin header.
+        if (!origin) {
+          callback(null, false);
+          return;
+        }
+        if (
+          allowedOrigins.has(origin) ||
+          (env.NODE_ENV !== "production" && isDevLanOrigin(origin))
+        ) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
+      methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Authorization", "Content-Type", "x-admin-key"],
+      credentials: false,
+      maxAge: 600,
+    }),
+  );
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ extended: false }));
 
-  app.use("/uploads", express.static(UPLOADS_ROOT, {
-    maxAge: "7d",
-    fallthrough: true,
-  }));
+  app.use(
+    "/uploads",
+    express.static(UPLOADS_ROOT, {
+      maxAge: "7d",
+      fallthrough: true,
+      dotfiles: "deny",
+      index: false,
+      setHeaders(res) {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      },
+    }),
+  );
 
   const bundledAreaPhotos=resolve(__dirname,"assets/search/areas");
   const areaPhotos=existsSync(bundledAreaPhotos)?bundledAreaPhotos:resolve(__dirname,"../assets/search/areas");
-  app.use("/assets/search/areas", express.static(areaPhotos, {
-    maxAge: "7d",
-    fallthrough: true,
-  }));
+  app.use(
+    "/assets/search/areas",
+    express.static(areaPhotos, {
+      maxAge: "7d",
+      fallthrough: true,
+      dotfiles: "deny",
+      index: false,
+      setHeaders(res) {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      },
+    }),
+  );
 
   app.get("/health", (_req, res) => {
     res.json({ ok: true, service: "studently-api" });

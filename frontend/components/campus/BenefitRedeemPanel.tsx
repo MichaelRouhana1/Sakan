@@ -17,6 +17,7 @@ import type {
   StudentBenefit,
 } from "@/features/benefits/types";
 import { useBenefitRedemption } from "@/features/benefits/useBenefitRedemption";
+import { openSafeExternalUrl } from "@/lib/safeUrl";
 import { TICKET_SHADOW, ticketNativeShadow, ticketMaskStyle } from "@/lib/ticketMask";
 
 type Props = {
@@ -73,7 +74,7 @@ export function BenefitRedeemPanel({ benefit }: Props) {const { size: designSize
       }
       setRevealed(data);
       if (data.redemptionType === "link") {
-        void Linking.openURL(data.redemptionData).catch(() => undefined);
+        void openSafeExternalUrl(data.redemptionData);
       }
     } catch {
       if (!isOnline) {
@@ -257,9 +258,7 @@ export function BenefitRedeemPanel({ benefit }: Props) {const { size: designSize
                   reportOfflineFailure({ force: true });
                   return;
                 }
-                void Linking.openURL(revealed.redemptionData).catch(
-                  () => undefined,
-                );
+                void openSafeExternalUrl(revealed.redemptionData);
               }}
               accessibilityRole="link"
               accessibilityLabel={

@@ -1090,10 +1090,13 @@ export function createAmberPopupHtml(listing: Listing): string {
   const title = escapeHtml(listingCardTitle(listing));
   const subtitle = escapeHtml(listingCardSubtitle(listing));
   const price = `$${listing.monthlyRentUsd.toLocaleString("en-US")}`;
+  const rawCoverUrl =
+    resolveMediaUrl(listing.coverUrl || listing.photos?.[0]?.url) || "";
   const coverUrl =
-    resolveMediaUrl(listing.coverUrl || listing.photos?.[0]?.url) ||
-    "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=600&auto=format&fit=crop&q=80";
-  const url = `/listing/${listing.id}`;
+    /^https?:\/\//i.test(rawCoverUrl) || rawCoverUrl.startsWith("/")
+      ? rawCoverUrl
+      : "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=600&auto=format&fit=crop&q=80";
+  const url = `/listing/${encodeURIComponent(listing.id)}`;
   const electricity = resolvedElectricityCardBadge(listing);
   const electricityHtml = electricity
     ? `<div class="studently-popup-electricity">${escapeHtml(electricity.label)}</div>`
@@ -1120,7 +1123,7 @@ export function createAmberGroupItemsHtml(listings: readonly Listing[]): string 
     .map((listing) => {
       const title = escapeHtml(listingCardTitle(listing));
       const price = `$${listing.monthlyRentUsd.toLocaleString("en-US")}`;
-      const url = `/listing/${listing.id}`;
+      const url = `/listing/${encodeURIComponent(listing.id)}`;
       const electricity = resolvedElectricityCardBadge(listing);
       const electricityHtml = electricity
         ? `<span class="studently-popup-electricity">${escapeHtml(electricity.label)}</span>`
@@ -1476,5 +1479,6 @@ function escapeHtml(text: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
