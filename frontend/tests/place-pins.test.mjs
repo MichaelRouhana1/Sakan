@@ -30,3 +30,20 @@ test('density clusters retain separate place leaves and expand at high zoom',()=
   assert.equal(m.idsInCluster(index,low[0].clusterId).length,2);
   assert.equal(m.queryVisibleFeatures(index,box,18).filter(f=>f.kind==='leaf').length,2);
 });
+
+test('featured listings keep their own price and never contribute to density clusters', () => {
+  const groups = m.groupListingsByPlace([
+    unit('featured', 'p', { isFeatured: true, monthlyRentUsd: 650 }),
+    unit('regular', 'p', { monthlyRentUsd: 350 }),
+    unit('nearby', 'q', { lng: 35.4801 }),
+  ]);
+  const featured = groups.find(group => group.isFeatured);
+  assert.equal(featured.id, 'featured:featured');
+  assert.equal(featured.displayPriceUsd, 650);
+  assert.equal(featured.count, 1);
+  const index = m.buildPinClusterIndex(groups);
+  const [cluster] = m.queryVisibleFeatures(index, [35, 33, 36, 34], 8);
+  assert.equal(cluster.kind, 'cluster');
+  assert.equal(cluster.pointCount, 2);
+  assert.deepEqual(m.idsInCluster(index, cluster.clusterId).sort(), ['place:p', 'place:q']);
+});

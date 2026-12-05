@@ -114,6 +114,8 @@ export function FindBrowse() {
   };
   const [mapOpen, setMapOpen] = useState(false);
   const [mapMounted, setMapMounted] = useState(false);
+  const [mapSelectedListingId, setMapSelectedListingId] = useState<string | null>(null);
+  const mapResultsRef = useRef<View>(null);
   const mapFocusSeqRef = useRef(0);
   const [mapFocusListing, setMapFocusListing] = useState<{
     id: string;
@@ -316,6 +318,27 @@ export function FindBrowse() {
     cityLabelFromFilters(filters);
   const isNationwide = locationCount !== 1 && !filters.city && !filters.locationId;
   const isMap = mapOpen;
+  const railListings = useMemo(() => {
+    if (!isMap || !mapSelectedListingId || loading || showConnectionError) return listingsForDisplay;
+    if (featured.some((listing) => listing.id === mapSelectedListingId) ||
+        listingsForDisplay.some((listing) => listing.id === mapSelectedListingId)) return listingsForDisplay;
+    // Pins include matches beyond the current results page.
+    const selected = mapListings.find((listing) => listing.id === mapSelectedListingId);
+    return selected ? [selected, ...listingsForDisplay] : listingsForDisplay;
+  }, [featured, isMap, listingsForDisplay, loading, mapListings, mapSelectedListingId, showConnectionError]);
+
+  useEffect(() => {
+    if (!isMap || !isDesktop || !mapSelectedListingId) return;
+    const rail = mapResultsRef.current as unknown as HTMLElement | null;
+    const selected = rail?.querySelector<HTMLElement>('[data-testid^="result-card-"][aria-current="true"]');
+    if (!rail || !selected) return;
+    const viewport = rail.getBoundingClientRect();
+    const card = selected.getBoundingClientRect();
+    const inset = 12;
+    if (card.top < viewport.top + inset || card.bottom > viewport.bottom - inset) {
+      rail.scrollTop += card.top - viewport.top - inset;
+    }
+  }, [isDesktop, isMap, mapSelectedListingId, railListings]);
   /** Map rail always uses grid card chrome; list/grid choice is restored on close. */
   const cardVariant: ResultsLayout = isMap ? "grid" : resultsLayout;
 
@@ -569,11 +592,11 @@ export function FindBrowse() {
     <View style={{ gap: 20 }}>
     {!loading && !showConnectionError && featured.length > 0 ? <>
       <LText variant="subtitle">Featured</LText>
-      <FindResultsGrid listings={featured} matches={matching ? ranked.matches : undefined} variant={cardVariant} columns={isMap || cardVariant === "list" ? 1 : isDesktop ? 3 : bp === "tablet" ? 2 : 1} onHoverListing={isMap ? onHoverListing : undefined} onOpenListingOnMap={mobileMapButtonHandler} />
+      <FindResultsGrid listings={featured} matches={matching ? ranked.matches : undefined} variant={cardVariant} columns={isMap || cardVariant === "list" ? 1 : isDesktop ? 3 : bp === "tablet" ? 2 : 1} selectedListingId={isMap ? mapSelectedListingId : null} onHoverListing={isMap && !mapSelectedListingId ? onHoverListing : undefined} onOpenListingOnMap={mobileMapButtonHandler} />
       <LText variant="subtitle">All results</LText>
     </> : null}
     {locationError ? <UnknownLocationState onClear={() => { setFocusPoint(null); browse.clearLocation(); }} /> : <FindResultsGrid
-      listings={listingsForDisplay}
+      listings={railListings}
       matches={matching ? ranked.matches : undefined}
       loading={loading}
       error={showConnectionError}
@@ -591,7 +614,8 @@ export function FindBrowse() {
                 ? 2
                 : 1
       }
-      onHoverListing={isMap ? onHoverListing : undefined}
+      selectedListingId={isMap ? mapSelectedListingId : null}
+      onHoverListing={isMap && !mapSelectedListingId ? onHoverListing : undefined}
       onOpenListingOnMap={mobileMapButtonHandler}
       showDistanceSplit={showDistanceSplit}
       universityLabel={universityLabel}
@@ -632,7 +656,7 @@ export function FindBrowse() {
 
       <View style={isMap ? styles.mapSplit : styles.browseBody}>
       {isMap ? (isDesktop ? (
-          <View style={[styles.mapListCol, isXl && styles.mapListColXl]}>
+          <View ref={mapResultsRef} style={[styles.mapListCol, isXl && styles.mapListColXl]}>
             <View style={styles.mapListContent}>
               {heading}
               {results}
@@ -695,6 +719,7 @@ export function FindBrowse() {
             visible={isMap}
             fullHeight
             hoveredListingId={hoveredListingId}
+            onSelectedListingChange={setMapSelectedListingId}
             hoverFlyListingId={hoverFlyListingId}
             onHoverFlyComplete={() => setHoverRingDone(true)}
             focusCampusSlug={resolveFocusCampusSlug(
@@ -719,7 +744,7 @@ export function FindBrowse() {
       ) : null}
       </View>
 
-      {isMap && effectiveMode === "university" && !coarsePointer ? (
+      {isMap && !mapSelectedListingId && effectiveMode === "university" && !coarsePointer ? (
         <HoverCommitCursor
           hoverKey={hoverRingDone ? null : hoveredListingId}
           seed={hoverCursorSeed}

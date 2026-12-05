@@ -57,6 +57,7 @@ export type ListingWithPhotos = Record<string, unknown> & {
 export const listingPublicColumns = {
   id: listingResolved.id,
   autoRenew: sql<boolean>`(SELECT auto_renew FROM listings ar WHERE ar.id = listing_resolved.id)`,
+  isFeatured: listingResolved.isFeatured,
   contactTapCount: listingResolved.contactTapCount,
   placeId: listingResolved.placeId,
   unitType: listingResolved.unitType,
@@ -778,6 +779,7 @@ export class ListingsRepository {
         l.published_at,
         l.expires_at,
         l.boosted_until,
+        l.is_featured,
         l.created_at,
         l.updated_at,
         n.distance_meters,
@@ -947,6 +949,7 @@ export class ListingsRepository {
       publishedAt: row.published_at ?? null,
       expiresAt: row.expires_at ?? null,
       boostedUntil: row.boosted_until ?? null,
+      isFeatured: Boolean(row.is_featured),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       distanceMeters: Number(row.distance_meters),

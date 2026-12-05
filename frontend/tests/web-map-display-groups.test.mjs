@@ -30,7 +30,7 @@ test('3 + 2 at one spot yields one web price pin with five listings and two orig
   assert.equal(display.placeGroups[1], places[1]);
   const data = groupsToLayerData([display]);
   assert.equal(data.features.length, 1);
-  assert.equal(data.features[0].properties.label, '$300 · 5');
+  assert.equal(data.features[0].properties.label, 'from $300 · 5');
   assert.equal(data.features[0].properties.memberCount, 5);
   assert.deepEqual(units, original, 'display grouping must not edit listing/place/owner data');
 });

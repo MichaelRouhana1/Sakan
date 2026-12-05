@@ -11,9 +11,8 @@ type Args = {
   campusSlug: string | null;
   from: LngLat | null;
   to: LngLat | null;
+  retainPrevious?: boolean;
 };
-
-const EMPTY: WalkingRouteResult | null = null;
 
 export function useWalkingRoute({
   enabled,
@@ -21,8 +20,10 @@ export function useWalkingRoute({
   campusSlug,
   from,
   to,
+  retainPrevious = true,
 }: Args): WalkingRouteResult | null {
-  const [route, setRoute] = useState<WalkingRouteResult | null>(EMPTY);
+  const requestKey = JSON.stringify([listingId, campusSlug, from?.lat, from?.lng, to?.lat, to?.lng]);
+  const [route, setRoute] = useState<{ requestKey: string; result: WalkingRouteResult } | null>(null);
 
   useEffect(() => {
     if (!enabled || !listingId || !campusSlug || !from || !to) {
@@ -34,7 +35,7 @@ export function useWalkingRoute({
     let alive = true;
     void fetchWalkingRoute(listingId, campusSlug, from, to, ac.signal).then(
       (next) => {
-        if (alive) setRoute(next);
+        if (alive) setRoute({ requestKey, result: next });
       },
       (err: unknown) => {
         if (
@@ -57,7 +58,8 @@ export function useWalkingRoute({
     from?.lng,
     to?.lat,
     to?.lng,
+    requestKey,
   ]);
 
-  return route;
+  return route && (retainPrevious || route.requestKey === requestKey) ? route.result : null;
 }

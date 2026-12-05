@@ -15,6 +15,8 @@ import {
   useMobileCardTransitionAnchor,
 } from "@/features/listings/mobileListingTransitionStore";
 import { LinearGradient } from "expo-linear-gradient";
+import { FeaturedBorderSweep } from "@/components/listings/FeaturedBorderSweep";
+import { FEATURED_CARD_BORDER, FeaturedCardPill } from "@/components/listings/FeaturedCardPill";
 import { ListingAmberPillView } from "@/components/listings/ListingAmberPill";
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
 import { ListingCardCarousel } from "@/components/listings/ListingCardCarousel";
@@ -53,6 +55,8 @@ type Props = {
   match?: MatchPresentation;
   listing: Listing;
   variant?: "grid" | "list";
+  /** Featured visual variant; defaults to `Boolean(listing.isFeatured)`. */
+  featured?: boolean;
   onHoverListing?: (id: string | null, point?: HoverPoint) => void;
   /** When false, card is a preview: no navigation, no save. */
   interactive?: boolean;
@@ -339,9 +343,11 @@ function PillRow({
 function ImageCornerBadge({
   listing,
   variant = "grid",
+  suppressFeaturedLabel = false,
 }: {
   listing: Listing;
   variant?: "grid" | "list";
+  suppressFeaturedLabel?: boolean;
 }) {
   const badge = listingImageCornerBadge(listing, variant);
   if (!badge) return null;
@@ -353,6 +359,7 @@ function ImageCornerBadge({
       />
     );
   }
+  if (suppressFeaturedLabel && badge.label === "Featured") return null;
   return <ListingFeatureBadge label={badge.label!} />;
 }
 
@@ -408,6 +415,7 @@ function GridCardBody({ interactive, onOpen, label, footer, children }: {
 export function ListingResultCard({
   listing,
   variant = "grid",
+  featured,
   onHoverListing,
   interactive = true,
   renderGridBadges,
@@ -460,6 +468,8 @@ export function ListingResultCard({
     return () => { observer.disconnect(); if (timer) clearTimeout(timer); };
   }, [listing.id, listing.promotion?.token, interactive]);
   const isList = variant === "list";
+  const isFeatured = featured ?? Boolean(listing.isFeatured);
+  const showFeaturedSweep = isFeatured && !match?.top;
   const coarsePointer = useCoarsePointer();
   const [listHovered, setListHovered] = useState(false);
   const [explainOpen, setExplainOpen] = useState(false);
@@ -621,10 +631,14 @@ export function ListingResultCard({
         style={[
           styles.card,
           styles.cardList,
+          isFeatured && styles.cardFeatured,
+          isFeatured && Platform.OS === "web" && styles.cardFeaturedWebGlow,
+          isFeatured && Platform.OS !== "web" && styles.cardFeaturedNativeGlow,
           Platform.OS !== "web" ? cardTransitionStyle : null,
           isHiddenForTransition && styles.hiddenForTransition,
           Platform.OS === "web" && styles.listHoverShell,
           Platform.OS === "web" && listHovered && styles.listHoverShellActive,
+          Platform.OS === "web" && isFeatured && listHovered && styles.cardFeaturedWebGlowHover,
         ]}
         {...listHoverProps}
       >
@@ -639,7 +653,7 @@ export function ListingResultCard({
             <View style={styles.listBottomShadowShape} />
           </View>
         ) : null}
-        <View style={styles.listClip}>
+        <View style={[styles.listClip, isFeatured && styles.featuredInnerClip]}>
           <View ref={mediaRef} collapsable={false} style={[touchPanX, styles.mediaShell, styles.mediaList]}>
             <ListingCardCarousel
               urls={urls}
@@ -647,7 +661,8 @@ export function ListingResultCard({
               minHeight={220}
               fill
             />
-            <ImageCornerBadge listing={listing} variant="list" />
+            {isFeatured ? <FeaturedCardPill /> : null}
+            <ImageCornerBadge listing={listing} variant="list" suppressFeaturedLabel={isFeatured} />
             {canOpenMap ? (
               <ListingMapThumbButton
                 accessibilityLabel={`Show ${title} on map`}
@@ -671,6 +686,7 @@ export function ListingResultCard({
             </Pressable>
           )}
         </View>
+        <FeaturedBorderSweep active={showFeaturedSweep} borderRadius={designSize(16)} />
       </CardRoot>
     );
   }
@@ -713,84 +729,93 @@ export function ListingResultCard({
       style={[
         styles.card,
         styles.cardGrid,
+        isFeatured && styles.cardFeatured,
+        isFeatured && styles.cardFeaturedOverflow,
+        isFeatured && Platform.OS === "web" && styles.cardFeaturedWebGlow,
+        isFeatured && Platform.OS !== "web" && styles.cardFeaturedNativeGlow,
         Platform.OS !== "web" ? cardTransitionStyle : null,
         isHiddenForTransition && styles.hiddenForTransition,
       ]}
       {...mapHoverHandlers}
     >
-      <View
-        ref={mediaRef}
-        collapsable={false}
-        testID="listing-grid-media"
-        style={[touchPanX, styles.gridMedia]}
-      >
-        <ListingCardCarousel urls={urls} onPressCard={onOpen} />
+      <View style={[styles.gridClip, isFeatured && styles.featuredInnerClip]}>
+        <View
+          ref={mediaRef}
+          collapsable={false}
+          testID="listing-grid-media"
+          style={[touchPanX, styles.gridMedia]}
+        >
+          <ListingCardCarousel urls={urls} onPressCard={onOpen} />
 
-        <FavoriteButton
-          saved={interactive && isSaved}
-          onPress={onToggleSave}
-          style={styles.gridHeart}
-          disabled={!interactive}
-        />
+          {isFeatured ? <FeaturedCardPill /> : null}
 
-        <ImageCornerBadge listing={listing} variant="grid" />
-
-        {canOpenMap ? (
-          <ListingMapThumbButton
-            accessibilityLabel={`Show ${title} on map`}
-            onPress={() => onOpenMap?.(listing)}
-            style={styles.gridMapThumb}
+          <FavoriteButton
+            saved={interactive && isSaved}
+            onPress={onToggleSave}
+            style={styles.gridHeart}
+            disabled={!interactive}
           />
-        ) : null}
+
+          <ImageCornerBadge listing={listing} variant="grid" suppressFeaturedLabel={isFeatured} />
+
+          {canOpenMap ? (
+            <ListingMapThumbButton
+              accessibilityLabel={`Show ${title} on map`}
+              onPress={() => onOpenMap?.(listing)}
+              style={styles.gridMapThumb}
+            />
+          ) : null}
+        </View>
+
+        <GridCardBody
+          interactive={interactive}
+          onOpen={onOpen}
+          label={`${title}, ${rentLabel} per month`}
+          footer={badgeOverflow === "scroll-x" ? gridBadgeSlot : undefined}
+        >
+          <View style={styles.gridHeader}>
+            <View style={styles.gridHeaderLeft}>
+              <Text style={styles.gridTitle} numberOfLines={titleLines}>
+                {title}
+              </Text>
+              <ListingAvailabilityBadge availability={listing.availability} />
+              <Text style={styles.gridMeta} numberOfLines={1}>
+                {metaLine}
+              </Text>
+            </View>
+            <View style={styles.gridPriceCol}>
+              <Text style={styles.gridFrom}>From</Text>
+              <Text style={styles.gridPrice}>
+                {rentLabel}
+                <Text style={styles.gridPriceUnit}>/month</Text>
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.gridProximitySlot}>
+            <View
+              style={[
+                styles.gridProximityRow,
+                !proximity && styles.gridProximityHidden,
+              ]}
+              aria-hidden={!proximity}
+              importantForAccessibility={proximity ? "yes" : "no-hide-descendants"}
+            >
+              {proximity ? (
+                <MapPin size={designSize(11)} color={Studently.color.inkMuted} strokeWidth={2} />
+              ) : null}
+              <Text style={styles.gridProximity} numberOfLines={1}>
+                {proximity ?? "\u00A0"}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.gridDivider} />
+
+          {badgeOverflow !== "scroll-x" ? gridBadgeSlot : null}
+        </GridCardBody>
       </View>
-
-      <GridCardBody
-        interactive={interactive}
-        onOpen={onOpen}
-        label={`${title}, ${rentLabel} per month`}
-        footer={badgeOverflow === "scroll-x" ? gridBadgeSlot : undefined}
-      >
-        <View style={styles.gridHeader}>
-          <View style={styles.gridHeaderLeft}>
-            <Text style={styles.gridTitle} numberOfLines={titleLines}>
-              {title}
-            </Text>
-            <ListingAvailabilityBadge availability={listing.availability} />
-            <Text style={styles.gridMeta} numberOfLines={1}>
-              {metaLine}
-            </Text>
-          </View>
-          <View style={styles.gridPriceCol}>
-            <Text style={styles.gridFrom}>From</Text>
-            <Text style={styles.gridPrice}>
-              {rentLabel}
-              <Text style={styles.gridPriceUnit}>/month</Text>
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.gridProximitySlot}>
-          <View
-            style={[
-              styles.gridProximityRow,
-              !proximity && styles.gridProximityHidden,
-            ]}
-            aria-hidden={!proximity}
-            importantForAccessibility={proximity ? "yes" : "no-hide-descendants"}
-          >
-            {proximity ? (
-              <MapPin size={designSize(11)} color={Studently.color.inkMuted} strokeWidth={2} />
-            ) : null}
-            <Text style={styles.gridProximity} numberOfLines={1}>
-              {proximity ?? "\u00A0"}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.gridDivider} />
-
-        {badgeOverflow !== "scroll-x" ? gridBadgeSlot : null}
-      </GridCardBody>
+      <FeaturedBorderSweep active={showFeaturedSweep} borderRadius={designSize(16)} />
     </CardRoot>
     );
 }
@@ -805,6 +830,36 @@ const baseStyles = StyleSheet.create({
     borderWidth: 1,
     borderColor: CARD_BORDER,
     overflow: "hidden",
+  },
+  cardFeatured: {
+    position: "relative",
+    borderWidth: 1.5,
+    borderColor: FEATURED_CARD_BORDER,
+  },
+  cardFeaturedOverflow: {
+    overflow: "visible",
+  },
+  cardFeaturedWebGlow: {
+    boxShadow: "0 4px 18px -2px rgba(245, 180, 0, 0.16), 0 1px 4px rgba(180, 125, 0, 0.10)",
+  },
+  cardFeaturedWebGlowHover: {
+    boxShadow: "0 8px 24px -2px rgba(245, 180, 0, 0.22), 0 2px 6px rgba(180, 125, 0, 0.14)",
+  },
+  cardFeaturedNativeGlow: {
+    shadowColor: FEATURED_CARD_BORDER,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    elevation: 4,
+  },
+  gridClip: {
+    flexDirection: "column",
+    alignSelf: "stretch",
+    overflow: "hidden",
+    borderRadius: 15,
+  },
+  featuredInnerClip: {
+    borderRadius: 14.5,
   },
   listBodyContent: {
     flex: 1,

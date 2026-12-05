@@ -11,11 +11,23 @@ import {
 import {
   Animated,
   Dimensions,
+  Easing,
+  Image,
   Platform,
   Pressable,
   StyleSheet,
   View,
 } from "react-native";
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  Line,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from "react-native-svg";
 import { GeneralLoadingBlock } from "@/components/common/GeneralLoadingBlock";
 import MapView, {
   Marker,
@@ -139,10 +151,15 @@ type SheetState =
 const MARKER_W = 88;
 const MARKER_H = 78;
 const PIN_HEAD_CENTER_Y = 48;
+const FEATURED_MARKER_W = 92;
+const FEATURED_MARKER_H = 86;
+const FEATURED_TIP_Y = 77;
+const FEATURED_GEM_SOURCE = require("@/assets/images/featured-pin-gem.png");
 const DIST_BADGE_W = 72;
 const SELECTED_LINE = "#C23B2E";
 const CLUSTER_FILL = "#C23B2E";
 const ROUTE_COLOR = "#FF3B30";
+const FEATURED_ROUTE_COLOR = "#E5A000";
 
 function shortPriceLabel(amount: number): string {
   return `$${amount.toLocaleString("en-US")}`;
@@ -176,22 +193,289 @@ function hasCoords(
   return listing.lng != null && listing.lat != null;
 }
 
+function FeaturedCrown({
+  reduceMotion,
+}: {
+  reduceMotion: boolean;
+}) {
+  const shimmer = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      shimmer.setValue(0);
+      return;
+    }
+    shimmer.setValue(0);
+    const anim = Animated.sequence([
+      Animated.delay(180),
+      Animated.timing(shimmer, {
+        toValue: 1,
+        duration: 640,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [reduceMotion, shimmer]);
+
+  const translateX = shimmer.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-22, 22],
+  });
+
+  return (
+    <View style={styles.featuredCrown} pointerEvents="none">
+      <Svg width={16} height={11.5} viewBox="0 0 22 16" fill="none">
+        <Path
+          d="M2.6 5.4 L7.2 8.7 L11 2.4 L14.8 8.7 L19.4 5.4 L17.6 12.6 L4.4 12.6 Z"
+          fill="#F6BA24"
+        />
+        <Path d="M2.6 5.4 L7.2 8.7 L6.2 12.6 L4.4 12.6 Z" fill="#FFE885" />
+        <Path d="M11 2.4 L7.2 8.7 L11 12.6 Z" fill="#FFF09C" />
+        <Path d="M11 2.4 L14.8 8.7 L11 12.6 Z" fill="#E3970C" />
+        <Path d="M19.4 5.4 L14.8 8.7 L15.8 12.6 L17.6 12.6 Z" fill="#D48204" />
+        <Path
+          d="M2.6 5.4 L7.2 8.7 L11 2.4 L14.8 8.7 L19.4 5.4 L17.6 12.6 L4.4 12.6 Z"
+          stroke="#9C5A00"
+          strokeWidth={0.9}
+          strokeLinejoin="round"
+        />
+        <Rect
+          x={4.1}
+          y={12.1}
+          width={13.8}
+          height={2.4}
+          rx={1.1}
+          fill="#EAA20E"
+          stroke="#9C5A00"
+          strokeWidth={0.85}
+        />
+        <Line
+          x1={5.0}
+          y1={12.9}
+          x2={17.0}
+          y2={12.9}
+          stroke="#FFF2A6"
+          strokeWidth={0.65}
+          strokeLinecap="round"
+        />
+        <Circle
+          cx={2.3}
+          cy={4.7}
+          r={1.55}
+          fill="#FFE885"
+          stroke="#9C5A00"
+          strokeWidth={0.8}
+        />
+        <Circle
+          cx={11}
+          cy={1.95}
+          r={1.7}
+          fill="#FFF2A6"
+          stroke="#9C5A00"
+          strokeWidth={0.8}
+        />
+        <Circle
+          cx={19.7}
+          cy={4.7}
+          r={1.55}
+          fill="#FFC938"
+          stroke="#9C5A00"
+          strokeWidth={0.8}
+        />
+      </Svg>
+      {!reduceMotion ? (
+        <View style={styles.featuredCrownShimmerClip}>
+          <Animated.View
+            style={[
+              styles.featuredCrownShimmerBar,
+              { transform: [{ translateX }, { rotate: "18deg" }] },
+            ]}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function FeaturedGroundRing({
+  reduceMotion,
+  markerId,
+}: {
+  reduceMotion: boolean;
+  markerId: string;
+}) {
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      pulse.setValue(0.5);
+      return;
+    }
+    pulse.setValue(0);
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 1300,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: false,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0,
+          duration: 1300,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: false,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduceMotion, pulse]);
+
+  const opacity = reduceMotion
+    ? 0.78
+    : pulse.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.42, 1],
+      });
+  const scale = reduceMotion
+    ? 1
+    : pulse.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.92, 1.06],
+      });
+  const gradId = `fg-ring-${markerId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.featuredGroundRing,
+        {
+          opacity,
+          transform: [{ scale }],
+        },
+      ]}
+    >
+      <Svg width={34} height={13} viewBox="0 0 34 13" fill="none">
+        <Defs>
+          <RadialGradient
+            id={gradId}
+            cx="17"
+            cy="6.5"
+            rx="16.5"
+            ry="6"
+            gradientUnits="userSpaceOnUse"
+          >
+            <Stop offset="0%" stopColor="#F5AE0C" stopOpacity="0.28" />
+            <Stop offset="62%" stopColor="#F5B400" stopOpacity="0.48" />
+            <Stop offset="84%" stopColor="#FFE074" stopOpacity="0.28" />
+            <Stop offset="100%" stopColor="#F5B400" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx={17} cy={6.5} rx={16.5} ry={6} fill={`url(#${gradId})`} />
+        <Ellipse
+          cx={17}
+          cy={6.5}
+          rx={12.5}
+          ry={4}
+          fill="#F5B400"
+          fillOpacity={0.14}
+          stroke="#F5B400"
+          strokeOpacity={0.55}
+          strokeWidth={2.1}
+        />
+        <Ellipse
+          cx={17}
+          cy={6.5}
+          rx={12.5}
+          ry={4}
+          stroke="#FFF099"
+          strokeWidth={1.25}
+          fill="none"
+        />
+      </Svg>
+    </Animated.View>
+  );
+}
+
 function PriceMarker({
   amount,
   count,
   selected = false,
+  isFeatured = false,
+  reduceMotion = false,
+  markerId = "pin",
+  onImageLoaded,
 }: {
   amount: number;
   count: number;
   selected?: boolean;
+  isFeatured?: boolean;
+  reduceMotion?: boolean;
+  markerId?: string;
+  onImageLoaded?: () => void;
 }) {
   const label =
     count > 1
       ? `${shortPriceLabel(amount)} · ${count}`
       : shortPriceLabel(amount);
-  // Static views only — StudentlyMapPin's Animated.View blanks on iOS MapKit markers.
+  // Static views only for normal markers — StudentlyMapPin's Animated.View blanks on iOS MapKit markers.
   const fill = selected ? "#C23B2E" : Studently.color.primary;
   const deep = selected ? "#8E241A" : Studently.color.ink;
+
+  if (isFeatured) {
+    return (
+      <View
+        style={styles.featuredMarkerSlot}
+        accessibilityElementsHidden
+        collapsable={false}
+      >
+        <View
+          style={[
+            styles.featuredMarkerStack,
+            selected && styles.featuredMarkerStackSelected,
+          ]}
+          collapsable={false}
+        >
+          <View style={styles.featuredTagWrap} collapsable={false}>
+            <View
+              style={[
+                styles.pricePill,
+                styles.featuredPill,
+                selected && styles.featuredPillSelected,
+              ]}
+            >
+              <LText
+                variant="caption"
+                style={[styles.priceText, styles.featuredInk]}
+                numberOfLines={1}
+              >
+                {label}
+              </LText>
+            </View>
+            <FeaturedCrown reduceMotion={reduceMotion} />
+          </View>
+          <View style={styles.featuredGemWrap} collapsable={false}>
+            <FeaturedGroundRing
+              reduceMotion={reduceMotion}
+              markerId={markerId}
+            />
+            <View style={styles.featuredTipShadow} pointerEvents="none" />
+            <Image
+              source={FEATURED_GEM_SOURCE}
+              style={styles.featuredGem}
+              resizeMode="contain"
+              fadeDuration={0}
+              onLoad={onImageLoaded}
+            />
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View
@@ -233,14 +517,18 @@ function midpoint(
   };
 }
 
-function DistanceBadge({ label }: { label: string }) {
+function DistanceBadge({ label, featured = false }: { label: string; featured?: boolean }) {
   return (
     <View
-      style={styles.distanceBadge}
+      style={[styles.distanceBadge, featured && styles.distanceBadgeFeatured]}
       accessibilityElementsHidden
       collapsable={false}
     >
-      <LText variant="caption" style={styles.distanceBadgeText} numberOfLines={1}>
+      <LText
+        variant="caption"
+        style={[styles.distanceBadgeText, featured && styles.distanceBadgeTextFeatured]}
+        numberOfLines={1}
+      >
         {label}
       </LText>
     </View>
@@ -299,6 +587,11 @@ const PIN_ANCHOR = { x: 0.5, y: PIN_HEAD_CENTER_Y / MARKER_H };
 const PIN_CENTER_OFFSET = {
   x: 0,
   y: MARKER_H / 2 - PIN_HEAD_CENTER_Y,
+};
+const FEATURED_PIN_ANCHOR = { x: 0.5, y: FEATURED_TIP_Y / FEATURED_MARKER_H };
+const FEATURED_PIN_CENTER_OFFSET = {
+  x: 0,
+  y: FEATURED_MARKER_H / 2 - FEATURED_TIP_Y,
 };
 const CLUSTER_ANCHOR = { x: 0.5, y: 0.5 };
 
@@ -393,6 +686,9 @@ export function ListingBrowseMap({
   const [shellSize, setShellSize] = useState({ width: 0, height: 0 });
   /** True while animateToRegion fly runs — freeze marker tracks/coords churn. */
   const [cameraBusy, setCameraBusy] = useState(false);
+  /** True while the user is actively panning or pinching — pause featured marker re-snapshots. */
+  const [gestureMoving, setGestureMoving] = useState(false);
+  const gestureMovingRef = useRef(false);
 
   // Expo Go / New Arch occasionally skips onMapReady; don't leave the mist overlay forever.
   useEffect(() => {
@@ -530,12 +826,18 @@ export function ListingBrowseMap({
   );
 
   const [listingTracks, setListingTracks] = useState(true);
+  const [featuredImageThaw, setFeaturedImageThaw] = useState(false);
   useEffect(() => {
     if (!mapReady) return;
     setListingTracks(true);
     const t = setTimeout(() => setListingTracks(false), 800);
     return () => clearTimeout(t);
-  }, [mapReady, clusteredIds.size]);
+  }, [mapReady, clusteredIds.size, selectedGroupId]);
+
+  function onFeaturedGemLoaded() {
+    setFeaturedImageThaw(true);
+    setTimeout(() => setFeaturedImageThaw(false), 450);
+  }
 
   const [clusterTracks, setClusterTracks] = useState(true);
   useEffect(() => {
@@ -656,12 +958,13 @@ export function ListingBrowseMap({
     return formatDistanceShort(dist);
   }, [selectedListing, focusCampus, walkingRoute]);
 
+  const routeIsFeatured = Boolean(selectedListing?.isFeatured);
   const [distTracks, setDistTracks] = useState(true);
   useEffect(() => {
     setDistTracks(true);
     const t = setTimeout(() => setDistTracks(false), 700);
     return () => clearTimeout(t);
-  }, [midpointLabel]);
+  }, [midpointLabel, routeIsFeatured]);
 
   function clearFlyTimers() {
     for (const t of flyTimersRef.current) clearTimeout(t);
@@ -1209,8 +1512,18 @@ export function ListingBrowseMap({
             setMapReady(true);
           }}
           onPress={onMapPress}
-          onPanDrag={() => cancelFly()}
+          onPanDrag={() => {
+            cancelFly();
+            if (!gestureMovingRef.current) {
+              gestureMovingRef.current = true;
+              setGestureMoving(true);
+            }
+          }}
           onRegionChange={(region: Region) => {
+            if (!gestureMovingRef.current && flyStepRef.current === "idle") {
+              gestureMovingRef.current = true;
+              setGestureMoving(true);
+            }
             const next: MapRegion = {
               latitude: region.latitude,
               longitude: region.longitude,
@@ -1224,6 +1537,10 @@ export function ListingBrowseMap({
             );
           }}
           onRegionChangeComplete={(region: Region) => {
+            if (gestureMovingRef.current) {
+              gestureMovingRef.current = false;
+              setGestureMoving(false);
+            }
             const next: MapRegion = {
               latitude: region.latitude,
               longitude: region.longitude,
@@ -1242,7 +1559,7 @@ export function ListingBrowseMap({
           {routeCoords ? (
             <Polyline
               coordinates={routeCoords}
-              strokeColor={ROUTE_COLOR}
+              strokeColor={routeIsFeatured ? FEATURED_ROUTE_COLOR : ROUTE_COLOR}
               strokeWidth={6}
               lineCap="round"
               lineJoin="round"
@@ -1365,6 +1682,11 @@ export function ListingBrowseMap({
                 const clustered = clusteredIds.has(group.id);
                 if (clustered) return null;
                 const selected = selectedGroupId === group.id;
+                const isFeatured = Boolean(group.isFeatured);
+                const tracksFeatured =
+                  !cameraBusy &&
+                  !gestureMoving &&
+                  (!reduceMotion || listingTracks || featuredImageThaw);
                 const a11y =
                   group.count > 1
                     ? `${group.count} listings from ${shortPriceLabel(group.displayPriceUsd)}`
@@ -1374,18 +1696,28 @@ export function ListingBrowseMap({
                     key={group.id}
                     identifier={group.id}
                     coordinate={pinCoord(group.id, group.lat, group.lng)}
-                    anchor={PIN_ANCHOR}
-                    centerOffset={PIN_CENTER_OFFSET}
-                    zIndex={1}
+                    anchor={isFeatured ? FEATURED_PIN_ANCHOR : PIN_ANCHOR}
+                    centerOffset={
+                      isFeatured
+                        ? FEATURED_PIN_CENTER_OFFSET
+                        : PIN_CENTER_OFFSET
+                    }
+                    zIndex={isFeatured ? 250 : 1}
                     tappable
-                    tracksViewChanges={listingTracks}
+                    tracksViewChanges={
+                      isFeatured ? tracksFeatured : listingTracks
+                    }
                     onPress={() => onGroupPress(group)}
-                    accessibilityLabel={a11y}
+                    accessibilityLabel={isFeatured ? `Featured listing, ${a11y}` : a11y}
                   >
                     <PriceMarker
                       amount={group.displayPriceUsd}
                       count={group.count}
                       selected={selected}
+                      isFeatured={isFeatured}
+                      reduceMotion={reduceMotion}
+                      markerId={group.id}
+                      onImageLoaded={isFeatured ? onFeaturedGemLoaded : undefined}
                     />
                   </Marker>
                 );
@@ -1425,7 +1757,7 @@ export function ListingBrowseMap({
               tappable={false}
               accessibilityElementsHidden
             >
-              <DistanceBadge label={midpointLabel} />
+              <DistanceBadge label={midpointLabel} featured={routeIsFeatured} />
             </Marker>
           ) : null}
         </MapView>
@@ -1639,6 +1971,104 @@ const styles = StyleSheet.create({
     ...rentPriceTypeCompact,
     color: Studently.color.ink,
   },
+  featuredMarkerSlot: {
+    width: FEATURED_MARKER_W,
+    height: FEATURED_MARKER_H,
+    alignItems: "center",
+    justifyContent: "flex-end",
+  },
+  featuredMarkerStack: {
+    position: "absolute",
+    bottom: FEATURED_MARKER_H - FEATURED_TIP_Y - 6.5,
+    alignItems: "center",
+  },
+  featuredMarkerStackSelected: {
+    transform: [{ scale: 1.06 }],
+  },
+  featuredTagWrap: {
+    position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 2,
+  },
+  featuredPill: {
+    minWidth: 44,
+    minHeight: 22,
+    marginBottom: 0,
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+    backgroundColor: "#FFFFFF",
+    borderColor: "#DDA124",
+    borderWidth: 1.5,
+    borderRadius: 999,
+    shadowColor: "#8A5A00",
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  featuredPillSelected: {
+    borderColor: "#B37400",
+    borderWidth: 2,
+  },
+  featuredInk: {
+    color: "#24180B",
+    fontFamily: Studently.type.bodyBold,
+  },
+  featuredCrown: {
+    position: "absolute",
+    top: -9,
+    left: -2.5,
+    width: 16,
+    height: 11.5,
+    transform: [{ rotate: "-23deg" }],
+    zIndex: 2,
+  },
+  featuredCrownShimmerClip: {
+    position: "absolute",
+    top: 2,
+    left: 3,
+    right: 3,
+    bottom: 1,
+    overflow: "hidden",
+    borderRadius: 2,
+  },
+  featuredCrownShimmerBar: {
+    position: "absolute",
+    top: -4,
+    bottom: -4,
+    width: 6,
+    backgroundColor: "rgba(255, 255, 255, 0.78)",
+  },
+  featuredGemWrap: {
+    width: 38,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "flex-start",
+  },
+  featuredGem: {
+    width: 30,
+    height: 37,
+    zIndex: 2,
+  },
+  featuredGroundRing: {
+    position: "absolute",
+    bottom: 0,
+    width: 34,
+    height: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 0,
+  },
+  featuredTipShadow: {
+    position: "absolute",
+    bottom: 5,
+    width: 10,
+    height: 3.5,
+    borderRadius: 5,
+    backgroundColor: "rgba(120, 62, 0, 0.36)",
+    zIndex: 1,
+  },
   clusterBubble: {
     alignItems: "center",
     justifyContent: "center",
@@ -1698,10 +2128,16 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 2,
   },
+  distanceBadgeFeatured: {
+    borderColor: "#D49B00",
+  },
   distanceBadgeText: {
     color: "#8E241A",
     fontFamily: Studently.type.bodySemi,
     fontSize: 11,
+  },
+  distanceBadgeTextFeatured: {
+    color: "#7A4F00",
   },
   campusNamed: {
     alignItems: "center",

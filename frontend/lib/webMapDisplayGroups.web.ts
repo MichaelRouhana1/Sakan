@@ -10,7 +10,12 @@ function roundedCoordinate(value: number): number {
 
 export function webMapDisplayGroups(groups: readonly MapPinGroup[]): WebMapDisplayGroup[] {
   const buckets = new Map<string, { lat: number; lng: number; places: MapPinGroup[] }>();
+  const featured: WebMapDisplayGroup[] = [];
   for (const group of groups) {
+    if (group.isFeatured) {
+      featured.push({ ...group, placeGroups: [group] });
+      continue;
+    }
     const lat = roundedCoordinate(group.lat);
     const lng = roundedCoordinate(group.lng);
     const key = `${lng},${lat}`;
@@ -18,7 +23,7 @@ export function webMapDisplayGroups(groups: readonly MapPinGroup[]): WebMapDispl
     bucket.places.push(group);
     buckets.set(key, bucket);
   }
-  return [...buckets].map(([key, { lat, lng, places }]) => {
+  return [...buckets].map(([key, { lat, lng, places }]): WebMapDisplayGroup => {
     if (places.length === 1) return { ...places[0]!, placeGroups: places };
     const placeGroups = [...places].sort((a, b) => a.id.localeCompare(b.id));
     return {
@@ -27,5 +32,5 @@ export function webMapDisplayGroups(groups: readonly MapPinGroup[]): WebMapDispl
       displayPriceUsd: Math.min(...placeGroups.map(place => place.displayPriceUsd)),
       count: placeGroups.reduce((sum, place) => sum + place.count, 0),
     };
-  });
+  }).concat(featured);
 }

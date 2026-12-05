@@ -18,7 +18,7 @@ const unit = (id, placeId, price, lat, lng) => ({
 const units = [unit('room-a', 'shared', 500, 33.899, 35.48), unit('room-b', 'shared', 300, 33.899, 35.48),
   unit('nearby', 'nearby', 420, 33.8991, 35.4801), unit('east', 'east', 650, 33.890, 35.54)];
 const mapHost = page => page.locator('.studently-mapbox-map--chrome-offset');
-const cardHost = (page, mobile) => mobile ? page.getByTestId('mobile-map-selection') : mapHost(page);
+const cardHost = (page, mobile) => page.getByTestId(mobile ? 'mobile-map-selection' : 'desktop-map-selection');
 const activate = (locator, mobile) => mobile ? locator.tap({ timeout: 8_000 }) : locator.click({ timeout: 8_000 });
 const fixtureState = new WeakMap();
 
@@ -103,6 +103,7 @@ async function mapState(page, action = 'read', argument, selector = '.studently-
     }
     const source = map.getSource('studently-listing-points');
     const activeSource = map.getSource('studently-active-listing-points');
+    const featuredSource = map.getSource('studently-featured-points');
     if (action === 'clusterWeights' && source) {
       const data = structuredClone(source.serialize().data);
       data.features.forEach((feature, index) => { feature.properties.memberCount = argument[index]; });
@@ -168,7 +169,12 @@ async function mapState(page, action = 'read', argument, selector = '.studently-
       activePins: [...new Map(rendered.filter(feature => feature.layer.id === 'studently-active-listing-pin'
         && map.getFeatureState({ source: 'studently-active-listing-points', id: feature.properties.groupId }).active)
         .map(feature => [feature.properties.groupId, feature.properties])).values()],
-      layerImages: map.isStyleLoaded() ? map.listImages().filter(id => id.startsWith('studently-price-image:') || id.startsWith('studently-cluster-count:')) : [],
+      layerImages: map.isStyleLoaded() ? map.listImages().filter(id => id.startsWith('studently-price-image:') || id.startsWith('studently-cluster-count:') || id.startsWith('studently-featured-')) : [],
+      featuredData: featuredSource?.serialize().data ?? null,
+      featuredAuraState: (() => {
+        const aura = host.querySelector('.studently-featured-aura-canvas');
+        return aura ? { state: aura.dataset.pulseState, phase: aura.dataset.pulsePhase } : null;
+      })(),
       layerPins: [...new Map(rendered.filter(feature => feature.layer.id === 'studently-listing-pins').map(feature => [feature.properties.groupId, feature.properties])).values()],
       layerClusters: [...new Map(rendered.filter(feature => feature.layer.id === 'studently-listing-clusters').map(feature => [feature.properties.cluster_id, { ...feature.properties, coordinates: feature.geometry.coordinates }])).values()],
       clusterRadii: rendered.filter(feature => feature.layer.id === 'studently-listing-clusters').map(feature => ({
@@ -213,6 +219,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/universities') return route.fulfill({ json: { data: [campus, otherCampus] } });
+    if (url.pathname === '/api/search/suggest') return route.fulfill({ json: { data: { results: [], sections: { topAreas: [], topCampuses: [] } } } });
     if (url.pathname === '/api/institutions') return route.fulfill({ json: { data: [] } });
     if (url.pathname.endsWith('/walking-route')) {
       const id = url.pathname.split('/')[3];
@@ -266,6 +273,190 @@ async function openMarkerMap(page, query = '') {
   await openMap(page, `?${params}`);
 }
 
+test('listing pins render while terrain tiles are pending and stay visible after a tile failure', async ({ page }, info) => {
+  test.skip(liveStyle, 'Uses a controlled terrain source');
+  const terrainPath = 'https://api.mapbox.com/raster/v1/mapbox.mapbox-terrain-dem-v1';
+  const terrainWarnings = [];
+  const terrainErrors = [];
+  page.on('console', message => {
+    if (message.type() === 'warning' && message.text().includes('Mapbox terrain tile')) terrainWarnings.push(message.text());
+    if (message.type() === 'error' && message.text().includes(terrainPath)) terrainErrors.push(message.text());
+  });
+
+  // Make the pin fonts finish after style.load, while a terrain tile is still outstanding.
+  await page.addInitScript(() => {
+    const loadFont = document.fonts.load.bind(document.fonts);
+    const gate = new Promise(resolve => { window.releasePinFonts = resolve; });
+    document.fonts.load = (font, ...args) => font.includes('"DM Sans"')
+      ? gate.then(() => loadFont(font, ...args)) : loadFont(font, ...args);
+  });
+  await page.route('https://api.mapbox.com/styles/v1/**', route => route.fulfill({ json: {
+    version: 8, sources: {}, layers: [],
+    imports: [{ id: 'basemap', data: {
+      version: 8,
+      sources: { terrain: { type: 'raster-dem', tiles: [`${terrainPath}/{z}/{x}/{y}.webp`], tileSize: 512, maxzoom: 14 } },
+      terrain: { source: 'terrain' },
+      layers: [{ id: 'baseline-background', type: 'background', paint: { 'background-color': '#e8eef4' } }],
+    } }],
+  } }));
+  let terrainRequested = false;
+  let releaseTerrain;
+  const terrainGate = new Promise(resolve => { releaseTerrain = resolve; });
+  await page.route(`${terrainPath}/**`, async route => {
+    terrainRequested = true;
+    await terrainGate;
+    await route.abort('failed');
+  });
+
+  const visiblePins = async () => {
+    const map = await mapState(page);
+    return (map?.layerPins.length ?? 0) + (map?.layerClusters.length ?? 0);
+  };
+  try {
+    await page.goto('/search?mapPins=layers&universitySlugs=aub&sort=distance&guide=');
+    await expect(page.getByTestId('result-card-room-a')).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: /Explore on map/i }).click();
+    await expect.poll(() => terrainRequested, { timeout: 20_000 }).toBe(true);
+    await page.evaluate(() => window.releasePinFonts());
+    await expect.poll(visiblePins).toBeGreaterThan(0);
+    expect((await mapState(page)).styleLoaded).toBe(false);
+
+    releaseTerrain();
+    await expect.poll(() => terrainWarnings.length).toBe(1);
+    await expect.poll(async () => (await mapState(page))?.styleLoaded).toBe(true);
+    expect(terrainErrors).toEqual([]);
+    expect(await visiblePins()).toBeGreaterThan(0);
+    await page.getByRole('combobox', { name: 'Choose a listing on the map' }).selectOption('place:shared');
+    await expect(cardHost(page, info.project.name === 'mobile-web').getByRole('status')).toHaveText('1 of 2');
+  } finally {
+    releaseTerrain();
+  }
+});
+
+for (const mode of ['layers', 'markers']) test(`featured pin stays above clusters in ${mode}`, async ({ page }, info) => {
+  const mobile = info.project.name === 'mobile-web';
+  const coverUrl = '/featured-map-fixture.jpg';
+  await page.route(`**${coverUrl}`, route => route.fulfill({
+    path: path.resolve(import.meta.dirname, '../assets/images/photo-examples/too-dark-good.jpg'),
+  }));
+  const mock = (id, price, lat, lng, title) => ({
+    ...unit(id, id, price, lat, lng), title, coverUrl,
+    photos: [{ url: coverUrl, sortOrder: 0 }],
+  });
+  fixtureState.get(page).units = [
+    { ...mock('room-a', 540, 33.8997, 35.482, 'Room in Hamra'), isFeatured: true },
+    mock('room-b', 420, 33.8962, 35.4796, 'Room near Bliss Street'),
+    mock('west-a', 380, 33.8992, 35.4772, 'Shared flat in Hamra'),
+    mock('west-b', 440, 33.8993, 35.4774, 'Room with a balcony'),
+    mock('west-c', 460, 33.8991, 35.4775, 'Private room near campus'),
+    mock('east', 620, 33.8999, 35.4865, 'Private room in Ras Beirut'),
+    mock('south', 480, 33.8963, 35.4845, 'Furnished room in Hamra'),
+  ];
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openMap(page, `?mapPins=${mode}`);
+  const camera = { center: [35.4819, 33.8985], zoom: mobile ? 14 : 14.8 };
+  const preview = page.getByTestId(mobile ? 'mobile-map-selection' : 'desktop-map-selection');
+
+  if (mode === 'layers') {
+    await expect(mapHost(page).locator('.studently-featured-pin')).toHaveCount(0);
+    await expect.poll(async () => {
+      const state = await mapState(page);
+      return state?.layers?.includes('studently-featured-gem') && state?.layerImages?.includes('studently-featured-gem');
+    }).toBe(true);
+
+    const beforeAura = (await mapState(page)).featuredAuraState;
+    await page.waitForTimeout(350);
+    const afterAura = (await mapState(page)).featuredAuraState;
+    expect(beforeAura?.state).toBe('pulsing');
+    expect(beforeAura?.phase).not.toEqual(afterAura?.phase);
+
+    await mapState(page, 'jump', camera);
+    await expect.poll(async () => (await mapState(page)).layerClusters.map(c => c.listingCount)).toEqual([3]);
+    const state = await mapState(page);
+    expect(state.layerData.features.map(feature => feature.id)).toContain('place:room-b');
+    expect(state.layerData.features.map(feature => feature.id)).not.toContain('featured:room-a');
+    expect(state.featuredData.features.map(feature => feature.id)).toEqual(['featured:room-a']);
+    expect(state.layerPins.map(pin => pin.groupId)).toContain('place:east');
+    const stackIds = state.layerStack.map(layer => layer.id);
+    expect(stackIds.indexOf('studently-featured-gem')).toBeGreaterThan(stackIds.indexOf('studently-listing-clusters'));
+    expect(stackIds.indexOf('studently-featured-labels')).toBeGreaterThan(stackIds.indexOf('studently-featured-gem'));
+    await settleMapCapture(page);
+    await page.screenshot({ path: path.join(output, `${info.project.name}-featured-pins.png`) });
+
+    // At city zoom the ordinary pins cluster around the unclustered featured pin.
+    await mapState(page, 'jump', { center: [35.482, 33.8997], zoom: 11 });
+    await expect.poll(async () => (await mapState(page)).layerClusters.map(c => c.listingCount)).toEqual([6]);
+
+    await mapState(page, 'jump', camera);
+    const projected = (await mapState(page, 'read', { coordinates: [35.482, 33.8997] })).projected;
+    const box = await mapHost(page).locator('.mapboxgl-canvas').boundingBox();
+    const tapPoint = { x: box.x + projected.x, y: box.y + projected.y - 20 };
+    if (mobile) await page.touchscreen.tap(tapPoint.x, tapPoint.y);
+    else await page.mouse.click(tapPoint.x, tapPoint.y);
+    await expect(preview.getByText('Featured', { exact: true })).toBeVisible();
+    await expect(preview.getByText('Room in Hamra', { exact: true })).toBeVisible();
+    await settleMapCapture(page);
+    await page.screenshot({ path: path.join(output, `${info.project.name}-featured-card.png`) });
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForTimeout(120);
+    const reducedA = (await mapState(page)).featuredAuraState;
+    await page.waitForTimeout(350);
+    const reducedB = (await mapState(page)).featuredAuraState;
+    expect(reducedA?.state).toBe('static');
+    expect(reducedA?.phase).toEqual(reducedB?.phase);
+    return;
+  }
+
+  const marker = mapHost(page).getByRole('button', { name: 'Featured listing, $540' });
+  const pill = marker.locator('.studently-price-pill');
+  const crown = marker.locator('.studently-featured-crown');
+  const gem = marker.locator('.studently-featured-gem');
+  const ring = marker.locator('.studently-featured-ring');
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(pill).toHaveCSS('border-top-color', 'rgb(221, 161, 36)');
+  await expect(gem).toBeVisible();
+  await expect.poll(() => gem.evaluate(el => el.complete && el.naturalHeight > 0)).toBe(true);
+  expect(await gem.getAttribute('srcset')).toContain('@2x.png 2x');
+  expect(await gem.getAttribute('srcset')).toContain('@3x.png 3x');
+  await expect(marker).toHaveCSS('z-index', '1050');
+  const crownNode = await crown.elementHandle();
+  const gemNode = await gem.elementHandle();
+  await expect.poll(() => ring.evaluate(el => getComputedStyle(el).animationPlayState)).toBe('running');
+  expect(await marker.evaluate(el => {
+    const pulse = getComputedStyle(el.querySelector('.studently-featured-ring'));
+    const shimmer = getComputedStyle(el.querySelector('.studently-featured-crown > span'), '::after');
+    return [pulse.animationDuration, pulse.animationIterationCount, shimmer.animationIterationCount];
+  })).toEqual(['2.6s', 'infinite', '1']);
+
+  await mapState(page, 'jump', camera);
+  await expect(mapHost(page).locator('.studently-cluster-bubble')).toHaveText('3');
+
+  // At city zoom the ordinary pins cluster around the featured pin.
+  await mapState(page, 'jump', { center: [35.482, 33.8997], zoom: 11 });
+  await expect(mapHost(page).locator('.studently-cluster-bubble')).toHaveText('6');
+  expect(await pill.evaluate(el => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(x + width / 2, y + height - 5));
+  })).toBe(true);
+
+  await mapState(page, 'jump', camera);
+  await activate(marker, mobile);
+  await expect(preview.getByText('Featured', { exact: true })).toBeVisible();
+  await expect(preview.getByText('Room in Hamra', { exact: true })).toBeVisible();
+  expect(await crownNode.evaluate(el => el.isConnected)).toBe(true);
+  expect(await gemNode.evaluate(el => el.isConnected)).toBe(true);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await marker.evaluate(el => [
+    getComputedStyle(el.querySelector('.studently-featured-ring')).animationName,
+    getComputedStyle(el.querySelector('.studently-featured-crown > span'), '::after').animationName,
+  ])).toEqual(['none', 'none']);
+  await expect(crown).toBeVisible();
+  await expect(ring).toBeVisible();
+});
+
 test('price grouping, clusters, selection retention and full-width mobile map', async ({ page }, info) => {
   const requests = [];
   page.on('request', request => { if (new URL(request.url()).pathname === '/api/listings') requests.push(request.url()); });
@@ -283,24 +474,24 @@ test('price grouping, clusters, selection retention and full-width mobile map', 
     await expect(preview).toBeAttached();
   }
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
-  await expect(mapHost(page).locator('.studently-price-pill', { hasText: '$300 · 2' })).toHaveCount(1);
+  await expect(mapHost(page).locator('.studently-price-pill', { hasText: 'from $300 · 2' })).toHaveCount(1);
   const beforeMovement = requests.length;
   await mapState(page, 'pan');
   await expect.poll(() => mapState(page).then(value => value.center[0])).not.toBe(35.48);
   expect(requests.length).toBe(beforeMovement);
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
-  await activate(mapHost(page).locator('.studently-price-pill', { hasText: '$300 · 2' }), mobile);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
-  await expect(cardHost(page, mobile).locator('.studently-popup-group-item')).toHaveCount(2);
+  await activate(mapHost(page).locator('.studently-price-pill', { hasText: 'from $300 · 2' }), mobile);
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toHaveText('1 of 2');
   await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(mobile ? 0 : 1);
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 12 });
   await expect(mapHost(page).locator('.studently-cluster-bubble')).toHaveCount(1);
   await expect(mapHost(page).locator('.studently-cluster-bubble')).toHaveText('2');
   await expect(mapHost(page).locator('.studently-price-stack.on')).toHaveCount(1);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await mapState(page, 'pan');
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
-  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close', exact: true }), mobile);
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
+  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close listing preview', exact: true }), mobile);
   await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(0);
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 12 });
   await activate(mapHost(page).locator('.studently-cluster-bubble'), mobile);
@@ -309,7 +500,7 @@ test('price grouping, clusters, selection retention and full-width mobile map', 
   await page.screenshot({ path: path.join(output, `${info.project.name}-selected-and-expanded.png`) });
   await writeFile(path.join(output, `${info.project.name}-standard.json`), JSON.stringify({
     initial, final: await mapState(page), listingRequestCount: requests.length,
-    groupedLabel: '$300 · 2', clusterPlaces: 2, selectedPopupSurvivedZoomAndPan: true,
+    groupedLabel: 'from $300 · 2', clusterPlaces: 2, selectedPopupSurvivedZoomAndPan: true,
     mobileFullWidthWithoutTestWorkaround: mobile,
   }, null, 2));
 });
@@ -319,14 +510,14 @@ test('university route, popup replacement guards, arrows and pitch controls', as
   await openMarkerMap(page, '?universitySlugs=aub');
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
   await expect(mapHost(page).locator('.studently-campus-stack')).toHaveCount(2);
-  await activate(mapHost(page).locator('.studently-price-pill', { hasText: '$300 · 2' }), mobile);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await activate(mapHost(page).locator('.studently-price-pill', { hasText: 'from $300 · 2' }), mobile);
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(mobile ? 0 : 1);
   await expect.poll(async () => (await mapState(page)).layers.includes('studently-campus-line-layer')).toBe(true);
   await expect(mapHost(page).locator('.studently-dist-badge')).toHaveText('750 m');
   await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(mobile ? 0 : 1);
-  const side = mobile ? 'bottom' : await mapHost(page).locator('.mapboxgl-popup').getAttribute('data-studently-side');
-  expect(['n', 's', 'e', 'w', 'bottom']).toContain(side);
+  if (!mobile) await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveClass(/\bmapboxgl-popup-anchor-right\b/);
+  const side = mobile ? 'bottom sheet' : await mapHost(page).locator('.mapboxgl-popup').getAttribute('class');
   await mapState(page, 'jump', { center: [35.55, 33.89], zoom: 18 });
   await expect(page.getByRole('button', { name: /Show .* on the map/ }).first()).toBeVisible();
   await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(mobile ? 0 : 1);
@@ -363,10 +554,8 @@ test('renderer flag selects the same web mode in browse and desktop preview', as
       await expect(preview).toHaveAttribute('data-map-pin-renderer', activeMode);
       await expect(preview).toHaveAttribute('data-map-pin-renderer-requested', activeMode);
       await expect(preview).toHaveAttribute('data-map-pin-renderer-source', source);
-      if (activeMode === 'layers') {
-        await expect.poll(async () => (await mapState(page, 'read', undefined, '.studently-mapbox-map[aria-hidden]'))?.layerData?.features?.length).toBe(3);
-        await expect(preview.locator('.studently-price-pill')).toHaveCount(0);
-      } else await expect(preview.locator('.studently-price-pill')).toHaveCount(3);
+      expect((await mapState(page, 'read', undefined, '.studently-mapbox-map[aria-hidden]'))?.layerData).toBeNull();
+      await expect(preview.locator('.studently-price-pill,.studently-price-stack,.studently-marker-el')).toHaveCount(0);
     }
   }
 });
@@ -395,8 +584,8 @@ for (const university of [false, true]) test(`layer default without a renderer o
   await mapState(page, 'observeLayerData');
   const movementRequests = requests.length;
   await clickMapPoint(page, [35.48, 33.899], mobile, -54);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
-  await expect(cardHost(page, mobile).locator('.studently-popup-group-item')).toHaveCount(2);
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toHaveText('1 of 2');
   await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(mobile ? 0 : 1);
   if (university) await expect(mapHost(page).locator('.studently-dist-badge')).toHaveText('750 m');
   await expect.poll(async () => (await mapState(page)).moving).toBe(false);
@@ -412,7 +601,7 @@ for (const university of [false, true]) test(`layer default without a renderer o
   expect(clustered.activeWrites).toBe(0);
   await expect(mapHost(page).locator('.studently-price-stack,.studently-cluster-bubble')).toHaveCount(0);
   await mapState(page, 'pan');
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   expect(requests.length).toBe(movementRequests);
   const canvas = await mapHost(page).locator('.mapboxgl-canvas').elementHandle();
   await page.getByRole('button', { name: 'Close map', exact: true }).click();
@@ -420,8 +609,8 @@ for (const university of [false, true]) test(`layer default without a renderer o
     const preview = page.locator('.studently-mapbox-map[aria-hidden]');
     await expect(preview).toHaveAttribute('data-map-pin-renderer', 'layers');
     await expect(preview).toHaveAttribute('data-map-pin-renderer-source', 'default');
-    await expect.poll(async () => (await mapState(page, 'read', undefined, '.studently-mapbox-map[aria-hidden]'))?.layerData?.features.length).toBe(3);
-    await expect(preview.locator('.studently-price-stack')).toHaveCount(0);
+    expect((await mapState(page, 'read', undefined, '.studently-mapbox-map[aria-hidden]'))?.layerData).toBeNull();
+    await expect(preview.locator('.studently-price-pill,.studently-price-stack,.studently-marker-el')).toHaveCount(0);
   }
   await page.getByRole('button', { name: /Explore on map/i }).click();
   await expect(mapHost(page)).toHaveAttribute('data-map-pin-renderer-source', 'default');
@@ -442,13 +631,13 @@ for (const query of ['', '?universitySlugs=aub']) test(`60-second polling preser
   await openMarkerMap(page, query);
   const mobile = info.project.name === 'mobile-web';
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
-  await activate(mapHost(page).locator('.studently-price-pill', { hasText: '$300 · 2' }), mobile);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await activate(mapHost(page).locator('.studently-price-pill', { hasText: 'from $300 · 2' }), mobile);
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await expect.poll(async () => (await mapState(page)).moving).toBe(false);
   await mapState(page, 'pan');
   await page.clock.fastForward(1_000);
   await mapState(page, 'observe');
-  const marker = mapHost(page).locator('.studently-marker-el').filter({ has: page.locator('.studently-price-pill', { hasText: '$300 · 2' }) });
+  const marker = mapHost(page).locator('.studently-marker-el').filter({ has: page.locator('.studently-price-pill', { hasText: 'from $300 · 2' }) });
   await marker.evaluate(node => { node.dataset.stabilityProbe = 'selected'; });
   const before = { requests: mapRequests.length, camera: await mapState(page) };
   fixtureState.get(page).reversed = true;
@@ -457,7 +646,7 @@ for (const query of ['', '?universitySlugs=aub']) test(`60-second polling preser
   await expect.poll(() => mapRequests.length).toBeGreaterThan(before.requests);
   if (!mobile) await expect(page.getByTestId(/^result-card-/).first()).toHaveAttribute('data-testid', 'result-card-east');
   await page.clock.fastForward(1_000);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await expect(mapHost(page).locator('.studently-price-stack.on')).toHaveCount(1);
   await expect(marker).toHaveAttribute('data-stability-probe', 'selected');
   const after = await mapState(page);
@@ -505,8 +694,8 @@ test('parent rerenders stay still, real price edits update, and filter membershi
   });
   await openMarkerMap(page);
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
-  await activate(mapHost(page).locator('.studently-price-pill', { hasText: '$300 · 2' }), mobile);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await activate(mapHost(page).locator('.studently-price-pill', { hasText: 'from $300 · 2' }), mobile);
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await expect.poll(async () => (await mapState(page)).moving).toBe(false);
   await mapState(page, 'observe');
   const before = await mapState(page);
@@ -516,13 +705,14 @@ test('parent rerenders stay still, real price edits update, and filter membershi
   if (mobile) await closeFilters.tap({ position: { x: 8, y: 8 } });
   else await closeFilters.click({ position: { x: 8, y: 8 } });
   expect((await mapState(page)).probe).toEqual({ moves: 0, sameListingArray: true });
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   const requestsBeforeEdit = mapRequests.length;
   fixtureState.get(page).priceDelta = 25;
   await page.clock.fastForward(61_000);
   await expect.poll(() => mapRequests.length).toBeGreaterThan(requestsBeforeEdit);
-  await expect(mapHost(page).locator('.studently-price-pill', { hasText: '$325 · 2' })).toBeVisible();
-  await expect(cardHost(page, mobile).locator('.studently-popup-group-price', { hasText: '$325/mo' })).toBeVisible();
+  await expect(mapHost(page).locator('.studently-price-pill', { hasText: 'from $325 · 2' })).toBeVisible();
+  await activate(cardHost(page, mobile).getByRole('button', { name: 'Next listing' }), mobile);
+  await expect(cardHost(page, mobile).getByRole('link', { name: /Baseline room-b, \$325 per month/ })).toBeVisible();
   const afterEdit = await mapState(page);
   expect(afterEdit.probe).toEqual({ moves: 0, sameListingArray: false });
   expect(afterEdit.center).toEqual(before.center);
@@ -544,7 +734,7 @@ test('highlight scaling keeps the price-pin tip at its Mapbox anchor', async ({ 
   const mobile = info.project.name === 'mobile-web';
   await openMarkerMap(page);
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
-  const marker = mapHost(page).locator('.studently-marker-el').filter({ has: page.locator('.studently-price-pill', { hasText: '$300 · 2' }) });
+  const marker = mapHost(page).locator('.studently-marker-el').filter({ has: page.locator('.studently-price-pill', { hasText: 'from $300 · 2' }) });
   const geometry = () => marker.evaluate(node => {
     const anchor = node.getBoundingClientRect();
     const tip = node.querySelector('.studently-teardrop .tip').getBoundingClientRect();
@@ -591,19 +781,22 @@ test('responsive widths and reopening resize the same kept-alive map', async ({ 
   await writeFile(path.join(output, `${info.project.name}-responsive.json`), JSON.stringify({ sizes, keptAliveAcrossCloseAndReopen: true }, null, 2));
 });
 
-test('selected pin and route survive popup-to-card breakpoint changes', async ({ page }, info) => {
+test('selected pin and route survive the search map layout breakpoint', async ({ page }, info) => {
+  // Cross the scaled map breakpoint within the same route shell. The separate
+  // listing detail transition shell remounts the route below 900px.
+  await page.setViewportSize({ width: 1050, height: 844 });
   await openMarkerMap(page, '?universitySlugs=aub');
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
-  await activate(mapHost(page).locator('.studently-price-pill', { hasText: '$300 · 2' }), info.project.name === 'mobile-web');
+  await activate(mapHost(page).locator('.studently-price-pill', { hasText: 'from $300 · 2' }), info.project.name === 'mobile-web');
   await expect(mapHost(page).locator('.studently-price-stack.on')).toHaveCount(1);
-  for (const width of [390, 1440, 768, 1024, 390]) {
+  for (const [width, sheet] of [[1050, true], [1440, false], [1000, true], [1280, false], [1050, true]]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(page.getByTestId('mobile-map-selection')).toHaveCount(width < 1024 ? 1 : 0);
-    await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(width < 1024 ? 0 : 1);
+    await expect(page.getByTestId('mobile-map-selection')).toHaveCount(sheet ? 1 : 0);
+    await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(sheet ? 0 : 1);
     await expect(mapHost(page).locator('.studently-price-stack.on')).toHaveCount(1);
     await expect(mapHost(page).locator('.studently-dist-badge')).toHaveText('750 m');
   }
-  await page.getByTestId('mobile-map-selection').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByTestId('mobile-map-selection').getByRole('button', { name: 'Close listing preview', exact: true }).click();
   await expect(page.getByTestId('mobile-map-selection')).toHaveCount(0);
   await expect(mapHost(page).locator('.studently-price-stack.on')).toHaveCount(0);
   await expect(mapHost(page).locator('.studently-dist-badge')).toHaveCount(0);
@@ -626,8 +819,8 @@ test('pin replacement, drag and pinch retention, blank tap and Escape dismissal'
   const mobile = info.project.name === 'mobile-web';
   await openMarkerMap(page);
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
-  await activate(mapHost(page).locator('.studently-price-pill', { hasText: '$300 · 2' }), mobile);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await activate(mapHost(page).locator('.studently-price-pill', { hasText: 'from $300 · 2' }), mobile);
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await expect.poll(async () => (await mapState(page)).moving).toBe(false);
   if (mobile) {
     const box = await page.getByTestId('mobile-map-selection').boundingBox();
@@ -646,23 +839,24 @@ test('pin replacement, drag and pinch retention, blank tap and Escape dismissal'
     await expect(page.getByTestId('mobile-map-selection')).toBeVisible();
   } else {
     await mapState(page, 'pan');
-    await expect(mapHost(page).locator('.studently-amber-popup-group')).toBeVisible();
+    await expect(mapHost(page).getByRole('status')).toBeVisible();
   }
-  await mapState(page, 'jump', { center: [35.4801, 33.8991], zoom: 18 });
-  await activate(mapHost(page).locator('.studently-price-pill', { hasText: '$420' }), mobile);
+  // Pick a pin outside the open preview's footprint.
+  await mapState(page, 'jump', { center: [35.54, 33.89], zoom: 18 });
+  await activate(mapHost(page).locator('.studently-price-pill', { hasText: '$650' }), mobile);
   const surface = cardHost(page, mobile);
-  await expect(surface.locator('.studently-popup-title')).toHaveText('Baseline nearby');
-  await expect(surface.locator('.studently-popup-body-link')).toHaveAttribute('href', '/listing/nearby');
-  await expect(surface.locator('.studently-popup-body-link')).toHaveAttribute('target', '_blank');
+  await expect(surface.getByRole('link', { name: /Baseline east/ })).toBeVisible();
+  await expect(surface.getByTestId('map-pin-listing-card')).toHaveCount(1);
+  await expect(surface.getByRole('status')).toHaveCount(0);
   await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(mobile ? 0 : 1);
   await page.screenshot({ path: path.join(output, `${info.project.name}-single-selection.png`) });
   await page.waitForTimeout(300);
   if (mobile) await page.touchscreen.tap(40, 220);
   else await mapHost(page).locator('.mapboxgl-canvas').click({ position: { x: 40, y: 80 } });
-  await expect(surface.locator('.studently-popup-title')).toHaveCount(0);
+  await expect(surface).toHaveCount(0);
   if (mobile) {
-    await mapState(page, 'jump', { center: [35.4801, 33.8991], zoom: 18 });
-    const marker = mapHost(page).locator('.studently-marker-el').filter({ has: page.locator('.studently-price-pill', { hasText: '$420' }) });
+    await mapState(page, 'jump', { center: [35.54, 33.89], zoom: 18 });
+    const marker = mapHost(page).locator('.studently-marker-el').filter({ has: page.locator('.studently-price-pill', { hasText: '$650' }) });
     await marker.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('mobile-map-selection')).toBeVisible();
@@ -671,42 +865,48 @@ test('pin replacement, drag and pinch retention, blank tap and Escape dismissal'
   }
 });
 
-test('large place groups scroll in the card without moving the map', async ({ page }, info) => {
+test('large listing groups page through cards without moving the map', async ({ page }, info) => {
   const mobile = info.project.name === 'mobile-web';
   fixtureState.get(page).many = true;
   await openMarkerMap(page);
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
-  await activate(mapHost(page).locator('.studently-price-pill', { hasText: '$300 · 20' }), mobile);
-  await expect(cardHost(page, mobile).locator('.studently-popup-group-item')).toHaveCount(20);
+  await activate(mapHost(page).getByRole('button', { name: 'from $300 · 20', exact: true }), mobile);
+  const card = cardHost(page, mobile);
+  const counter = card.getByRole('status');
+  await expect(counter).toHaveText('1 of 20');
+  await expect.poll(async () => (await mapState(page)).moving).toBe(false);
+  const before = await mapState(page);
   if (mobile) {
-    await expect.poll(async () => (await mapState(page)).moving).toBe(false);
-    const content = page.locator('.studently-mobile-map-card-content');
-    const close = page.getByTestId('mobile-map-selection').getByRole('button', { name: 'Close', exact: true });
-    const closeBox = await close.boundingBox();
-    expect(closeBox.width).toBeGreaterThanOrEqual(44);
-    expect(closeBox.height).toBeGreaterThanOrEqual(44);
-    const box = await content.boundingBox();
-    const before = await mapState(page);
-    await touchDrag(page, [{ x: box.x + box.width / 2, y: box.y + box.height - 15, id: 0 }], [{ x: box.x + box.width / 2, y: box.y + 10, id: 0 }]);
-    await expect.poll(() => content.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
-    expect((await mapState(page)).center).toEqual(before.center);
-    expect((await mapState(page)).zoom).toBe(before.zoom);
-    await expect(close).toBeVisible();
-    // Finish the native scroll fling before beginning an independent tap.
-    let lastScroll = -1;
-    await expect.poll(async () => {
-      const top = await content.evaluate(node => node.scrollTop);
-      const settled = Math.abs(top - lastScroll) < 0.5;
-      lastScroll = top;
-      return settled;
-    }).toBe(true);
-    await page.screenshot({ path: path.join(output, 'mobile-scrollable-group.png') });
-    await close.tap();
-    await expect(page.getByTestId('mobile-map-selection')).toHaveCount(0);
+    const slide = await card.getByTestId('map-pin-listing-card').first().boundingBox();
+    const y = slide.y + slide.height / 2;
+    await touchDrag(page, [{ x: slide.x + slide.width - 24, y, id: 0 }], [{ x: slide.x + 24, y, id: 0 }]);
   } else {
-    await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(1);
-    await mapHost(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await page.keyboard.press('ArrowRight');
   }
+  await expect(counter).toHaveText('2 of 20');
+  await expect(card.getByRole('link', { name: /Baseline room-b/ })).toBeVisible();
+  const cover = await card.getByRole('link', { name: /Baseline room-b/ }).getByTestId('map-pin-cover').boundingBox();
+  const favorite = card.getByRole('button', { name: 'Save listing', exact: true });
+  const heart = await favorite.boundingBox();
+  expect(heart.width).toBeLessThan(38);
+  expect(heart.x + heart.width).toBeLessThan(cover.x + cover.width);
+  expect(heart.x).toBeGreaterThan(cover.x + cover.width / 2 - 6);
+  expect(heart.y).toBeGreaterThan(cover.y);
+  const url = page.url();
+  await activate(favorite, mobile);
+  await expect(page.getByText('Sign in to save listings', { exact: true })).toBeVisible();
+  await activate(page.getByRole('button', { name: 'Close', exact: true }), mobile);
+  await expect(page).toHaveURL(url);
+  await expect(counter).toHaveText('2 of 20');
+  if (!mobile) {
+    await expect(page.getByTestId('result-card-room-b')).toHaveAttribute('aria-current', 'true');
+    await card.getByRole('button', { name: 'Go to listing 3' }).click();
+    await expect(counter).toHaveText('3 of 20');
+  }
+  expect((await mapState(page)).center).toEqual(before.center);
+  expect((await mapState(page)).zoom).toBe(before.zoom);
+  await activate(card.getByRole('button', { name: 'Close listing preview' }), mobile);
+  await expect(card).toHaveCount(0);
 });
 
 async function clickMapPoint(page, coordinates, mobile, yOffset = 0) {
@@ -747,7 +947,7 @@ for (const basemap of ['imported', 'classic']) test(`browse pins stay above base
   page.on('pageerror', error => errors.push(error.message));
   await openMap(page, '?mapPins=layers&universitySlugs=aub');
   await page.getByRole('combobox', { name: 'Choose a listing on the map' }).selectOption('place:shared');
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   const own = ['studently-listing-pins', 'studently-listing-cluster-shadow', 'studently-listing-clusters',
     'studently-listing-cluster-count', 'studently-active-listing-pin'];
   const ordered = async () => {
@@ -787,7 +987,7 @@ for (const basemap of ['imported', 'classic']) test(`browse pins stay above base
     await activate(mapHost(page).getByRole('button', { name: pitch ? 'Switch to 3D map' : 'Switch to 2D map' }), mobile);
     await expect.poll(async () => (await mapState(page)).pitch).toBe(pitch);
     await expect.poll(ordered).toBe(true);
-    await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+    await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   }
   // A second full replacement must rebuild the same ordering and highlight.
   await mapState(page, 'reloadBasemapStyle', basemap);
@@ -833,19 +1033,22 @@ test('same-location owners keep separate places in one five-listing pin and weig
   await openMap(page, '?mapPins=layers&universitySlugs=aub');
   await expect.poll(async () => (await mapState(page)).layerData?.features.length).toBe(1);
   const feature = (await mapState(page)).layerData.features[0];
-  expect(feature.properties.label).toBe('$300 · 5');
+  expect(feature.properties.label).toBe('from $300 · 5');
   await mapState(page, 'jump', { center: feature.geometry.coordinates, zoom: 18 });
   await clickMapPoint(page, feature.geometry.coordinates, mobile, -54);
-  const card = cardHost(page, mobile).locator('.studently-amber-popup-composite');
+  const card = cardHost(page, mobile);
   await expect(card).toBeVisible();
-  await expect(card.locator('.studently-popup-place-group')).toHaveCount(2);
-  await expect(card.locator('.studently-popup-group-item')).toHaveCount(5);
-  await expect(card.locator('.studently-popup-place-title')).toHaveText(['Cedar House', 'Garden House']);
-  await expect(card.locator('.studently-popup-place-contact')).toHaveText(['Listed by Amina Public', 'Listed by Rami Public']);
-  await expect(card.locator('.studently-popup-place-count')).toHaveText(['3 listings', '2 listings']);
-  expect(await card.innerHTML()).not.toMatch(/private-phone|private-whatsapp|hidden-contact|posterId|owner-0["<]/);
-  const links = await card.locator('.studently-popup-group-item').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
-  expect(links.sort()).toEqual(fixtures.units.map(listing => `/listing/${listing.id}`).sort());
+  const counter = card.getByRole('status');
+  await expect(counter).toHaveText('1 of 5');
+  const visitedTitles = [];
+  for (let index = 1; index <= 5; index++) {
+    await expect(counter).toHaveText(`${index} of 5`);
+    const link = card.getByRole('link', { name: /^Baseline/ });
+    visitedTitles.push((await link.getAttribute('aria-label')).split(',')[0]);
+    expect(await link.innerHTML()).not.toMatch(/private-phone|private-whatsapp|hidden-contact|posterId/);
+    if (index < 5) await activate(card.getByRole('button', { name: 'Next listing' }), mobile);
+  }
+  expect(visitedTitles.sort()).toEqual(fixtures.units.map(listing => listing.title).sort());
   await mapState(page, 'observeLayerData');
   fixtures.reversed = true;
   await page.clock.fastForward(61_000);
@@ -861,9 +1064,10 @@ test('same-location owners keep separate places in one five-listing pin and weig
   await mapState(page, 'jump', { center: feature.geometry.coordinates, zoom: 18 });
   await settleMapCapture(page);
   await page.screenshot({ path: path.join(output, `${info.project.name}-same-location-owners.png`) });
-  await card.locator('.studently-popup-place-title').last().scrollIntoViewIfNeeded();
+  await activate(card.getByRole('button', { name: 'Previous listing' }), mobile);
+  await expect(counter).toHaveText('4 of 5');
   await page.screenshot({ path: path.join(output, `${info.project.name}-same-location-second-place.png`) });
-  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close', exact: true }), mobile);
+  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close listing preview', exact: true }), mobile);
   fixtures.units = [...fixtures.units, { ...unit('nearby-owner', 'nearby-owner', 700, 33.8991, 35.4801), posterId: 'third-owner' }];
   await page.clock.fastForward(61_000);
   await expect.poll(async () => (await mapState(page)).layerData.features.length).toBe(2);
@@ -871,7 +1075,7 @@ test('same-location owners keep separate places in one five-listing pin and weig
   await expect.poll(async () => (await mapState(page)).layerClusters.some(cluster => cluster.point_count === 2 && cluster.listingCount === 6)).toBe(true);
 });
 
-test('many coincident places scroll inside capped desktop popup or mobile bottom card', async ({ page }, info) => {
+test('sixty listings remain navigable in a single map carousel', async ({ page }, info) => {
   const mobile = info.project.name === 'mobile-web';
   fixtureState.get(page).units = ownerUnits(true, 10, 6);
   await openMap(page, '?mapPins=layers');
@@ -879,33 +1083,22 @@ test('many coincident places scroll inside capped desktop popup or mobile bottom
   const feature = (await mapState(page)).layerData.features[0];
   await mapState(page, 'jump', { center: feature.geometry.coordinates, zoom: 18 });
   await clickMapPoint(page, feature.geometry.coordinates, mobile, -54);
-  const card = cardHost(page, mobile).locator('.studently-amber-popup-composite');
-  await expect(card).toBeVisible();
-  await expect(card.locator('.studently-popup-place-group')).toHaveCount(10);
-  await expect(card.locator('.studently-popup-group-item')).toHaveCount(60);
-  const scroller = mobile ? page.locator('.studently-mobile-map-card-content') : card.locator('.studently-popup-group-list');
-  const dimensions = await scroller.evaluate(node => ({ height: node.clientHeight, content: node.scrollHeight, overflow: getComputedStyle(node).overflowY }));
-  expect(dimensions.content).toBeGreaterThan(dimensions.height);
-  expect(dimensions.overflow).toBe('auto');
-  const box = await (mobile ? page.getByTestId('mobile-map-selection') : card).boundingBox();
-  expect(box.height).toBeLessThanOrEqual(mobile ? (await mapState(page)).canvasHeight * 0.45 + 1 : 380);
+  const card = cardHost(page, mobile);
+  await expect(card.getByRole('status')).toHaveText('1 of 60');
   await settleMapCapture(page);
-  const beforeScroll = await mapState(page);
-  const scrollBox = await scroller.boundingBox();
+  const before = await mapState(page);
   if (mobile) {
-    await touchDrag(page, [{ x: scrollBox.x + scrollBox.width / 2, y: scrollBox.y + scrollBox.height - 15, id: 0 }],
-      [{ x: scrollBox.x + scrollBox.width / 2, y: scrollBox.y + 10, id: 0 }]);
+    await card.locator('.studently-pin-track').evaluate(track => { track.scrollLeft = track.scrollWidth; });
   } else {
-    await page.mouse.move(scrollBox.x + scrollBox.width / 2, scrollBox.y + scrollBox.height / 2);
-    await page.mouse.wheel(0, 250);
+    for (let index = 1; index < 60; index++) {
+      await page.keyboard.press('ArrowRight');
+      await expect(card.getByRole('status')).toHaveText(`${index + 1} of 60`);
+    }
   }
-  await expect.poll(() => scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
-  expect((await mapState(page)).center).toEqual(beforeScroll.center);
-  expect((await mapState(page)).zoom).toBe(beforeScroll.zoom);
-  await scroller.evaluate(node => { node.scrollTop = node.scrollHeight; });
-  await expect(card.locator('.studently-popup-group-item').last()).toBeInViewport();
-  expect(await scroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
-  await page.screenshot({ path: path.join(output, `${info.project.name}-many-places-scroll.png`) });
+  await expect(card.getByRole('status')).toHaveText('60 of 60');
+  await expect(card.getByRole('button', { name: 'Next listing' })).toHaveAttribute('aria-disabled', 'true');
+  expect((await mapState(page)).center).toEqual(before.center);
+  expect((await mapState(page)).zoom).toBe(before.zoom);
 });
 
 test('same-location grouping leaves the marker rollback unchanged', async ({ page }, info) => {
@@ -915,12 +1108,12 @@ test('same-location grouping leaves the marker rollback unchanged', async ({ pag
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
   await expect(mapHost(page).locator('.studently-price-stack')).toHaveCount(2);
   expect((await mapState(page)).layerData).toBeNull();
-  // Existing HTML popups remain place-scoped even at identical coordinates.
+  // The marker renderer stays place-scoped at identical coordinates.
   // The rollback deliberately retains coincident DOM markers; use the one
   // painted last rather than trying to click through it to the covered marker.
   const topmost = mapHost(page).locator('.studently-price-stack').last();
   await activate(topmost, mobile);
-  await expect(cardHost(page, mobile).locator('.studently-popup-place-group')).toHaveCount(0);
+  await expect(cardHost(page, mobile).getByRole('status')).toHaveText(/^1 of [23]$/);
 });
 
 test('GL places and cluster counts render without ordinary HTML pins and expand on click', async ({ page }, info) => {
@@ -933,7 +1126,7 @@ test('GL places and cluster counts render without ordinary HTML pins and expand 
   const shared = first.layerData.features.find(feature => feature.id === 'place:shared');
   expect(shared.properties.price).toBe(300);
   expect(shared.properties.memberCount).toBe(2);
-  expect(shared.properties.label).toBe('$300 · 2');
+  expect(shared.properties.label).toBe('from $300 · 2');
   await expect(mapHost(page).locator('.studently-price-stack')).toHaveCount(0);
   await expect(mapHost(page).locator('.studently-cluster-bubble')).toHaveCount(0);
   await mapState(page, 'observeLayerData');
@@ -947,7 +1140,7 @@ test('GL places and cluster counts render without ordinary HTML pins and expand 
   expect((await mapState(page)).layerWrites).toBe(0);
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
   await clickMapPoint(page, [35.48, 33.899], mobile, -54);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await expect(mapHost(page).locator('.studently-price-stack')).toHaveCount(0);
   await expect.poll(async () => (await mapState(page)).activePins.map(pin => pin.groupId)).toEqual(['place:shared']);
   expect((await mapState(page, 'read', { groupId: 'place:shared' })).featureState.active).toBe(true);
@@ -957,7 +1150,7 @@ test('GL places and cluster counts render without ordinary HTML pins and expand 
   if (mobile) await mapState(page, 'observeTapInput');
   await clickMapPoint(page, [35.48, 33.899], mobile, -54);
   if (mobile) await writeFile(path.join(output, `${info.project.name}-tap-input.json`), JSON.stringify(await mapState(page), null, 2));
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   if (mobile) {
     await settleMapCapture(page);
     await page.waitForTimeout(550);
@@ -970,7 +1163,7 @@ test('GL places and cluster counts render without ordinary HTML pins and expand 
     await expect.poll(async () => (await mapState(page)).zoom).toBeGreaterThan(state.zoom);
     await expect(page.getByTestId('mobile-map-selection')).toBeVisible();
   }
-  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close', exact: true }), mobile);
+  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close listing preview', exact: true }), mobile);
   await expect(mapHost(page).locator('.studently-price-stack')).toHaveCount(0);
   expect((await mapState(page)).layerErrors).toEqual([]);
   // Mapbox's TapRecognizer uses a 500ms window. This is an independent reopen,
@@ -978,7 +1171,7 @@ test('GL places and cluster counts render without ordinary HTML pins and expand 
   if (mobile) await page.waitForTimeout(550);
   await clickMapPoint(page, [35.48, 33.899], mobile, -54);
   if (mobile) await writeFile(path.join(output, `${info.project.name}-reopen-tap-input.json`), JSON.stringify(await mapState(page), null, 2));
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await activate(page.getByLabel('Room type', { exact: true }), mobile);
   await activate(page.getByRole('button', { name: 'Studio', exact: true }), mobile);
   await expect(page.getByText('No pins on the map', { exact: true })).toBeVisible();
@@ -1001,7 +1194,7 @@ test('GL source stays stable on reordered polling and restores images/data after
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
   await expect.poll(async () => (await mapState(page)).layerPins.length).toBe(2);
   await clickMapPoint(page, [35.48, 33.899], mobile, -54);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await expect(mapHost(page).locator('.studently-dist-badge')).toHaveText('750 m');
   await expect.poll(async () => (await mapState(page)).moving).toBe(false);
   await mapState(page, 'observeLayerData');
@@ -1014,7 +1207,7 @@ test('GL source stays stable on reordered polling and restores images/data after
   await page.clock.fastForward(1_000);
   expect((await mapState(page)).layerWrites).toBe(0);
   expect((await mapState(page)).center).toEqual(before.center);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   fixtureState.get(page).priceDelta = 25;
   fixtureState.get(page).eastShift = 0.001;
   fixtureState.get(page).sharedShift = 0.0002;
@@ -1025,8 +1218,7 @@ test('GL source stays stable on reordered polling and restores images/data after
   expect(edited.activeWrites).toBe(1);
   expect(edited.activeData).toEqual(edited.layerData);
   expect(edited.activeData.features.find(feature => feature.id === 'place:shared').geometry.coordinates[0]).toBeCloseTo(35.4802, 6);
-  if (!mobile) expect(await page.evaluate(() => window._studentlyActivePopup.getLngLat().lng)).toBeCloseTo(35.4802, 6);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   expect(edited.center).toEqual(before.center);
   expect(edited.layerData.features.find(feature => feature.id === 'place:east').geometry.coordinates[0]).toBeCloseTo(35.541, 6);
   const repairedImage = edited.layerData.features.find(feature => feature.id === 'place:nearby').properties.image;
@@ -1043,9 +1235,9 @@ test('GL source stays stable on reordered polling and restores images/data after
   expect(restored.layers.indexOf('studently-campus-line-layer')).toBeLessThan(restored.layers.indexOf('studently-listing-pins'));
   await expect(mapHost(page).locator('.studently-campus-stack')).toHaveCount(2);
   await expect(mapHost(page).locator('.studently-dist-badge')).toHaveText('750 m');
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   expect(restored.layerErrors).toEqual([]);
-  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close', exact: true }), mobile);
+  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close listing preview', exact: true }), mobile);
   await expect.poll(async () => (await mapState(page)).activePins.length).toBe(0);
   await expect(mapHost(page).locator('.studently-dist-badge')).toHaveCount(0);
   await writeFile(path.join(output, `${info.project.name}-layers-refresh.json`), JSON.stringify({ before, edited, restored }, null, 2));
@@ -1066,7 +1258,7 @@ test('GL highlight stays above clusters without HTML pins or source rewrites', a
     await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
   }
   await clickMapPoint(page, [35.48, 33.899], mobile, -54);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 12 });
   await expect.poll(async () => (await mapState(page)).layerClusters.length).toBeGreaterThan(0);
   await expect.poll(async () => (await mapState(page)).activePins.map(pin => pin.groupId)).toEqual(['place:shared']);
@@ -1075,11 +1267,11 @@ test('GL highlight stays above clusters without HTML pins or source rewrites', a
   expect(clustered.layers.indexOf('studently-active-listing-pin')).toBeGreaterThan(clustered.layers.indexOf('studently-listing-cluster-count'));
   // The active point owns hit testing even when a cluster occupies its anchor.
   await clickMapPoint(page, [35.48, 33.899], mobile);
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await expect(mapHost(page).locator('.studently-price-stack,.studently-cluster-bubble')).toHaveCount(0);
   expect((await mapState(page)).layerWrites).toBe(0);
   expect((await mapState(page)).activeWrites).toBe(0);
-  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close', exact: true }), mobile);
+  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close listing preview', exact: true }), mobile);
   await expect.poll(async () => (await mapState(page)).activePins.length).toBe(0);
   await writeFile(path.join(output, `${info.project.name}-layer-highlight.json`), JSON.stringify({ clustered, final: await mapState(page) }, null, 2));
 });
@@ -1092,13 +1284,13 @@ test('GL keyboard selection, popup guards, routes, arrows and breakpoint handoff
   await chooser.focus();
   await expect.poll(() => chooser.evaluate(node => getComputedStyle(node.parentElement).opacity)).toBe('1');
   await chooser.selectOption('place:shared');
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await expect(mapHost(page).locator('.studently-dist-badge')).toHaveText('750 m');
   await settleMapCapture(page);
   if (!mobile) {
-    const layout = await mapHost(page).locator('.studently-layer-popup .mapboxgl-popup-content').evaluate(content => {
+    const layout = await mapHost(page).locator('.studently-listing-pin-popup .mapboxgl-popup-content').evaluate(content => {
       const box = content.getBoundingClientRect();
-      return [...content.querySelectorAll('.studently-popup-group-header,.studently-popup-group-title')].map(node => {
+      return [...content.querySelectorAll('[role=status],[role=link]')].map(node => {
         const text = node.getBoundingClientRect();
         return { text: node.textContent, left: text.left - box.left, right: box.right - text.right };
       });
@@ -1107,18 +1299,15 @@ test('GL keyboard selection, popup guards, routes, arrows and breakpoint handoff
     await writeFile(path.join(output, `${info.project.name}-popup-text-layout.json`), JSON.stringify(layout, null, 2));
   }
   await page.screenshot({ path: path.join(output, `${info.project.name}-selected-layers.png`) });
-  if (!mobile) await page.evaluate(() => { window.__oldLayerPopup = window._studentlyActivePopup; });
   await mapState(page, 'observeLayerData');
   await chooser.selectOption('place:east');
-  await expect(cardHost(page, mobile).locator('.studently-popup-title')).toHaveText('Baseline east');
-  if (!mobile) await page.evaluate(() => { window.__oldLayerPopup.remove(); window.__oldLayerPopup.fire('close'); });
-  await expect(cardHost(page, mobile).locator('.studently-popup-title')).toHaveText('Baseline east');
+  await expect(cardHost(page, mobile).getByRole('link', { name: /Baseline east/ })).toBeVisible();
   const handoffs = [];
   for (const width of mobile ? [1440, 390] : [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await expect.poll(async () => (await mapState(page)).canvasWidth).toBe(width < 1024 ? width : width - 420);
     await expect(mapHost(page).locator('.mapboxgl-popup')).toHaveCount(width < 1024 ? 0 : 1);
-    await expect(cardHost(page, width < 1024).locator('.studently-popup-title')).toHaveText('Baseline east');
+    await expect(cardHost(page, width < 1024).getByRole('link', { name: /Baseline east/ })).toBeVisible();
     await expect(mapHost(page).locator('.studently-dist-badge')).toHaveText('750 m');
     expect((await mapState(page, 'read', { groupId: 'place:east' })).activeFeatureState.active).toBe(true);
     handoffs.push({ width, state: await mapState(page) });
@@ -1130,7 +1319,7 @@ test('GL keyboard selection, popup guards, routes, arrows and breakpoint handoff
     await expect(page.getByTestId('mobile-map-selection')).toHaveCount(0);
     await chooser.selectOption('place:east');
   }
-  await expect(cardHost(page, mobile).locator('.studently-popup-title')).toHaveText('Baseline east');
+  await expect(cardHost(page, mobile).getByRole('link', { name: /Baseline east/ })).toBeVisible();
   if (mobile) {
     const beforeDrag = (await mapState(page)).center;
     await touchDrag(page, [{ x: 40, y: 300, id: 0 }], [{ x: 130, y: 300, id: 0 }]);
@@ -1149,7 +1338,7 @@ test('GL keyboard selection, popup guards, routes, arrows and breakpoint handoff
   expect((await mapState(page)).activeWrites).toBe(0);
   await expect(mapHost(page).locator('.studently-price-stack,.studently-cluster-bubble')).toHaveCount(0);
   await mapState(page, 'jump', { center: [35.54, 33.890], zoom: 18 });
-  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close', exact: true }), mobile);
+  await activate(cardHost(page, mobile).getByRole('button', { name: 'Close listing preview', exact: true }), mobile);
   await expect.poll(async () => (await mapState(page)).activePins.length).toBe(0);
   await expect(mapHost(page).locator('.studently-dist-badge')).toHaveCount(0);
   await writeFile(path.join(output, `${info.project.name}-layer-presentation.json`), JSON.stringify({ handoffs, final: await mapState(page) }, null, 2));
@@ -1163,13 +1352,33 @@ test('GL click camera preserves normal-motion timing and selection', async ({ pa
   await expect.poll(async () => (await mapState(page)).layerClusters.length).toBeGreaterThan(0);
   await mapState(page, 'observeLayerData');
   await mapState(page, 'observeClickCamera');
+  let releaseRoute;
+  if (!mobile) {
+    const pending = new Promise(resolve => { releaseRoute = resolve; });
+    await page.route('**/walking-route?*', async route => {
+      await pending;
+      await route.fulfill({ json: { data: { status: 'ok', distanceM: 750, durationS: 600,
+        coords: [campus, { lat: 33.9, lng: 35.494 }, { lat: 33.899, lng: 35.48 }] } } });
+    });
+  }
   await page.getByRole('combobox', { name: 'Choose a listing on the map' }).selectOption('place:shared');
-  await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
   await expect.poll(async () => (await mapState(page)).clickCameras.length).toBe(1);
   const camera = (await mapState(page)).clickCameras[0];
   expect(camera.duration).toBe(mobile ? 350 : 550);
   expect(camera.zoom).toBe(16);
   if (mobile) expect(camera.offset[1]).toBeLessThan(0);
+  else {
+    expect(camera.offset).toBeUndefined();
+    const popup = mapHost(page).locator('.mapboxgl-popup');
+    await expect(popup).toHaveClass(/\bmapboxgl-popup-anchor-right\b/);
+    const next = cardHost(page, mobile).getByRole('button', { name: 'Next listing' });
+    await next.focus();
+    releaseRoute();
+    await expect(popup).toHaveClass(/\bmapboxgl-popup-anchor-bottom\b/);
+    await expect(next).toBeFocused();
+    await expect(cardHost(page, mobile).getByRole('status')).toHaveText('1 of 2');
+  }
   await expect.poll(async () => (await mapState(page)).moving, { timeout: 10_000 }).toBe(false);
   await expect.poll(async () => (await mapState(page)).activePins.map(pin => pin.groupId)).toEqual(['place:shared']);
   expect((await mapState(page)).layerWrites).toBe(0);
@@ -1200,7 +1409,7 @@ test('GL zoom sweep across cluster boundaries has no render or hit-test errors',
     await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
     await expect.poll(async () => (await mapState(page)).layerPins.length).toBe(2);
     await clickMapPoint(page, [35.48, 33.899], mobile, -54);
-    await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+    await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
     const box = await mapHost(page).boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (const zoom of [18, 17, 16.9, 16, 15, 14, 13, 12, 11, 10, 8, 6, 4, 2, 0, 6, 12, 16, 18]) {
@@ -1225,9 +1434,9 @@ test('GL zoom sweep across cluster boundaries has no render or hit-test errors',
       await expect.poll(async () => (await mapState(page)).zoom).toBeLessThan(16);
     }
     await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
-    await expect(cardHost(page, mobile).locator('.studently-amber-popup-group')).toBeVisible();
+    await expect(cardHost(page, mobile).getByRole('status')).toBeVisible();
     expect((await mapState(page, 'read', { groupId: 'place:shared' })).featureState.active).toBe(true);
-    await activate(cardHost(page, mobile).getByRole('button', { name: 'Close', exact: true }), mobile);
+    await activate(cardHost(page, mobile).getByRole('button', { name: 'Close listing preview', exact: true }), mobile);
     await expect(mapHost(page).locator('.studently-price-stack')).toHaveCount(0);
     await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 12 });
     await expect.poll(async () => (await mapState(page)).layerClusters.length).toBeGreaterThan(0);
@@ -1333,8 +1542,9 @@ for (const mode of ['markers', 'layers']) {
     const preview = (action = 'read') => mapState(page, action, undefined, selector);
     await expect.poll(async () => (await preview())?.loaded, { timeout: 45_000 }).toBe(true);
     await preview('observePreviewFit');
-    if (mode === 'layers') await preview('observeLayerData');
     const before = await preview();
+    expect(before.layerData).toBeNull();
+    await expect(page.locator(selector).locator('.studently-price-pill,.studently-price-stack,.studently-marker-el')).toHaveCount(0);
     const state = fixtureState.get(page);
     state.reversed = true; state.promotionRevision++;
     await page.clock.fastForward(61_000);
@@ -1342,16 +1552,16 @@ for (const mode of ['markers', 'layers']) {
     const reordered = await preview();
     expect(reordered.previewFits).toEqual([]);
     expect(reordered.center).toEqual(before.center);
-    if (mode === 'layers') expect(reordered.layerWrites).toBe(0);
     state.priceDelta = 25;
     await page.clock.fastForward(61_000);
     await expect.poll(async () => (await preview()).mapPrices.east).toBe(675);
     expect((await preview()).previewFits).toEqual([]);
     state.many = true;
     await page.clock.fastForward(61_000);
-    if (mode === 'layers') await expect.poll(async () => (await preview()).layerData.features.find(feature => feature.id === 'place:shared').properties.memberCount).toBe(20);
-    else await expect(page.locator(selector).locator('.studently-price-pill', { hasText: '$325 · 20' })).toHaveCount(1);
+    await expect.poll(async () => Object.keys((await preview()).mapPrices).length).toBeGreaterThan(4);
     expect((await preview()).previewFits).toEqual([]);
+    expect((await preview()).layerData).toBeNull();
+    await expect(page.locator(selector).locator('.studently-price-pill,.studently-price-stack,.studently-marker-el')).toHaveCount(0);
     state.sharedShift = 0.0002;
     await page.clock.fastForward(61_000);
     await expect.poll(async () => (await preview()).previewFits.length).toBe(1);
@@ -1431,11 +1641,11 @@ for (const mode of ['markers', 'layers']) {
       expect((await mapState(page)).clickCameras.length).toBe(stopped);
       await mapState(page, 'jump', { center: [35.48, 33.899], zoom: 18 });
       if (mode === 'layers') await clickMapPoint(page, [35.48, 33.899], true, -54);
-      else await activate(mapHost(page).locator('.studently-price-pill', { hasText: '$300 · 2' }), true);
+      else await activate(mapHost(page).locator('.studently-price-pill', { hasText: 'from $300 · 2' }), true);
     }
     const surface = cardHost(page, mobile);
-    if (mobile) await expect(surface.locator('.studently-amber-popup-group')).toBeVisible();
-    else await expect(surface.locator('.studently-popup-title')).toHaveText('Baseline east');
+    if (mobile) await expect(surface.getByRole('status')).toBeVisible();
+    else await expect(surface.getByRole('link', { name: /Baseline east/ })).toBeVisible();
     await expect.poll(async () => (await mapState(page)).moving).toBe(false);
     const selected = await mapState(page);
     await page.waitForTimeout(1_800);
@@ -1602,7 +1812,7 @@ test('mobile-only card mini-map button opens map with listing selected', async (
   await expect(roomACard).toBeVisible();
   await activate(roomACard.getByTestId('listing-card-map-btn'), true);
   await expect(selection).toBeVisible({ timeout: 15_000 });
-  await expect(selection.locator('.studently-amber-popup-group')).toBeVisible();
+  await expect(selection.getByRole('status')).toBeVisible();
   await expect.poll(async () => (await mapState(page))?.activePins.some(pin => pin.groupId === 'place:shared'), { timeout: 15_000 }).toBe(true);
 
   // University mode: selecting a listing from its card focuses the listing + draws walking route.

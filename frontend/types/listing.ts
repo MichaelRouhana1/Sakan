@@ -215,6 +215,7 @@ export type Listing = {
   inventoryNeedsConfirmation?: boolean;
   inventoryVersion?: number;
   boostedUntil: string | null;
+  isFeatured?: boolean;
   promotion?: {campaignId:string;type:'featured'|'bump';position:number;marketKey:string;endsAt:string;lastBumpedAt:string|null;token:string;sessionId:string};
   createdAt: string;
   updatedAt: string;

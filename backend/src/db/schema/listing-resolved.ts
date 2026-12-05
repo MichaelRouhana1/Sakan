@@ -50,6 +50,8 @@ export const listingResolved = pgView("listing_resolved", {
   hidden: boolean("hidden").notNull(),
   inventoryVersion: integer("inventory_version").notNull(),
   posterId: uuid("poster_id").notNull(),
+  autoRenew: boolean("auto_renew").notNull(),
+  isFeatured: boolean("is_featured").notNull(),
   status: listingStatusEnum("status").notNull(),
   availability: listingAvailabilityEnum("availability").notNull(),
   spaceType: spaceTypeEnum("space_type").notNull(),

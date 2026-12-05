@@ -12,9 +12,35 @@ import { CAMPUS_SWITCH_PROMPT } from "@/lib/campusPinLabel";
 import { getMapboxStyle, getMapboxToken } from "@/lib/mapboxEnv";
 import { desktopCssLengths } from "@/constants/desktopDesign";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { canAddWebMapLayers, observeWebMapStyle } from "@/lib/webMapStyle.web";
+
+const featuredGemAsset = require("@/assets/images/featured-pin-gem.png") as
+  | string
+  | { uri?: string };
+
+export function resolveFeaturedGemUrls(): { src: string; srcSet: string; candidates: string[] } {
+  const base =
+    typeof featuredGemAsset === "string"
+      ? featuredGemAsset
+      : featuredGemAsset?.uri ?? "";
+  if (!base) return { src: "", srcSet: "", candidates: [] };
+  const src2x = base.replace(/\.png(?=[?#]|$)/i, "@2x.png");
+  const src3x = base.replace(/\.png(?=[?#]|$)/i, "@3x.png");
+  return {
+    src: base,
+    srcSet:
+      src2x !== base
+        ? `${base} 1x, ${src2x} 2x, ${src3x} 3x`
+        : `${base} 1x`,
+    candidates: src2x !== base ? [src2x, base] : [base],
+  };
+}
+
+const FEATURED_CROWN_SVG = `<svg viewBox="0 0 22 16" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M2.6 5.4 L7.2 8.7 L11 2.4 L14.8 8.7 L19.4 5.4 L17.6 12.6 L4.4 12.6 Z" fill="#F6BA24"/><path d="M2.6 5.4 L7.2 8.7 L6.2 12.6 L4.4 12.6 Z" fill="#FFE885"/><path d="M11 2.4 L7.2 8.7 L11 12.6 Z" fill="#FFF09C"/><path d="M11 2.4 L14.8 8.7 L11 12.6 Z" fill="#E3970C"/><path d="M19.4 5.4 L14.8 8.7 L15.8 12.6 L17.6 12.6 Z" fill="#D48204"/><path d="M2.6 5.4 L7.2 8.7 L11 2.4 L14.8 8.7 L19.4 5.4 L17.6 12.6 L4.4 12.6 Z" stroke="#9C5A00" stroke-width="0.9" stroke-linejoin="round"/><rect x="4.1" y="12.1" width="13.8" height="2.4" rx="1.1" fill="#EAA20E" stroke="#9C5A00" stroke-width="0.85"/><line x1="5.0" y1="12.9" x2="17.0" y2="12.9" stroke="#FFF2A6" stroke-width="0.65" stroke-linecap="round"/><circle cx="2.3" cy="4.7" r="1.55" fill="#FFE885" stroke="#9C5A00" stroke-width="0.8"/><circle cx="11" cy="1.95" r="1.7" fill="#FFF2A6" stroke="#9C5A00" stroke-width="0.8"/><circle cx="19.7" cy="4.7" r="1.55" fill="#FFC938" stroke="#9C5A00" stroke-width="0.8"/></svg>`;
 
 export type MapboxGL = typeof import("mapbox-gl").default;
 export type { MapboxMap, Marker, Popup };
+export const FEATURED_MAP_PIN_Z_INDEX = 1050;
 
 declare global {
   interface Window {
@@ -29,6 +55,7 @@ const resizeObservers = new WeakMap<MapboxMap, ResizeObserver>();
 const CAMPUS_LINE_SOURCE = "studently-campus-line";
 const CAMPUS_LINE_LAYER = "studently-campus-line-layer";
 const CAMPUS_LINE_COLOR = "#FF3B30";
+const CAMPUS_LINE_FEATURED_COLOR = "#E5A000";
 const CAMPUS_LINE_WIDTH = 6;
 
 function readDesktopScale(map?: { getContainer?: () => HTMLElement }): number {
@@ -95,6 +122,77 @@ export function ensureMapboxCss(): void {
     }
     .studently-price-pill.on { background: var(--sk-ink); border-color: var(--sk-ink); color: #fff; }
     .studently-price-stack.on { transform: scale(1.06); }
+    .studently-featured-pin {
+      position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      isolation: isolate; pointer-events: auto; transform-origin: 50% 100%;
+      transition: transform 120ms ease;
+    }
+    .studently-featured-pin.on { transform: scale(1.06); }
+    .studently-featured-tag {
+      position: relative; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .studently-featured-pin .studently-price-pill {
+      min-width: 44px; box-sizing: border-box; text-align: center;
+      position: relative; padding: 2px 9px; border: 1.5px solid #dda124; border-radius: 999px;
+      background-color: #ffffff; color: #24180b; font-weight: 700; font-size: 11.5px; font-variant-numeric: tabular-nums;
+      box-shadow: 0 2px 6px rgba(138, 90, 0, .16);
+    }
+    .studently-featured-pin.on .studently-price-pill {
+      border-color: #b37400;
+      box-shadow: 0 0 0 2px rgba(221, 161, 36, .38), 0 3px 8px rgba(120, 76, 0, .24);
+    }
+    .studently-marker-el:focus-visible .studently-featured-pin .studently-price-pill {
+      outline: 2px solid #805100; outline-offset: 2px;
+    }
+    .studently-featured-crown {
+      position: absolute; z-index: 2; width: 16px; height: 11.5px; top: -9px; left: -2.5px;
+      transform: rotate(-23deg); pointer-events: none;
+      filter: drop-shadow(0 1px 1.5px rgba(105, 62, 0, .3));
+    }
+    .studently-featured-crown > span {
+      position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+      clip-path: polygon(8% 28%, 32% 54%, 50% 10%, 68% 54%, 92% 28%, 82% 90%, 18% 90%);
+    }
+    .studently-featured-crown > span::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(110deg, transparent 24%, rgba(255,255,255,.88) 50%, transparent 76%);
+      transform: translateX(-120%); animation: studently-featured-shimmer 640ms 180ms ease-out 1 both;
+    }
+    .studently-featured-marker {
+      position: relative; width: 30px; height: 37px; display: flex; align-items: center; justify-content: center;
+    }
+    .studently-featured-gem {
+      position: relative; z-index: 2; width: 30px; height: 37px; display: block;
+      user-select: none; -webkit-user-drag: none; pointer-events: auto;
+      filter: drop-shadow(0 1px 2px rgba(115, 64, 0, .26));
+    }
+    .studently-featured-ring {
+      position: absolute; z-index: 1; left: 50%; bottom: -3.5px;
+      width: 28px; height: 9px; border-radius: 50%; transform: translateX(-50%);
+      border: 1.3px solid #ffe98a;
+      background: radial-gradient(ellipse at center, rgba(245, 172, 12, .22) 0%, rgba(255, 220, 110, .1) 65%, rgba(255, 220, 110, 0) 100%);
+      box-shadow: 0 0 5px 1.2px rgba(245, 180, 0, .55), inset 0 0 2.5px rgba(255, 232, 130, .5);
+      pointer-events: none;
+      animation: studently-featured-pulse 2.6s ease-in-out infinite;
+    }
+    .studently-featured-tip-shadow {
+      position: absolute; z-index: 1; left: 50%; bottom: -1.5px;
+      width: 10px; height: 3.5px; border-radius: 50%; transform: translateX(-50%);
+      background: radial-gradient(ellipse at center, rgba(120, 62, 0, .45) 0%, rgba(120, 62, 0, 0) 75%);
+      pointer-events: none;
+    }
+    .studently-marker-el:not(.studently-featured-in-view) .studently-featured-ring,
+    .studently-marker-el:not(.studently-featured-in-view) .studently-featured-crown > span::after { animation-play-state: paused; }
+    @keyframes studently-featured-pulse {
+      0%, 100% { opacity: .42; transform: translateX(-50%) scale(.92); }
+      50% { opacity: 1; transform: translateX(-50%) scale(1.06); }
+    }
+    @keyframes studently-featured-shimmer { to { transform: translateX(120%); } }
+    @media (prefers-reduced-motion: reduce) {
+      .studently-featured-pin { transition: none; }
+      .studently-featured-ring { animation: none; opacity: .76; transform: translateX(-50%); }
+      .studently-featured-crown > span::after { display: none; animation: none; }
+    }
     .studently-map-pin-keyboard { position: absolute; top: 68px; left: 12px; z-index: 1100; opacity: 0; pointer-events: none; }
     .studently-map-pin-keyboard:focus-within { opacity: 1; pointer-events: auto; }
     .studently-map-pin-keyboard select { max-width: 280px; padding: 10px; border: 2px solid var(--sk-primary); border-radius: 8px; background: #fff; color: var(--sk-ink); font: 600 13px "DM Sans", system-ui, sans-serif; }
@@ -261,6 +359,10 @@ export function ensureMapboxCss(): void {
       background: #fff; border: 1.5px solid #C23B2E; border-radius: 999px;
       padding: 0 6px; height: 18px; font: 600 10px/1 "DM Sans", system-ui, sans-serif; color: #8E241A;
       box-shadow: 0 1px 3px rgba(18,24,38,0.16); white-space: nowrap; text-align: center;
+    }
+    .studently-dist-badge.featured {
+      border-color: #D49B00;
+      color: #7A4F00;
     }
     .studently-cluster-bubble {
       display: flex; align-items: center; justify-content: center;
@@ -490,23 +592,22 @@ export function createStudentlyMap(
     pitch: 0,
     pitchWithRotate: true,
     attributionControl: true,
-    fadeDuration: 0,
     cooperativeGestures: false,
     maxTileCacheSize: 50,
   });
+  observeWebMapStyle(map);
   map.addControl(
     new mapboxgl.NavigationControl({ showCompass: true, visualizePitch: true }),
     "top-right",
   );
   map.addControl(createPitchToggleControl(), "top-right");
   map.on("style.load", () => {
-    ensureCampusLineLayer(map);
     const pending = pendingCampusRoute.get(map);
     if (pending) paintCampusRoute(map, pending);
+    else ensureCampusLineLayer(map);
   });
   map.once("load", () => {
     map.resize();
-    ensureCampusLineLayer(map);
   });
   attachResizeObserver(el, map);
   return map;
@@ -533,9 +634,9 @@ export function createStudentlyPreviewMap(
     bearing: -18,
     interactive: false,
     attributionControl: true,
-    fadeDuration: 0,
     maxTileCacheSize: 20,
   });
+  observeWebMapStyle(map);
   map.once("load", () => {
     map.resize();
   });
@@ -570,6 +671,7 @@ function emptyLineFc(): {
 
 type PendingRoute = {
   coords: { lat: number; lng: number }[] | null;
+  featured?: boolean;
 };
 
 const pendingCampusRoute = new WeakMap<MapboxMap, PendingRoute>();
@@ -601,11 +703,7 @@ function addCampusLineLayer(map: MapboxMap): void {
   }
 }
 
-export function ensureCampusLineLayer(map: MapboxMap): void {
-  if (!map.isStyleLoaded()) {
-    map.once("idle", () => ensureCampusLineLayer(map));
-    return;
-  }
+function ensureCampusLineLayer(map: MapboxMap): void {
   if (!map.getSource(CAMPUS_LINE_SOURCE)) {
     map.addSource(CAMPUS_LINE_SOURCE, {
       type: "geojson",
@@ -619,14 +717,8 @@ export function ensureCampusLineLayer(map: MapboxMap): void {
 
 function paintCampusRoute(map: MapboxMap, pending: PendingRoute): void {
   ensureCampusLineLayer(map);
-  const src = map.getSource(CAMPUS_LINE_SOURCE) as GeoJSONSource | undefined;
-  if (!src) {
-    map.once("idle", () => {
-      const next = pendingCampusRoute.get(map);
-      if (next) paintCampusRoute(map, next);
-    });
-    return;
-  }
+  const src = map.getSource<GeoJSONSource>(CAMPUS_LINE_SOURCE);
+  if (!src) return;
   const { coords } = pending;
   if (!coords || coords.length < 2) {
     src.setData(emptyLineFc());
@@ -645,7 +737,11 @@ function paintCampusRoute(map: MapboxMap, pending: PendingRoute): void {
   });
   if (map.getLayer(CAMPUS_LINE_LAYER)) {
     map.setPaintProperty(CAMPUS_LINE_LAYER, "line-opacity", 1);
-    map.setPaintProperty(CAMPUS_LINE_LAYER, "line-color", CAMPUS_LINE_COLOR);
+    map.setPaintProperty(
+      CAMPUS_LINE_LAYER,
+      "line-color",
+      pending.featured ? CAMPUS_LINE_FEATURED_COLOR : CAMPUS_LINE_COLOR,
+    );
     map.setPaintProperty(CAMPUS_LINE_LAYER, "line-width", CAMPUS_LINE_WIDTH * readDesktopScale(map));
   }
 }
@@ -653,17 +749,11 @@ function paintCampusRoute(map: MapboxMap, pending: PendingRoute): void {
 export function setCampusRoute(
   map: MapboxMap,
   coords: { lat: number; lng: number }[] | null,
+  opts?: { featured?: boolean },
 ): void {
-  const pending = { coords };
+  const pending: PendingRoute = { coords, featured: Boolean(opts?.featured) };
   pendingCampusRoute.set(map, pending);
-  if (!map.isStyleLoaded()) {
-    map.once("idle", () => {
-      const next = pendingCampusRoute.get(map);
-      if (next) paintCampusRoute(map, next);
-    });
-    return;
-  }
-  paintCampusRoute(map, pending);
+  if (canAddWebMapLayers(map)) paintCampusRoute(map, pending);
 }
 
 export { mapboxStaticImageUrl } from "@/lib/mapboxEnv";
@@ -694,7 +784,14 @@ function teardropHtml(
   return `<div class="${cls}"><div class="head"><div class="cutout"></div></div><div class="tip"></div></div>`;
 }
 
-export function pricePinHtml(label: string, selected: boolean): string {
+export function pricePinHtml(label: string, selected: boolean, isFeatured = false): string {
+  if (isFeatured) {
+    const { src, srcSet } = resolveFeaturedGemUrls();
+    const imgAttrs = srcSet
+      ? `src="${escapeHtml(src)}" srcset="${escapeHtml(srcSet)}"`
+      : `src="${escapeHtml(src)}"`;
+    return `<div class="studently-featured-pin${selected ? " on" : ""}"><div class="studently-featured-tag"><div class="studently-price-pill">${escapeHtml(label)}</div><span class="studently-featured-crown" aria-hidden="true">${FEATURED_CROWN_SVG}<span></span></span></div><div class="studently-featured-marker"><span class="studently-featured-ring" aria-hidden="true"></span><span class="studently-featured-tip-shadow" aria-hidden="true"></span><img class="studently-featured-gem" ${imgAttrs} width="30" height="37" alt="" draggable="false" /></div></div>`;
+  }
   const pillCls = selected ? "studently-price-pill on" : "studently-price-pill";
   const stackCls = selected ? "studently-price-stack on" : "studently-price-stack";
   return `<div class="${stackCls}"><div class="${pillCls}">${escapeHtml(label)}</div>${teardropHtml("listing", selected)}</div>`;
@@ -741,8 +838,8 @@ export function listingPinHtml(selected = false): string {
   return teardropHtml("listing", selected);
 }
 
-export function distanceBadgeHtml(label: string): string {
-  return `<div class="studently-dist-badge">${escapeHtml(label)}</div>`;
+export function distanceBadgeHtml(label: string, featured = false): string {
+  return `<div class="studently-dist-badge${featured ? " featured" : ""}">${escapeHtml(label)}</div>`;
 }
 
 export function markerElement(
@@ -1157,7 +1254,7 @@ export function resolveUniPopupSide(
   return roomierSide(a, b, pin, size);
 }
 
-function mapboxAnchorForSide(
+export function mapboxAnchorForSide(
   side: AmberPopupSide,
 ): "top" | "bottom" | "left" | "right" {
   switch (side) {

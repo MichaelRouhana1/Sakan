@@ -10,6 +10,8 @@ import {
   isMobileListingTransitionViewport,
   useMobileCardTransitionAnchor,
 } from "@/features/listings/mobileListingTransitionStore";
+import { FeaturedBorderSweep } from "@/components/listings/FeaturedBorderSweep";
+import { FEATURED_CARD_BORDER, FeaturedCardPill } from "@/components/listings/FeaturedCardPill";
 import { ListingAmberPillView } from "@/components/listings/ListingAmberPill";
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
 import { ListingCardCarousel } from "@/components/listings/ListingCardCarousel";
@@ -41,6 +43,8 @@ type Props = {
   index?: number;
   onPress?: () => void;
   showDistance?: boolean;
+  /** Featured visual variant; defaults to `Boolean(listing.isFeatured)`. */
+  featured?: boolean;
 };
 
 const CARD_BORDER = "#E2E8F0";
@@ -55,7 +59,13 @@ function photoUrls(listing: Listing): string[] {
   return resolveMediaUrls(listing.coverUrl ? [listing.coverUrl] : []);
 }
 
-function ImageCornerBadge({ listing }: { listing: Listing }) {
+function ImageCornerBadge({
+  listing,
+  suppressFeaturedLabel = false,
+}: {
+  listing: Listing;
+  suppressFeaturedLabel?: boolean;
+}) {
   const badge = listingImageCornerBadge(listing);
   if (!badge) return null;
   if (badge.kind === "rating") {
@@ -66,10 +76,12 @@ function ImageCornerBadge({ listing }: { listing: Listing }) {
       />
     );
   }
+  if (suppressFeaturedLabel && badge.label === "Featured") return null;
   return <ListingFeatureBadge label={badge.label!} />;
 }
 
-export function ListingCard({ listing, onPress, showDistance }: Props) {
+export function ListingCard({ listing, onPress, showDistance, featured }: Props) {
+  const isFeatured = featured ?? Boolean(listing.isFeatured);
   const title = listingCardTitle(listing);
   const subtitle = listingCardSubtitle(listing);
   const rentLabel = formatFreshUsd(listing.monthlyRentUsd);
@@ -115,83 +127,88 @@ export function ListingCard({ listing, onPress, showDistance }: Props) {
       collapsable={false}
       style={[
         styles.card,
+        isFeatured && styles.cardFeatured,
         cardTransitionStyle,
         isHiddenForTransition && styles.hiddenForTransition,
       ]}
     >
-      <View
-        ref={mediaRef}
-        collapsable={false}
-        style={[{ touchAction: "pan-x" } as any, styles.mediaShell]}
-      >
-        <ListingCardCarousel
-          urls={urls}
-          onPressCard={handlePress}
-          alwaysShowArrows
-          minHeight={NATIVE_CARD_PHOTO_MIN_HEIGHT}
-        />
-        <ImageCornerBadge listing={listing} />
-      </View>
+      <View style={[styles.cardInner, isFeatured && styles.cardInnerFeatured]}>
+        <View
+          ref={mediaRef}
+          collapsable={false}
+          style={[{ touchAction: "pan-x" } as any, styles.mediaShell]}
+        >
+          <ListingCardCarousel
+            urls={urls}
+            onPressCard={handlePress}
+            alwaysShowArrows
+            minHeight={NATIVE_CARD_PHOTO_MIN_HEIGHT}
+          />
+          {isFeatured ? <FeaturedCardPill compact /> : null}
+          <ImageCornerBadge listing={listing} suppressFeaturedLabel={isFeatured} />
+        </View>
 
-      {/* Column 2 — details */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${title}, ${rentLabel} per month`}
-        onPress={handlePress}
-        style={({ pressed }) => [styles.middle, pressed && styles.pressed]}
-      >
-        <Text style={styles.title} numberOfLines={2}>
-          {title}
-        </Text>
-        <ListingAvailabilityBadge availability={listing.availability} />
-        <Text style={styles.meta} numberOfLines={1}>
-          {subtitle} · {typeBadge}
-        </Text>
-
-        {proximity ? (
-          <View style={styles.proximityRow}>
-            <MapPin size={11} color={Studently.color.inkMuted} strokeWidth={2} />
-            <Text style={styles.proximity} numberOfLines={2}>
-              {proximity}
-            </Text>
-          </View>
-        ) : null}
-
-        <View style={styles.divider} />
-
-        {highlights.length > 0 ? (
-          <View style={styles.tags}>
-            {highlights.map((pill) => (
-              <ListingAmberPillView key={pill.key} pill={pill} highlight />
-            ))}
-          </View>
-        ) : null}
-
-        {(customized ? orderedPills : amenities).length > 0 ? (
-          <View style={styles.tags}>
-            {(customized ? orderedPills : amenities).map((pill) => (
-              <ListingAmberPillView
-                key={pill.key}
-                pill={pill}
-                highlight={isHighlightCardBadge(pill.key)}
-              />
-            ))}
-          </View>
-        ) : null}
-      </Pressable>
-
-      {/* Column 3 — favorite + price + CTA */}
-      <View style={styles.rightCol}>
-        <FavoriteButton saved={isSaved} onPress={() => toggleSaved.mutate(listing)} style={styles.heart}/>
-
-        <Pressable onPress={handlePress} style={styles.priceBlock}>
-          <Text style={styles.priceFrom}>From</Text>
-          <Text style={styles.price}>
-            {rentLabel}
-            <Text style={styles.priceUnit}> / month</Text>
+        {/* Column 2 — details */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${title}, ${rentLabel} per month`}
+          onPress={handlePress}
+          style={({ pressed }) => [styles.middle, pressed && styles.pressed]}
+        >
+          <Text style={styles.title} numberOfLines={2}>
+            {title}
           </Text>
+          <ListingAvailabilityBadge availability={listing.availability} />
+          <Text style={styles.meta} numberOfLines={1}>
+            {subtitle} · {typeBadge}
+          </Text>
+
+          {proximity ? (
+            <View style={styles.proximityRow}>
+              <MapPin size={11} color={Studently.color.inkMuted} strokeWidth={2} />
+              <Text style={styles.proximity} numberOfLines={2}>
+                {proximity}
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.divider} />
+
+          {highlights.length > 0 ? (
+            <View style={styles.tags}>
+              {highlights.map((pill) => (
+                <ListingAmberPillView key={pill.key} pill={pill} highlight />
+              ))}
+            </View>
+          ) : null}
+
+          {(customized ? orderedPills : amenities).length > 0 ? (
+            <View style={styles.tags}>
+              {(customized ? orderedPills : amenities).map((pill) => (
+                <ListingAmberPillView
+                  key={pill.key}
+                  pill={pill}
+                  highlight={isHighlightCardBadge(pill.key)}
+                />
+              ))}
+            </View>
+          ) : null}
         </Pressable>
+
+        {/* Column 3 — favorite + price + CTA */}
+        <View style={styles.rightCol}>
+          <FavoriteButton saved={isSaved} onPress={() => toggleSaved.mutate(listing)} style={styles.heart}/>
+
+          <Pressable onPress={handlePress} style={styles.priceBlock}>
+            <Text style={styles.priceFrom}>From</Text>
+            <Text style={styles.price}>
+              {rentLabel}
+              <Text style={styles.priceUnit}> / month</Text>
+            </Text>
+          </Pressable>
+        </View>
       </View>
+      <FeaturedBorderSweep active={isFeatured} borderRadius={16} />
     </Animated.View>
   );
 }
@@ -201,14 +218,41 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   card: {
+    position: "relative",
     borderRadius: 16,
     overflow: "hidden",
     backgroundColor: Studently.color.surface,
     borderWidth: 1,
     borderColor: CARD_BORDER,
+    minHeight: NATIVE_CARD_PHOTO_MIN_HEIGHT,
+  },
+  cardFeatured: {
+    borderWidth: 1.5,
+    borderColor: FEATURED_CARD_BORDER,
+    overflow: "visible",
+    ...(Platform.OS === "web"
+      ? ({
+          boxShadow:
+            "0 4px 18px -2px rgba(245, 180, 0, 0.16), 0 1px 4px rgba(180, 125, 0, 0.10)",
+        } as object)
+      : {
+          shadowColor: FEATURED_CARD_BORDER,
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.18,
+          shadowRadius: 14,
+          elevation: 4,
+        }),
+  },
+  cardInner: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "stretch",
+    overflow: "hidden",
+    borderRadius: 15,
     minHeight: NATIVE_CARD_PHOTO_MIN_HEIGHT,
+  },
+  cardInnerFeatured: {
+    borderRadius: 14.5,
   },
   detailsContent: {
     flex: 1,

@@ -48,6 +48,7 @@ export const listings = pgTable("listings", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   autoRenew: boolean("auto_renew").notNull().default(false),
+  isFeatured: boolean("is_featured").notNull().default(false),
   status: listingStatusEnum("status").notNull().default("draft"),
   /** Offer state while the listing is live. Rented leaves public search immediately. */
   availability: listingAvailabilityEnum("availability")

@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
+import { FeaturedMapTag } from "@/components/listings/FeaturedMapTag";
 import {
   ListingFeatureBadge,
   ListingGridRatingBadge,
@@ -50,7 +51,7 @@ export function ListingMapCarouselCard({ listing, width, onPress }: Props) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${rentLabel} per month. Open listing.`}
+      accessibilityLabel={`${listing.isFeatured ? "Featured listing, " : ""}${title}, ${rentLabel} per month. Open listing.`}
       onPress={onPress}
       style={[styles.card, { width }]}
     >
@@ -72,7 +73,12 @@ export function ListingMapCarouselCard({ listing, width, onPress }: Props) {
           </View>
         )}
 
-        <FavoriteButton saved={isSaved} onPress={() => toggleSaved.mutate(listing)} style={styles.heart}/>
+        <FavoriteButton
+          saved={isSaved}
+          onPress={() => toggleSaved.mutate(listing)}
+          iconSize={16}
+          style={styles.heart}
+        />
 
         {badge?.kind === "rating" ? (
           <ListingGridRatingBadge
@@ -85,9 +91,10 @@ export function ListingMapCarouselCard({ listing, width, onPress }: Props) {
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
-        </Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title} numberOfLines={1}>{title}</Text>
+          {listing.isFeatured ? <FeaturedMapTag /> : null}
+        </View>
         <ListingAvailabilityBadge availability={listing.availability} />
         <Text style={styles.meta} numberOfLines={1}>
           {subtitle}
@@ -127,9 +134,9 @@ const styles = StyleSheet.create({
     top: 12,
     right: 12,
     zIndex: 10,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
@@ -144,7 +151,13 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     backgroundColor: "#FFFFFF",
   },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+  },
   title: {
+    flexShrink: 1,
     fontFamily: Studently.type.bodyBold,
     fontSize: 16,
     lineHeight: 21,

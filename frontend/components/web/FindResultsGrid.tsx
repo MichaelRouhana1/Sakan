@@ -32,6 +32,7 @@ type Props = {
   variant?: "grid" | "list";
   /** Desktop column count for grid mode (1–3). */
   columns?: 1 | 2 | 3;
+  selectedListingId?: string | null;
   onHoverListing?: (
     id: string | null,
     point?: { x: number; y: number },
@@ -159,6 +160,7 @@ export function FindResultsGrid({
   variant = "grid",
   columns = 3,
   onHoverListing,
+  selectedListingId,
   onOpenListingOnMap,
   showDistanceSplit = false,
   universityLabel = "",
@@ -245,8 +247,10 @@ export function FindResultsGrid({
             <View
               key={rowKey(row)}
               testID={`result-card-${row.listing.id}`}
+              aria-current={row.listing.id === selectedListingId ? "true" : undefined}
               style={[
                 styles.gridCell,
+                row.listing.id === selectedListingId && styles.selectedCell,
                 {
                   // Keep identities across the different list/grid card trees.
                   // Encode IDs as CSS identifiers and scope to this results set.
@@ -280,6 +284,13 @@ export function FindResultsGrid({
 }
 
 const baseStyles = StyleSheet.create({
+  selectedCell: {
+    borderRadius: 16,
+    outlineColor: Studently.color.primary,
+    outlineWidth: 2,
+    outlineStyle: "solid",
+    outlineOffset: 2,
+  },
   wrap: {
     flex: 1,
     minWidth: 0,

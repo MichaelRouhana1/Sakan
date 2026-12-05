@@ -43,7 +43,8 @@
     "db:search:images-apply": "node --import tsx ops/search/apply-location-images.mjs",
     "db:search:osm-apply": "node --import tsx ops/search/apply-osm.mjs",
     "db:locations:fetch": "node ops/locations/fetch-datasets.mjs",
-    "db:locations:import": "node ops/locations/import-gazetteer.mjs"
+    "db:locations:import": "node ops/locations/import-gazetteer.mjs",
+    "dev:feature": "node scripts/dev-feature-listing.mjs"
   },
   "engines": {
     "node": ">=20"

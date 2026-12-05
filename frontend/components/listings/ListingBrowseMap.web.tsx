@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Dimensions,
@@ -23,6 +23,7 @@ import {
 import { formatDistanceShort } from "@/lib/formatDistance";
 import {
   groupListingsByPlace,
+  mapPinPriceLabel,
   type MapPinGroup,
 } from "@/lib/mapPinGroups";
 import { useWalkingRoute } from "@/features/listings/useWalkingRoute";
@@ -30,34 +31,27 @@ import { MAP_TOKEN_MISSING_COPY } from "@/lib/mapboxEnv";
 import { getWebMapPinRendererSelection, markWebMapPinRenderer } from "@/lib/webMapPinRenderer.web";
 import { WebMapLayerRenderer } from "@/lib/webMapLayers.web";
 import { webMapDisplayGroups } from "@/lib/webMapDisplayGroups.web";
-import { webMapPopupHtml } from "@/lib/webMapPopup.web";
 import { WebMapCamera, type WebCameraIntent } from "@/lib/webMapCamera.web";
-import { highlightedPinPopupOffset } from "@/lib/webMapPinImages.web";
 import { useStableWebMapCampuses, useStableWebMapListings, webMapIdentityKey } from "@/lib/webMapData.web";
 import {
-  amberPopupHtml,
-  applyAmberPopupSide,
-  bindAmberPopup,
   campusPinHtml,
   clusterBubbleHtml,
-  createAmberPopup,
   createStudentlyMap,
   destroyStudentlyMap,
-  dismissAmberPopupsOnMap,
   distanceBadgeHtml,
   distanceBadgeOnPath,
+  FEATURED_MAP_PIN_Z_INDEX,
   loadMapbox,
   makeMarker,
   pricePinHtml,
+  resolveFeaturedGemUrls,
   resolveUniPopupSide,
   setCampusRoute,
-  setAmberPopupHtml,
   toLngLat,
   type AmberPopupSide,
   type MapboxGL,
   type MapboxMap,
   type Marker,
-  type Popup,
 } from "@/lib/studentlyMapbox.web";
 import { CampusOffscreenArrow } from "@/components/listings/CampusOffscreenArrow";
 import { campusPinLabel, CAMPUS_SWITCH_PROMPT } from "@/lib/campusPinLabel";
@@ -71,7 +65,7 @@ import {
 } from "@/lib/offscreenBeacon";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useBreakpoint } from "@/lib/breakpoints";
-import { MobileMapSelection } from "@/components/listings/MobileMapSelection.web";
+import { DesktopMapPinPopup, MapPinListingCarousel } from "@/components/listings/MapPinListingCarousel.web";
 import type { CampusMeta, Listing } from "@/types/listing";
 
 type Props = {
@@ -86,6 +80,7 @@ type Props = {
   fillContainer?: boolean;
   onCarouselOpenChange?: (open: boolean) => void;
   onOpenListing?: (listing: Listing) => void;
+  onSelectedListingChange?: (id: string | null) => void;
   hoveredListingId?: string | null;
   /** Sidebar hover that passed the commit ring — drives uni-mode camera. */
   hoverFlyListingId?: string | null;
@@ -108,9 +103,6 @@ type MarkerRec = {
   html?: string;
   cluster?: Extract<VisibleMapFeature, { kind: "cluster" }>;
   group?: MapPinGroup;
-  popup?: Popup;
-  popupOnOpen?: (popup: Popup) => void;
-  popupOnClose?: () => void;
   campusBound?: boolean;
 };
 
@@ -150,10 +142,6 @@ type SheetState =
   | { kind: "none" }
   | { kind: "preview"; listingId: string };
 
-function shortPriceLabel(amount: number): string {
-  return `$${amount.toLocaleString("en-US")}`;
-}
-
 function hasCoords(
   listing: Listing,
 ): listing is Listing & { lng: number; lat: number } {
@@ -161,6 +149,8 @@ function hasCoords(
 }
 
 const MAP_HEIGHT_COLLAPSED = 320;
+// Space for the desktop card, pointer, and the selected price marker above its tip.
+const DESKTOP_PREVIEW_TOP_ROOM = 410;
 const PIN_SELECT_MIN_ZOOM = 16;
 const PIN_SELECT_ZOOM_IN_MS = 550;
 const PIN_SELECT_PAN_MS = 350;
@@ -280,6 +270,8 @@ export function ListingBrowseMap({
   onExpandedChange,
   fillContainer = false,
   onCarouselOpenChange,
+  onOpenListing,
+  onSelectedListingChange,
   hoveredListingId = null,
   hoverFlyListingId = null,
   onHoverFlyComplete,
@@ -294,11 +286,9 @@ export function ListingBrowseMap({
   const layerMode = useMemo(() => getWebMapPinRendererSelection().renderer === "layers", []);
   const layerRendererRef = useRef<WebMapLayerRenderer | null>(null);
   const layerActivateGroupRef = useRef<((id: string) => void) | null>(null);
-  const layerPopupRef = useRef<{ popup: Popup; groupId: string; html: string; side: AmberPopupSide } | null>(null);
   const mobileWeb = useBreakpoint() !== "desktop";
   const mobileWebRef = useRef(mobileWeb);
   mobileWebRef.current = mobileWeb;
-  const changingPopupPresentation = useRef(false);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapboxMap | null>(null);
   const cameraRef = useRef<WebMapCamera | null>(null);
@@ -307,6 +297,7 @@ export function ListingBrowseMap({
   const mapboxRef = useRef<MapboxGL | null>(null);
   const clusterIndexRef = useRef<PinClusterIndex | null>(null);
   const listingMarkersRef = useRef<Map<string, MarkerRec>>(new Map());
+  const featuredVisibilityRef = useRef<IntersectionObserver | null>(null);
   const clusterMarkersRef = useRef<Map<number, MarkerRec>>(new Map());
   const overlayBadgeRef = useRef<Marker | null>(null);
   const ignoreNextMapClickUntil = useRef(0);
@@ -319,9 +310,9 @@ export function ListingBrowseMap({
   const walkingPathRef = useRef<{
     listingId: string;
     coords: { lat: number; lng: number }[];
+    featured: boolean;
   } | null>(null);
   const uniCameraRanForListingRef = useRef<string | null>(null);
-  const pathSideAppliedForRef = useRef<string | null>(null);
   const hoverCamLockUntilRef = useRef(0);
   const onHoverFlyCompleteRef = useRef(onHoverFlyComplete);
   onHoverFlyCompleteRef.current = onHoverFlyComplete;
@@ -357,18 +348,20 @@ export function ListingBrowseMap({
   const fillContainerRef = useRef(fillContainer);
   fillContainerRef.current = fillContainer;
 
-  function dismissPreview(cancelCamera = true) {
+  const dismissPreview = useCallback((cancelCamera = true) => {
     if (cancelCamera) cameraRef.current?.cancel();
-    const map = mapRef.current;
-    layerPopupRef.current = null;
-    if (map) dismissAmberPopupsOnMap(map);
     stickyPreviewListingIdRef.current = null;
     uniCameraRanForListingRef.current = null;
-    pathSideAppliedForRef.current = null;
     setRouteListingId(null);
     setSheet({ kind: "none" });
     setPendingCampusSlug(null);
-  }
+  }, []);
+
+  const selectPreviewListing = useCallback((id: string) => {
+    stickyPreviewListingIdRef.current = id;
+    setRouteListingId(id);
+    setSheet((prev) => prev.kind === "preview" && prev.listingId === id ? prev : { kind: "preview", listingId: id });
+  }, []);
 
   useEffect(() => {
     window._studentlyDismissPreview = dismissPreview;
@@ -408,19 +401,6 @@ export function ListingBrowseMap({
   useEffect(() => {
     if (!active) cameraRef.current?.cancel();
   }, [active]);
-
-  useEffect(() => {
-    if (!mobileWeb || !active || sheet.kind !== "preview") return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        dismissPreview();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mobileWeb, active, sheet.kind]);
 
   const mappable = useMemo(() => listings.filter(hasCoords), [listings]);
   const mappableRef = useRef(mappable);
@@ -488,6 +468,7 @@ export function ListingBrowseMap({
 
   const walkingRoute = useWalkingRoute({
     enabled: Boolean(universityMode && routeListingId),
+    retainPrevious: mobileWeb,
     listingId: routeListingId,
     campusSlug: walkingCampus?.slug ?? null,
     from: walkingCampus
@@ -541,11 +522,9 @@ export function ListingBrowseMap({
     );
     if (!group) return;
     handledFocusNonceRef.current = focusListingRequest.nonce;
-    stickyPreviewListingIdRef.current = listing.id;
+    selectPreviewListing(listing.id);
     uniCameraRanForListingRef.current = listing.id;
     hoverCamLockUntilRef.current = Date.now() + HOVER_CAM_LOCK_MS;
-    setRouteListingId(listing.id);
-    setSheet({ kind: "preview", listingId: listing.id });
     const intent = camera.begin("selection");
     intent.after(0, () => {
       map.resize();
@@ -583,12 +562,17 @@ export function ListingBrowseMap({
           ),
       ]);
     });
-  }, [focusListingRequest, active, mapReady, mappable, groups]);
+  }, [focusListingRequest, active, mapReady, mappable, groups, selectPreviewListing]);
 
   const sheetOpen = sheet.kind !== "none";
-  const mobileGroup = mobileWeb && sheet.kind === "preview"
-    ? groups.find((group) => group.listings.some((listing) => listing.id === sheet.listingId)) ?? null
-    : null;
+  const previewListingId = active && sheet.kind === "preview" ? sheet.listingId : null;
+  const previewGroup = previewListingId && activeGroupId ? groupsById.get(activeGroupId) : null;
+
+  useEffect(() => {
+    onSelectedListingChange?.(previewGroup ? previewListingId : null);
+  }, [previewGroup, previewListingId, onSelectedListingChange]);
+
+  useEffect(() => () => onSelectedListingChange?.(null), [onSelectedListingChange]);
 
   useEffect(() => {
     onCarouselOpenChange?.(sheetOpen);
@@ -601,7 +585,7 @@ export function ListingBrowseMap({
     const id = universityMode ? hoverFlyListingId : hoveredListingId;
     // A new card must finish its own commit ring before starting a uni flight.
     if (!id || (universityMode && id !== hoveredListingId)) return;
-    if (!universityMode && sheetKindRef.current === "preview") return;
+    if (sheetKindRef.current === "preview") return;
     const intent = camera.begin("hover", () => {
       if (universityMode && hoveredIdRef.current === id && hoverFlyIdRef.current === id) onHoverFlyCompleteRef.current?.();
     });
@@ -701,7 +685,7 @@ export function ListingBrowseMap({
           if (
             target instanceof Element &&
             target.closest(
-              ".studently-marker-el, .mapboxgl-ctrl, .studently-amber-popup-card, .studently-popup-close-btn",
+              ".studently-marker-el, .mapboxgl-ctrl, .studently-pin-carousel",
             )
           ) {
             return;
@@ -770,7 +754,6 @@ export function ListingBrowseMap({
       listingMarkersRef.current.clear();
       clusterMarkersRef.current.clear();
       layerActivateGroupRef.current = null;
-      layerPopupRef.current = null;
       layerRendererRef.current?.destroy();
       layerRendererRef.current = null;
       overlayBadgeRef.current?.remove();
@@ -789,7 +772,10 @@ export function ListingBrowseMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!layerMode || !mapReady || !map) return;
-    const renderer = new WebMapLayerRenderer(map);
+    const renderer = new WebMapLayerRenderer(map, {
+      featuredGemUrls: resolveFeaturedGemUrls().candidates,
+      reducedMotion: reduceMotionRef.current,
+    });
     layerRendererRef.current = renderer;
     const onMove = (event: { point: { x: number; y: number } }) => {
       map.getCanvas().style.cursor = renderer.pick(event.point) ? "pointer" : "";
@@ -806,8 +792,26 @@ export function ListingBrowseMap({
   }, [layerMode, mapReady]);
 
   useEffect(() => {
+    layerRendererRef.current?.setReducedMotion(reduceMotion);
+  }, [reduceMotion, layerMode, mapReady]);
+
+  useEffect(() => {
     layerRendererRef.current?.updateGroups(groups);
   }, [groups, layerMode, mapReady]);
+
+  useEffect(() => {
+    if (!mapReady || !hostRef.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        target.classList.toggle("studently-featured-in-view", isIntersecting);
+      }
+    }, { root: hostRef.current });
+    featuredVisibilityRef.current = observer;
+    return () => {
+      observer.disconnect();
+      featuredVisibilityRef.current = null;
+    };
+  }, [mapReady]);
 
   useEffect(() => {
     // Highlight and ordinary suppression change state, never either source's data.
@@ -940,19 +944,6 @@ export function ListingBrowseMap({
     const seenListings = new Set<string>();
     const seenClusters = new Set<number>();
 
-    function openGroup(group: MapPinGroup) {
-      ignoreNextMapClickUntil.current = Date.now() + 80;
-      const listing = group.listings[0];
-      if (!listing) return;
-      stickyPreviewListingIdRef.current = listing.id;
-      setRouteListingId(listing.id);
-      setSheet((prev) =>
-        prev.kind === "preview" && prev.listingId === listing.id
-          ? prev
-          : { kind: "preview", listingId: listing.id },
-      );
-    }
-
     function expandCluster(
       feature: Extract<VisibleMapFeature, { kind: "cluster" }>,
     ) {
@@ -1074,26 +1065,46 @@ export function ListingBrowseMap({
       }
     }
 
-    layerActivateGroupRef.current = layerMode ? (id) => {
-      cameraRef.current?.cancel();
-      const group = groupsById.get(id);
-      if (!group) return;
-      openGroup(group);
+    function activateGroup(group: MapPinGroup) {
       const listing = group.listings[0];
       if (!listing) return;
-      const campus = universityModeRef.current ? resolveNearestCampus(listing, campusesRef.current) : null;
-      // Preserve the existing click camera rules. Popup/data effects never fly.
-      if (!mobileWebRef.current && (!campus || uniCameraRanForListingRef.current === listing.id)) return;
+      cameraRef.current?.cancel();
+      ignoreNextMapClickUntil.current = Date.now() + 250;
+      selectPreviewListing(listing.id);
+      const inUniversityMode = universityModeRef.current;
+      const campus = inUniversityMode ? resolveNearestCampus(listing, campusesRef.current) : null;
+      const mobile = mobileWebRef.current;
+      const center = toLngLat(group);
+      const height = hostMap.getContainer().clientHeight;
+      const duration = reduceMotionRef.current ? 0 : PIN_SELECT_PAN_MS;
+      if (!mobile && !inUniversityMode) {
+        const desktopPinY = Math.min(DESKTOP_PREVIEW_TOP_ROOM, height - 56);
+        if (!hostMap.getBounds()?.contains(center)) {
+          cameraRef.current?.begin("selection").run([(data) => hostMap.easeTo({
+            center, offset: [0, Math.max(0, desktopPinY - height / 2)], duration,
+          }, data)]);
+        } else {
+          const shift = desktopPinY - hostMap.project(center).y;
+          if (shift > 1) cameraRef.current?.begin("selection").run([(data) => hostMap.panBy([0, -shift], { duration }, data)]);
+        }
+        return;
+      }
+      if (!mobile && (!campus || uniCameraRanForListingRef.current === listing.id)) return;
       const currentZoom = hostMap.getZoom();
       const targetZoom = campus ? pinSelectZoomForCampusDistance(listing.distanceMeters ?? calculateDistanceMeters(campus.lat, campus.lng, group.lat, group.lng)) : currentZoom;
       const nextZoom = Math.max(currentZoom, targetZoom);
       uniCameraRanForListingRef.current = listing.id;
       hoverCamLockUntilRef.current = Date.now() + HOVER_CAM_LOCK_MS;
       cameraRef.current?.begin("selection").run([(data) => hostMap.easeTo({
-        center: toLngLat(group), zoom: nextZoom,
-        ...(mobileWebRef.current ? { offset: [0, -hostMap.getContainer().clientHeight * 0.18] as [number, number] } : {}),
-        duration: reduceMotionRef.current ? 0 : mobileWebRef.current ? PIN_SELECT_PAN_MS : nextZoom > currentZoom ? PIN_SELECT_ZOOM_IN_MS : PIN_SELECT_PAN_MS,
+        center, zoom: nextZoom,
+        ...(mobile ? { offset: [0, -height * 0.18] as [number, number] } : {}),
+        duration: !reduceMotionRef.current && !mobile && nextZoom > currentZoom ? PIN_SELECT_ZOOM_IN_MS : duration,
       }, data)]);
+    }
+
+    layerActivateGroupRef.current = layerMode ? (id) => {
+      const group = groupsById.get(id);
+      if (group) activateGroup(group);
     } : null;
 
     for (const feature of layerMode ? [] : visibleFeatures) {
@@ -1141,196 +1152,73 @@ export function ListingBrowseMap({
       if (selectedGroup) upsertListingMarker(selectedGroup);
     }
 
+    // Legacy HTML-marker rollback renders featured pins as DOM markers; layerMode renders them in GL layers.
+    if (!layerMode) {
+      for (const group of groupsById.values()) {
+        if (group.isFeatured) upsertListingMarker(group);
+      }
+    }
+
     function upsertListingMarker(group: MapPinGroup) {
       if (seenListings.has(group.id) && listingMarkers.has(group.id)) return;
       seenListings.add(group.id);
       const selected = activeGroupId === group.id;
-      const label =
-        group.count > 1
-          ? `${shortPriceLabel(group.displayPriceUsd)} · ${group.count}`
-          : shortPriceLabel(group.displayPriceUsd);
+      const label = mapPinPriceLabel(group);
+      const a11yLabel = group.isFeatured ? `Featured listing, ${label}` : label;
+      const zIndex = group.isFeatured ? FEATURED_MAP_PIN_Z_INDEX : selected ? 1000 : 1;
       const iconKey = `${label}|${selected ? "1" : "0"}`;
       const existing = listingMarkers.get(group.id);
       if (existing) {
+        if (group.isFeatured && (group.lat !== existing.group?.lat || group.lng !== existing.group?.lng)) {
+          existing.marker.setLngLat(toLngLat(group));
+        }
         existing.group = group;
         if (existing.key !== iconKey) {
-          existing.marker.getElement().innerHTML = pricePinHtml(
-            label,
-            selected,
-          );
-          existing.marker.getElement().style.zIndex = selected ? "1000" : "1";
+          const element = existing.marker.getElement();
+          const featuredPin = element.querySelector(".studently-featured-pin");
+          const featuredPrice = featuredPin?.querySelector(".studently-price-pill");
+          if (featuredPin && featuredPrice) {
+            // Keep the crown and gem mounted when price or selection updates.
+            featuredPin.classList.toggle("on", selected);
+            featuredPrice.textContent = label;
+          } else {
+            element.innerHTML = pricePinHtml(label, selected, group.isFeatured);
+          }
+          element.style.zIndex = String(zIndex);
+          element.setAttribute("aria-label", a11yLabel);
           existing.key = iconKey;
-        }
-        const html = amberPopupHtml(group);
-        if (existing.html !== html) {
-          if (existing.popup) setAmberPopupHtml(existing.popup, html);
-          existing.html = html;
         }
         return;
       }
-      const marker = makeMarker(gl, pricePinHtml(label, selected), group, {
-        zIndex: selected ? 1000 : 1,
-      });
-      const html = amberPopupHtml(group);
-      const rec: MarkerRec = { marker, key: iconKey, html, group };
-      rec.popupOnClose = () => {
-        if (changingPopupPresentation.current) return;
-        uniCameraRanForListingRef.current = null;
-        pathSideAppliedForRef.current = null;
-        // Do NOT clear sticky here — false closes during popup replace/zoom
-        // were wiping the walking line. Sticky clears only via dismiss.
-        setSheet({ kind: "none" });
-      };
-      rec.popupOnOpen = (popup) => {
-        const next = rec.group;
-        if (next) openGroup(next);
-        const listing = next?.listings[0];
-        const liveMap = mapRef.current;
-        const liveGl = mapboxRef.current;
-        const liveHtml = rec.html ?? html;
-        if (!liveMap || !liveGl) return;
-        const ctx = {
-          mapboxgl: liveGl,
-          map: liveMap,
-          marker: rec.marker,
-          html: liveHtml,
-          onOpen: rec.popupOnOpen,
-          onClose: rec.popupOnClose,
-        };
-        if (
-          universityModeRef.current &&
-          listing &&
-          listing.lat != null &&
-          listing.lng != null
-        ) {
-          const campus = resolveNearestCampus(listing, campusesRef.current);
-          if (campus) {
-            const path =
-              walkingPathRef.current?.listingId === listing.id
-                ? walkingPathRef.current.coords
-                : null;
-            if (pathSideAppliedForRef.current === listing.id) {
-              // Path-side effect already applied — skip replace during easeTo.
-            } else {
-              const nextPopup = applyAmberPopupSide(
-                ctx,
-                popup,
-                resolveUniPopupSide(liveMap, listing, campus, path),
-              );
-              rec.popup = nextPopup;
-              if (path && path.length >= 2) {
-                pathSideAppliedForRef.current = listing.id;
-              }
-              if (nextPopup !== popup) return;
-            }
-            if (uniCameraRanForListingRef.current === listing.id) return;
-            uniCameraRanForListingRef.current = listing.id;
-            hoverCamLockUntilRef.current = Date.now() + HOVER_CAM_LOCK_MS;
-            const currentZoom = liveMap.getZoom();
-            const distM =
-              listing.distanceMeters ??
-              calculateDistanceMeters(
-                campus.lat,
-                campus.lng,
-                listing.lat,
-                listing.lng,
-              );
-            const targetZoom = pinSelectZoomForCampusDistance(distM);
-            const nextZoom = Math.max(currentZoom, targetZoom);
-            const duration = reduceMotionRef.current
-              ? 0
-              : nextZoom > currentZoom
-                ? PIN_SELECT_ZOOM_IN_MS
-                : PIN_SELECT_PAN_MS;
-            cameraRef.current?.begin("selection").run([(data) => liveMap.easeTo({
-              center: toLngLat(listing),
-              zoom: nextZoom,
-              duration,
-            }, data)]);
-            return;
-          }
-        }
-        rec.popup = applyAmberPopupSide(ctx, popup, "n");
-      };
-      let bindSide: AmberPopupSide = "n";
-      const bindListing = group.listings[0];
-      const bindMap = mapRef.current;
-      if (
-        universityModeRef.current &&
-        bindMap &&
-        bindListing &&
-        bindListing.lat != null &&
-        bindListing.lng != null
-      ) {
-        const campus = resolveNearestCampus(bindListing, campusesRef.current);
-        if (campus) {
-          const path =
-            walkingPathRef.current?.listingId === bindListing.id
-              ? walkingPathRef.current.coords
-              : null;
-          if (path && path.length >= 2) {
-            pathSideAppliedForRef.current = bindListing.id;
-          }
-          bindSide = resolveUniPopupSide(bindMap, bindListing, campus, path);
-        }
-      }
-      if (!mobileWebRef.current) {
-        rec.popup = bindAmberPopup(
-          gl,
-          marker,
-          html,
-          rec.popupOnOpen,
-          rec.popupOnClose,
-          bindSide,
-        );
-      }
-      marker.getElement().addEventListener("keydown", (event) => {
-        if (!mobileWebRef.current || (event.key !== "Enter" && event.key !== " ")) return;
+      const marker = makeMarker(gl, pricePinHtml(label, selected, group.isFeatured), group, { zIndex });
+      const element = marker.getElement();
+      element.setAttribute("role", "button");
+      element.setAttribute("aria-label", a11yLabel);
+      element.tabIndex = 0;
+      const rec: MarkerRec = { marker, key: iconKey, group };
+      element.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        marker.getElement().click();
+        element.click();
       });
-      marker.getElement().addEventListener("click", (e) => {
-        e.stopPropagation();
-        cameraRef.current?.cancel();
-        ignoreNextMapClickUntil.current = Date.now() + 250;
-        const next = rec.group;
-        if (!next) return;
-        openGroup(next);
-        if (mobileWebRef.current) {
-          const listing = next.listings[0];
-          const map = mapRef.current;
-          if (!listing || !map) return;
-          const campus = universityModeRef.current
-            ? resolveNearestCampus(listing, campusesRef.current)
-            : null;
-          const targetZoom = campus
-            ? pinSelectZoomForCampusDistance(listing.distanceMeters ?? calculateDistanceMeters(campus.lat, campus.lng, next.lat, next.lng))
-            : map.getZoom();
-          uniCameraRanForListingRef.current = listing.id;
-          cameraRef.current?.begin("selection").run([(data) => map.easeTo({
-            center: toLngLat(next),
-            zoom: Math.max(map.getZoom(), targetZoom),
-            offset: [0, -map.getContainer().clientHeight * 0.18],
-            duration: reduceMotionRef.current ? 0 : PIN_SELECT_PAN_MS,
-          }, data)]);
-          return;
-        }
-        // Prefer marker's live popup — side-replace can stale `rec.popup`.
-        const popup =
-          (rec.marker.getPopup?.() as Popup | null | undefined) ?? rec.popup;
-        if (popup) {
-          popup.addTo(hostMap);
-          rec.popup = popup;
-        }
+      element.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (rec.group) activateGroup(rec.group);
       });
       marker.addTo(hostMap);
+      if (group.isFeatured) {
+        const observer = featuredVisibilityRef.current;
+        if (observer) observer.observe(element);
+        else element.classList.add("studently-featured-in-view");
+      }
       listingMarkers.set(group.id, rec);
     }
 
     for (const [id, rec] of listingMarkers) {
       if (seenListings.has(id)) continue;
-      // Never drop the open preview pin — prevents popup close wiping sheet/route mid-zoom.
-      if (activeGroupId && id === activeGroupId) continue;
+      // Keep the chosen pin visible while its surroundings cluster.
+      if (activeGroupId && id === activeGroupId && groupsById.has(id)) continue;
+      featuredVisibilityRef.current?.unobserve(rec.marker.getElement());
       rec.marker.remove();
       listingMarkers.delete(id);
     }
@@ -1352,40 +1240,6 @@ export function ListingBrowseMap({
     reduceMotion,
     layerMode,
   ]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    const gl = mapboxRef.current;
-    if (layerMode || !map || !gl || !mapReady) return;
-    for (const rec of listingMarkersRef.current.values()) {
-      if (!rec.group || !rec.html) continue;
-      const element = rec.marker.getElement();
-      if (mobileWeb) {
-        // A breakpoint change changes presentation, never the selection.
-        changingPopupPresentation.current = true;
-        try {
-          rec.marker.setPopup(null);
-          rec.popup = undefined;
-        } finally {
-          changingPopupPresentation.current = false;
-        }
-        element.setAttribute("role", "button");
-        element.setAttribute("aria-label", `Show ${rec.group.count} matching unit${rec.group.count === 1 ? "" : "s"} from ${shortPriceLabel(rec.group.displayPriceUsd)}`);
-        element.tabIndex = 0;
-      } else if (!rec.popup) {
-        const listing = rec.group.listings[0];
-        const campus = universityMode ? resolveNearestCampus(listing, campuses) : null;
-        const side = listing && campus
-          ? resolveUniPopupSide(map, listing, campus, walkingPathRef.current?.coords ?? null)
-          : "n";
-        rec.popup = bindAmberPopup(gl, rec.marker, rec.html, rec.popupOnOpen, rec.popupOnClose, side);
-        if (sheet.kind === "preview" && rec.group.listings.some((item) => item.id === sheet.listingId)) {
-          rec.popup.addTo(map);
-        }
-      }
-    }
-  }, [mobileWeb, mapReady, visibleFeatures, groupsById, sheet, campuses, universityMode, layerMode]);
-
 
   useEffect(() => {
     const hostMap = mapRef.current;
@@ -1426,7 +1280,9 @@ export function ListingBrowseMap({
         stickyId &&
         walkingPathRef.current?.listingId === stickyId
       ) {
-        setCampusRoute(hostMap, walkingPathRef.current.coords);
+        setCampusRoute(hostMap, walkingPathRef.current.coords, {
+          featured: walkingPathRef.current.featured,
+        });
       }
       return;
     }
@@ -1435,11 +1291,14 @@ export function ListingBrowseMap({
       walkingRoute?.status === "ok" && walkingRoute.coords.length >= 2
         ? walkingRoute.coords
         : null;
+    const isFeaturedRoute = Boolean(listingForRoute.isFeatured);
 
     if (!path || walkingRoute?.status !== "ok") {
       if (walkingPathRef.current?.listingId === listingForRoute.id) {
         // Re-assert line if a prior clear wiped the layer while preview stayed open.
-        setCampusRoute(hostMap, walkingPathRef.current.coords);
+        setCampusRoute(hostMap, walkingPathRef.current.coords, {
+          featured: walkingPathRef.current.featured,
+        });
         return;
       }
       clearRouteUi();
@@ -1449,8 +1308,9 @@ export function ListingBrowseMap({
     walkingPathRef.current = {
       listingId: listingForRoute.id,
       coords: path,
+      featured: isFeaturedRoute,
     };
-    setCampusRoute(hostMap, path);
+    setCampusRoute(hostMap, path, { featured: isFeaturedRoute });
 
     const distLabel = formatDistanceShort(walkingRoute.distanceM);
     if (!distLabel) return;
@@ -1462,10 +1322,10 @@ export function ListingBrowseMap({
     }
     if (overlayBadgeRef.current) {
       overlayBadgeRef.current.setLngLat([badgePos.lng, badgePos.lat]);
-      const html = distanceBadgeHtml(distLabel);
+      const html = distanceBadgeHtml(distLabel, isFeaturedRoute);
       if (overlayBadgeRef.current.getElement().innerHTML !== html) overlayBadgeRef.current.getElement().innerHTML = html;
     } else {
-      const badge = makeMarker(gl, distanceBadgeHtml(distLabel), badgePos, {
+      const badge = makeMarker(gl, distanceBadgeHtml(distLabel, isFeaturedRoute), badgePos, {
         anchor: "center",
         inert: true,
         zIndex: 300,
@@ -1483,88 +1343,6 @@ export function ListingBrowseMap({
     mobileCardInset,
   ]);
 
-
-  useEffect(() => {
-    const map = mapRef.current;
-    const gl = mapboxRef.current;
-    if (!layerMode || !mapReady || !map || !gl) return;
-    if (!active) return; // Keep the parked desktop popup; resolve its side after showing.
-    const group = sheet.kind === "preview"
-      ? groups.find((item) => item.listings.some((listing) => listing.id === sheet.listingId)) : null;
-    const previous = layerPopupRef.current;
-    if (mobileWeb || !group) {
-      // A presentation handoff must not clear selection or its walking route.
-      changingPopupPresentation.current = true;
-      layerPopupRef.current = null;
-      try { previous?.popup.remove(); } finally { changingPopupPresentation.current = false; }
-      return;
-    }
-    const listing = group.listings.find(item => item.id === (sheet.kind === "preview" ? sheet.listingId : null)) ?? group.listings[0];
-    const campus = universityMode ? resolveNearestCampus(listing, campuses) : null;
-    const path = walkingPathRef.current?.listingId === listing?.id ? walkingPathRef.current.coords : null;
-    const side = listing && campus ? resolveUniPopupSide(map, listing, campus, path) : "n";
-    const label = `${shortPriceLabel(group.displayPriceUsd)}${group.count > 1 ? ` · ${group.count}` : ""}`;
-    const offset = highlightedPinPopupOffset(label, side);
-    const html = webMapPopupHtml(group);
-    if (previous?.groupId === group.id && previous.side === side) {
-      previous.popup.setLngLat(toLngLat(group)).setOffset(offset);
-      if (previous.html !== html) { setAmberPopupHtml(previous.popup, html); previous.html = html; }
-      return;
-    }
-    const popup = createAmberPopup(gl, html, undefined, () => {
-      if (changingPopupPresentation.current || layerPopupRef.current?.popup !== popup) return;
-      layerPopupRef.current = null;
-      dismissPreview();
-    }, side).setLngLat(toLngLat(group)).setOffset(offset).addClassName("studently-layer-popup");
-    // Publish before addTo: its open handler replaces the old popup under the
-    // same permanent replacement/duplicate-close guards as marker mode.
-    layerPopupRef.current = { popup, groupId: group.id, html, side };
-    popup.addTo(map);
-  }, [layerMode, mapReady, mobileWeb, sheet, groups, campuses, universityMode, walkingRoute, active]);
-
-  useEffect(() => {
-    if (layerMode || mobileWeb || sheet.kind !== "preview" || !universityMode) return;
-    if (walkingRoute?.status !== "ok" || walkingRoute.coords.length < 2) return;
-    const listing = selectedListing;
-    if (!listing || listing.lat == null || listing.lng == null) return;
-    if (pathSideAppliedForRef.current === listing.id) return;
-    const campus = walkingCampus;
-    const map = mapRef.current;
-    const gl = mapboxRef.current;
-    if (!campus || !map || !gl) return;
-
-    let rec: MarkerRec | undefined;
-    for (const r of listingMarkersRef.current.values()) {
-      if (r.group?.listings.some((l) => l.id === listing.id)) {
-        rec = r;
-        break;
-      }
-    }
-    if (!rec?.popup || !rec.popupOnOpen || !rec.html) return;
-
-    pathSideAppliedForRef.current = listing.id;
-    rec.popup = applyAmberPopupSide(
-      {
-        mapboxgl: gl,
-        map,
-        marker: rec.marker,
-        html: rec.html,
-        onOpen: rec.popupOnOpen,
-        onClose: rec.popupOnClose,
-      },
-      rec.popup,
-      resolveUniPopupSide(map, listing, campus, walkingRoute.coords),
-    );
-  }, [
-    mapReady,
-    universityMode,
-    walkingRoute,
-    walkingCampus,
-    selectedListing,
-    sheet.kind,
-    mobileWeb,
-    layerMode,
-  ]);
 
   const fitKey = mapLocationKey;
   useEffect(() => {
@@ -1603,6 +1381,26 @@ export function ListingBrowseMap({
 
   const canToggleExpand = Boolean(onExpandedChange) && !fillContainer;
   const showLoading = !mapReady && !tokenMissing;
+  const preview = previewGroup && previewListingId ? (
+    <MapPinListingCarousel
+      key={previewGroup.id}
+      group={previewGroup}
+      listingId={previewListingId}
+      mobile={mobileWeb}
+      onSelect={selectPreviewListing}
+      onClose={dismissPreview}
+      onInsetChange={setMobileCardInset}
+      onOpenListing={onOpenListing}
+    />
+  ) : null;
+  const desktopMap = mobileWeb ? null : mapRef.current;
+  let desktopPopupSide: AmberPopupSide | undefined;
+  if (preview && desktopMap && universityMode) {
+    const path = walkingRoute?.status === "ok" ? walkingRoute.coords : null;
+    desktopPopupSide = selectedListing && hasCoords(selectedListing) && walkingCampus
+      ? resolveUniPopupSide(desktopMap, selectedListing, walkingCampus, path)
+      : "n";
+  }
 
   return (
     <View
@@ -1662,13 +1460,15 @@ export function ListingBrowseMap({
           }
           style={{ width: "100%", height: "100%" }}
         />
-        {active && mobileGroup ? (
-          <MobileMapSelection
-            group={mobileGroup}
-            layerMode={layerMode}
-            onClose={dismissPreview}
-            onInsetChange={setMobileCardInset}
-          />
+        {mobileWeb ? preview : preview && previewGroup && desktopMap && mapboxRef.current ? (
+          <DesktopMapPinPopup
+            map={desktopMap}
+            gl={mapboxRef.current}
+            group={previewGroup}
+            side={desktopPopupSide}
+          >
+            {preview}
+          </DesktopMapPinPopup>
         ) : null}
         {layerMode && active && mapReady && groups.length > 0 ? (
           <label className="studently-map-pin-keyboard">
@@ -1677,7 +1477,7 @@ export function ListingBrowseMap({
             }}>
               <option value="">Choose a listing on the map</option>
               {groups.map((group) => <option key={group.id} value={group.id}>
-                {group.listings[0]?.title ?? "Listing"} — {shortPriceLabel(group.displayPriceUsd)} · {group.count} listing{group.count === 1 ? "" : "s"}
+                {group.isFeatured ? "Featured: " : ""}{group.listings[0]?.title ?? "Listing"} — {mapPinPriceLabel(group)}
               </option>)}
             </select>
           </label>

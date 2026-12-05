@@ -45,7 +45,7 @@ export function buildPinClusterIndex(groups: MapPinGroup[]): PinClusterIndex {
   });
 
   index.load(
-    groups.map((group) => ({
+    groups.filter((group) => !group.isFeatured).map((group) => ({
       type: "Feature" as const,
       properties: {
         groupId: group.id,

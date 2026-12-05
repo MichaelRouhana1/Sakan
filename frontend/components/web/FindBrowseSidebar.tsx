@@ -18,17 +18,11 @@ import {
   createStudentlyPreviewMap,
   destroyStudentlyMap,
   loadMapbox,
-  makeMarker,
-  pricePinHtml,
-  type MapboxGL,
   type MapboxMap,
-  type Marker,
 } from "@/lib/studentlyMapbox.web";
 import type { Listing } from "@/types/listing";
 import { groupListingsByPlace } from "@/lib/mapPinGroups";
-import { getWebMapPinRendererSelection, markWebMapPinRenderer } from "@/lib/webMapPinRenderer.web";
-import { WebMapLayerRenderer } from "@/lib/webMapLayers.web";
-import { webMapDisplayGroups } from "@/lib/webMapDisplayGroups.web";
+import { markWebMapPinRenderer } from "@/lib/webMapPinRenderer.web";
 import { useStableWebMapListings } from "@/lib/webMapData.web";
 
 const BEIRUT = { lat: 33.8938, lng: 35.5018 };
@@ -76,42 +70,30 @@ type Props = {
   listings?: Listing[];
 };
 
-type PreviewPin = { lat: number; lng: number; label: string };
-
-function shortPrice(amount: number): string {
-  return `$${amount.toLocaleString("en-US")}`;
-}
-
 function groupsFromListings(listings: Listing[]) {
   return groupListingsByPlace(listings.filter(
     (item): item is Listing & { lat: number; lng: number } => item.lat != null && item.lng != null,
   )).slice(0, 8);
 }
 
-/** Live Standard-style preview — same chrome as browse map, no nav. */
+/** Live Standard-style preview — same chrome as browse map, no nav, no pins. */
 function MapPreviewBackdrop({ listings }: { listings: Listing[] }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapboxMap | null>(null);
-  const glRef = useRef<MapboxGL | null>(null);
-  const markersRef = useRef<Marker[]>([]);
-  const layerRef = useRef<WebMapLayerRenderer | null>(null);
   const fittedBoundsRef = useRef<string | null>(null);
-  const layerMode = useMemo(() => getWebMapPinRendererSelection().renderer === "layers", []);
   const [ready, setReady] = useState(false);
 
   const stableListings = useStableWebMapListings(listings);
-  const groups = useMemo(() => {
+  const bounds = useMemo<[number, number, number, number] | null>(() => {
     const places = groupsFromListings(stableListings);
-    return layerMode ? webMapDisplayGroups(places) : places;
-  }, [stableListings, layerMode]);
-  const pins = useMemo<PreviewPin[]>(() => groups.map(group => ({
-    lat: group.lat, lng: group.lng,
-    label: `${shortPrice(group.displayPriceUsd)} · ${group.count}`,
-  })), [groups]);
-  const bounds = useMemo<[number, number, number, number] | null>(() => pins.length ? [
-    Math.min(...pins.map(pin => pin.lng)), Math.min(...pins.map(pin => pin.lat)),
-    Math.max(...pins.map(pin => pin.lng)), Math.max(...pins.map(pin => pin.lat)),
-  ] : null, [pins]);
+    if (!places.length) return null;
+    return [
+      Math.min(...places.map((place) => place.lng)),
+      Math.min(...places.map((place) => place.lat)),
+      Math.max(...places.map((place) => place.lng)),
+      Math.max(...places.map((place) => place.lat)),
+    ];
+  }, [stableListings]);
   const boundsKey = JSON.stringify(bounds);
 
   useEffect(() => {
@@ -126,10 +108,8 @@ function MapPreviewBackdrop({ listings }: { listings: Listing[] }) {
         if (cancelled || !hostRef.current) return;
         const map = createStudentlyPreviewMap(gl, hostRef.current, BEIRUT, 13.2);
         if (!map) return;
-        glRef.current = gl;
         mapRef.current = map;
         fittedBoundsRef.current = null;
-        if (layerMode) layerRef.current = new WebMapLayerRenderer(map, { cluster: false, alwaysShowCount: true });
         if (!cancelled) setReady(true);
       } catch {
         // Wash background remains if Mapbox fails.
@@ -139,30 +119,10 @@ function MapPreviewBackdrop({ listings }: { listings: Listing[] }) {
     return () => {
       cancelled = true;
       setReady(false);
-      for (const marker of markersRef.current) marker.remove();
-      markersRef.current = [];
-      layerRef.current?.destroy();
-      layerRef.current = null;
       destroyStudentlyMap(mapRef.current);
       mapRef.current = null;
-      glRef.current = null;
     };
   }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    const gl = glRef.current;
-    if (!ready || !map || !gl) return;
-
-    for (const marker of markersRef.current) marker.remove();
-    layerRef.current?.updateGroups(groups);
-    markersRef.current = layerMode ? [] : pins.map((pin) =>
-      makeMarker(gl, pricePinHtml(pin.label, false), pin, {
-        inert: true,
-      }).addTo(map),
-    );
-
-  }, [pins, groups, ready, layerMode]);
 
   useEffect(() => {
     const map = mapRef.current;

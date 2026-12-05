@@ -18,6 +18,7 @@ type Props = {
   /** Full-height split pane (map mode), not a fixed sidebar card. */
   fullHeight?: boolean;
   hoveredListingId?: string | null;
+  onSelectedListingChange?: (id: string | null) => void;
   hoverFlyListingId?: string | null;
   onHoverFlyComplete?: () => void;
   focusCampusSlug?: string | null;
@@ -37,6 +38,7 @@ export function FindMapPane({
   onClose,
   fullHeight = false,
   hoveredListingId = null,
+  onSelectedListingChange,
   hoverFlyListingId = null,
   onHoverFlyComplete,
   focusCampusSlug = null,
@@ -105,6 +107,7 @@ export function FindMapPane({
           mapLocationKey={mapLocationKey}
           fillContainer={fullHeight}
           hoveredListingId={hoveredListingId}
+          onSelectedListingChange={onSelectedListingChange}
           hoverFlyListingId={hoverFlyListingId}
           onHoverFlyComplete={onHoverFlyComplete}
           focusCampusSlug={focusCampusSlug}
