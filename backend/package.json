@@ -44,7 +44,9 @@
     "db:search:osm-apply": "node --import tsx ops/search/apply-osm.mjs",
     "db:locations:fetch": "node ops/locations/fetch-datasets.mjs",
     "db:locations:import": "node ops/locations/import-gazetteer.mjs",
-    "dev:feature": "node scripts/dev-feature-listing.mjs"
+    "dev:feature": "node scripts/dev-feature-listing.mjs",
+    "test:security": "node --import tsx --test tests/security-unit.test.ts",
+    "security:check": "node scripts/security-check.mjs"
   },
   "engines": {
     "node": ">=20"
