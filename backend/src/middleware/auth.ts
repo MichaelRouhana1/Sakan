@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { verifyToken } from "@clerk/backend";
 import type { NextFunction, Request, Response } from "express";
 import { isUsableClerkSecret, loadEnv } from "../config/env.js";
@@ -34,10 +35,31 @@ function bearerToken(req: Request): string | null {
   return token || null;
 }
 
+const DISALLOWED_PLACEHOLDER_ADMIN_KEYS = new Set([
+  "change-me-admin-key",
+  "changeme",
+  "admin",
+  "secret",
+]);
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const hashA = createHash("sha256").update(a, "utf8").digest();
+  const hashB = createHash("sha256").update(b, "utf8").digest();
+  return timingSafeEqual(hashA, hashB);
+}
+
 function adminApiKeyValid(req: Request): boolean {
   const key = req.header("x-admin-key");
-  const expected = loadEnv().ADMIN_API_KEY;
-  return Boolean(expected && key && key === expected);
+  if (!key) return false;
+  const expected = process.env.ADMIN_API_KEY?.trim();
+  if (!expected) return false;
+  if (
+    process.env.NODE_ENV === "production" &&
+    (expected.length < 24 || DISALLOWED_PLACEHOLDER_ADMIN_KEYS.has(expected.toLowerCase()))
+  ) {
+    return false;
+  }
+  return constantTimeEquals(key, expected);
 }
 
 function parseAdminClerkIds(raw: string | undefined): string[] {
@@ -48,7 +70,7 @@ function parseAdminClerkIds(raw: string | undefined): string[] {
     .filter(Boolean);
 }
 
-async function isStaffAdmin(clerkId: string): Promise<boolean> {
+export async function isStaffAdmin(clerkId: string): Promise<boolean> {
   const allow = parseAdminClerkIds(loadEnv().ADMIN_CLERK_IDS);
   if (allow.includes(clerkId)) return true;
 
@@ -80,7 +102,7 @@ async function resolveAuthUser(req: Request): Promise<AuthUser | null> {
   if (!isUsableClerkSecret(env.CLERK_SECRET_KEY)) {
     throw new AppError(
       500,
-      "CLERK_SECRET_KEY is not configured. Paste the real sk_test_ key from the Clerk Dashboard into backend/.env",
+      "Authentication service is not configured",
       "AUTH_MISCONFIGURED",
     );
   }
@@ -94,9 +116,9 @@ async function resolveAuthUser(req: Request): Promise<AuthUser | null> {
     if (!sub) return null;
     clerkUserId = sub;
   } catch (err) {
-    const detail = err instanceof Error ? err.message : "Token verification failed";
-    console.error("Clerk token rejected:", detail);
     if (env.NODE_ENV !== "production") {
+      const detail = err instanceof Error ? err.message : "Token verification failed";
+      console.error("Clerk token rejected:", detail);
       throw new UnauthorizedError(detail);
     }
     return null;
@@ -108,9 +130,13 @@ async function resolveAuthUser(req: Request): Promise<AuthUser | null> {
     const primaryEmail = clerkUser.emailAddresses.find(
       (entry) => entry.id === clerkUser.primaryEmailAddressId,
     );
+    const verifiedEmail =
+      primaryEmail && primaryEmail.verification?.status === "verified"
+        ? primaryEmail.emailAddress
+        : null;
     user = await usersRepository.provisionFromClerk({
       clerkId: clerkUserId,
-      email: primaryEmail?.emailAddress ?? null,
+      email: verifiedEmail,
       firstName: clerkUser.firstName,
       lastName: clerkUser.lastName,
     });
@@ -155,11 +181,42 @@ export async function optionalAuth(
   }
 }
 
+export function isLoopbackIp(raw: string | undefined | null): boolean {
+  if (!raw) return false;
+  const ip = raw.trim().replace(/^::ffff:/i, "");
+  return ip === "127.0.0.1" || ip === "::1";
+}
+
 /**
- * Admin: Clerk staff JWT (allowlist or publicMetadata.studentlyAdmin) or x-admin-key.
+ * Open dev admin is enabled ONLY when ALL three conditions hold:
+ * 1. NODE_ENV === "development" (production ignores the flag completely)
+ * 2. ADMIN_OPEN_IN_DEV is "true" (or "1")
+ * 3. Request originates from localhost / loopback (127.0.0.1 or ::1),
+ *    checking both Express's resolved `req.ip` (which reflects X-Forwarded-For
+ *    when TRUST_PROXY is set) and the TCP peer address.
+ */
+export function isOpenDevAdminRequest(
+  req: Pick<Request, "ip" | "socket">,
+  rawEnv: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const nodeEnv = rawEnv.NODE_ENV ?? "development";
+  if (nodeEnv !== "development") return false;
+  const openFlag =
+    rawEnv.ADMIN_OPEN_IN_DEV === "true" || rawEnv.ADMIN_OPEN_IN_DEV === "1";
+  if (!openFlag) return false;
+  if (!isLoopbackIp(req.ip)) return false;
+  const peer = req.socket?.remoteAddress;
+  if (peer && !isLoopbackIp(peer)) return false;
+  return true;
+}
+
+/**
+ * Admin: Clerk staff JWT (allowlist or publicMetadata.studentlyAdmin) or timing-safe x-admin-key.
  * If both sent, staff Clerk identity wins for audit.
  *
- * Auth is deferred until ADMIN_AUTH_REQUIRED=true (default on only in production).
+ * Open without auth ONLY when NODE_ENV=development, ADMIN_OPEN_IN_DEV=true,
+ * and the request comes from localhost/loopback. Production always enforces
+ * staff admin auth and ignores ADMIN_OPEN_IN_DEV completely.
  */
 export async function requireAdmin(
   req: Request,
@@ -167,13 +224,8 @@ export async function requireAdmin(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const env = loadEnv();
-    const enforceAuth =
-      env.ADMIN_AUTH_REQUIRED === true ||
-      (env.ADMIN_AUTH_REQUIRED !== false && env.NODE_ENV === "production");
-
-    if (!enforceAuth) {
-      const user = await resolveAuthUser(req);
+    if (isOpenDevAdminRequest(req)) {
+      const user = await resolveAuthUser(req).catch(() => null);
       if (user) {
         req.user = user;
         req.admin = {

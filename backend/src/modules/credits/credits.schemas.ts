@@ -17,9 +17,9 @@ export const createPurchaseSchema = z.object({
 export type CreatePurchaseInput = z.infer<typeof createPurchaseSchema>;
 
 export const mockCompleteSchema = z.object({
-  referenceId: z.string().min(1),
+  referenceId: z.string().min(1).max(64),
   outcome: z.enum(["success", "failed"]),
   returnTo: creditReturnToSchema.optional(),
-});
+}).strict();
 
 export type MockCompleteInput = z.infer<typeof mockCompleteSchema>;

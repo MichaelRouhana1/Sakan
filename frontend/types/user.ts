@@ -27,6 +27,8 @@ export type User = {
   campusId?: string | null;
   campus?: UserCampus | null;
   role: UserRole;
+  /** Server-computed staff flag from GET /api/users/me; read-only. */
+  isAdmin?: boolean;
   postCredits: number;
   boostCredits: number;
   freeCreditClaimed: boolean;

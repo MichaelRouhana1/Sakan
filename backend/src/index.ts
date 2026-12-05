@@ -12,6 +12,16 @@ const app = createApp();
 const server = app.listen({ port: env.PORT, host: "0.0.0.0", exclusive: true }, () => {
   console.log(`API listening on http://0.0.0.0:${env.PORT}`);
   console.log(`Whish Pay: ${resolveWhishMode(env)}`);
+  if (env.NODE_ENV === "development" && env.ADMIN_OPEN_IN_DEV) {
+    console.warn(
+      "[SECURITY WARNING] ADMIN_OPEN_IN_DEV=true — /api/admin/* is open WITHOUT sign-in for localhost/loopback requests only (NODE_ENV=development). Production ignores this flag and refuses to start if set.",
+    );
+  }
+  if (env.NODE_ENV === "production" && !env.TRUST_PROXY) {
+    console.warn(
+      "[SECURITY WARNING] TRUST_PROXY is unset in production — rate limits and loopback checks will see the reverse proxy's IP instead of each user's IP. Set TRUST_PROXY=1 (or your exact proxy hop count) behind nginx/Caddy.",
+    );
+  }
   if (env.PUBLIC_BASE_URL) {
     console.log(`Public photo base: ${env.PUBLIC_BASE_URL}`);
   } else {

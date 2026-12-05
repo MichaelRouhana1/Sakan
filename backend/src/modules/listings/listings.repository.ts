@@ -394,9 +394,24 @@ export class ListingsRepository {
 
   /** Public siblings are explicit place members, never proximity matches. */
   async findNearbyActive(listingId: string) {
-    const [origin] = await db.select({ placeId: listings.placeId }).from(listings)
-      .where(eq(listings.id, listingId)).limit(1);
-    if (!origin) return null;
+    const [origin] = await db
+      .select({
+        placeId: listingResolved.placeId,
+        status: listingResolved.status,
+        hiddenReason: listingResolved.hiddenReason,
+        expiresAt: listingResolved.expiresAt,
+      })
+      .from(listingResolved)
+      .where(eq(listingResolved.id, listingId))
+      .limit(1);
+    if (
+      !origin ||
+      origin.status !== "active" ||
+      origin.hiddenReason ||
+      (origin.expiresAt && new Date(origin.expiresAt).getTime() <= Date.now())
+    ) {
+      return null;
+    }
     const rows = await db.select(listingPublicColumns).from(listingResolved).where(and(
       eq(listingResolved.placeId, origin.placeId), ne(listingResolved.id, listingId),
       eq(listingResolved.status, "active"), ne(listingResolved.availability, "rented"),
@@ -430,8 +445,7 @@ export class ListingsRepository {
 
     if (!sourceRow) return null;
     if (
-      sourceRow.status === "archived" ||
-      sourceRow.status === "removed" ||
+      sourceRow.status !== "active" ||
       sourceRow.hidden ||
       sourceRow.hiddenReason ||
       (sourceRow.expiresAt && new Date(sourceRow.expiresAt).getTime() <= Date.now())

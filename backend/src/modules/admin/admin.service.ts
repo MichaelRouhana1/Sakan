@@ -415,7 +415,7 @@ export class AdminService {
       .from(listingResolved)
       .innerJoin(users, eq(listingResolved.posterId, users.id))
       .where(filters.length ? and(...filters) : undefined)
-      .orderBy(desc(listings.createdAt))
+      .orderBy(desc(listingResolved.createdAt))
       .limit(50);
 
     const ids = rows.map((r) => r.id);

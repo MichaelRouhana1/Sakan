@@ -1,30 +1,43 @@
 import { z } from "zod";
 
-export const updateRoleSchema = z.object({
-  role: z.enum(["renter", "poster"]),
-});
+export const updateRoleSchema = z
+  .object({
+    role: z.enum(["renter", "poster"]),
+  })
+  .strict();
 
-export const setGenderSchema = z.object({
-  gender: z.enum(["male", "female"]),
-});
+export const setGenderSchema = z
+  .object({
+    gender: z.enum(["male", "female"]),
+  })
+  .strict();
 
-export const setCampusSchema = z.object({
-  campusId: z.string().uuid("Select your campus"),
-});
+export const setCampusSchema = z
+  .object({
+    campusId: z.string().uuid("Select your campus"),
+  })
+  .strict();
 
-export const pushTokenSchema = z.object({
-  token: z
-    .string()
-    .trim()
-    .min(20)
-    .max(512)
-    .regex(/^Expo(nent)?PushToken\[[^\]]+\]$/, "Invalid Expo push token"),
-  platform: z.enum(["ios", "android"]),
-});
+export const syncIdentityBodySchema = z.preprocess(
+  (value) => (value == null ? {} : value),
+  z.object({}).strict(),
+);
+
+export const pushTokenSchema = z
+  .object({
+    token: z
+      .string()
+      .trim()
+      .min(20)
+      .max(512)
+      .regex(/^Expo(nent)?PushToken\[[^\]]+\]$/, "Invalid Expo push token"),
+    platform: z.enum(["ios", "android"]),
+  })
+  .strict();
 
 export const removePushTokenSchema = z.union([
-  z.object({ token: z.string().trim().min(20).max(512) }),
-  z.object({ all: z.literal(true) }),
+  z.object({ token: z.string().trim().min(20).max(512) }).strict(),
+  z.object({ all: z.literal(true) }).strict(),
 ]);
 
 export const notificationPreferencesSchema = z
@@ -32,6 +45,7 @@ export const notificationPreferencesSchema = z
     expiryPushEnabled: z.boolean().optional(),
     expiryEmailEnabled: z.boolean().optional(),
   })
+  .strict()
   .refine((value) => Object.keys(value).length > 0, "No preferences supplied");
 
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;

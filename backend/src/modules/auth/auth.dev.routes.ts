@@ -1,11 +1,14 @@
 import { Router } from "express";
+import { z } from "zod";
 import { getClerkClient } from "../../lib/clerk.js";
 import { ForbiddenError, ValidationError } from "../../lib/errors.js";
 import { loadEnv } from "../../config/env.js";
+import { authDevRateLimit } from "../../middleware/rate-limit.js";
 
 function passwordMeetsPolicy(password: string): boolean {
   return (
     password.length >= 8 &&
+    password.length <= 128 &&
     /[a-z]/.test(password) &&
     /[A-Z]/.test(password) &&
     /\d/.test(password) &&
@@ -13,22 +16,41 @@ function passwordMeetsPolicy(password: string): boolean {
   );
 }
 
+function isLoopbackIp(raw: string | undefined): boolean {
+  if (!raw) return false;
+  const ip = raw.replace(/^::ffff:/, "").trim();
+  return ip === "127.0.0.1" || ip === "::1";
+}
+
+const devSetPasswordSchema = z
+  .object({
+    email: z.string().trim().email().max(254),
+    password: z.string().min(8).max(128),
+  })
+  .strict();
+
 export const authDevRouter = Router();
 
 /** Dev-only: Clerk dashboard min_length is 15; our UI is 8. Skip Clerk length check. */
-authDevRouter.post("/dev-set-password", async (req, res, next) => {
+authDevRouter.post("/dev-set-password", authDevRateLimit, async (req, res, next) => {
   try {
-    if (loadEnv().NODE_ENV === "production") {
+    const env = loadEnv();
+    if (env.NODE_ENV !== "development") {
       throw new ForbiddenError();
     }
-    const email =
-      typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
-    const password = typeof req.body?.password === "string" ? req.body.password : "";
-    if (!email || !passwordMeetsPolicy(password)) {
+    if (!isLoopbackIp(req.ip || req.socket?.remoteAddress)) {
+      throw new ForbiddenError("Dev auth helper is restricted to localhost");
+    }
+
+    const parsed = devSetPasswordSchema.safeParse(req.body);
+    if (!parsed.success || !passwordMeetsPolicy(parsed.data.password)) {
       throw new ValidationError(
         "Use 8+ characters with upper, lower, number, and a special character.",
       );
     }
+
+    const email = parsed.data.email.toLowerCase();
+    const password = parsed.data.password;
 
     const clerk = getClerkClient();
     const { data } = await clerk.users.getUserList({

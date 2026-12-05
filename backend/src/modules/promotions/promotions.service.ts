@@ -252,6 +252,8 @@ export async function campaignAction(ownerId:string,id:string,action:string,enab
   });
 }
 export async function listPromotions(ownerId:string,listingId:string) {
+  const owned=await db.execute(sql`SELECT id FROM listings WHERE id=${listingId}::uuid AND poster_id=${ownerId}::uuid LIMIT 1`);
+  if(!owned[0]) throw new NotFoundError('Listing not found');
   const rows=await db.execute(sql`SELECT * FROM promotion_campaigns WHERE owner_id=${ownerId}::uuid AND listing_id_snapshot=${listingId}::uuid ORDER BY created_at DESC`);
   return Promise.all(rows.map(row=>campaignDto(row)));
 }

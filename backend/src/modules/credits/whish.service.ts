@@ -11,10 +11,10 @@ function stripSlash(url: string) {
 }
 
 export function resolveWhishMode(env: Env = loadEnv()): WhishResolvedMode {
+  if (env.NODE_ENV === "production") return "live";
   if (env.WHISH_MODE === "mock") return "mock";
   if (env.WHISH_MODE === "live") return "live";
   if (env.WHISH_CHANNEL && env.WHISH_SECRET) return "live";
-  if (env.NODE_ENV === "production") return "live";
   return "mock";
 }
 

@@ -18,7 +18,10 @@ import {
   updateListingSchema,
 } from "./listings.schemas.js";
 import { listingPhotoUpload } from "./photos.storage.js";
-import { walkingRouteRateLimit } from "../../middleware/rate-limit.js";
+import {
+  photoUploadRateLimit,
+  walkingRouteRateLimit,
+} from "../../middleware/rate-limit.js";
 import { walkingRoutesController } from "../walking-routes/walking-routes.controller.js";
 import { copySuggestRouter } from "./copy-suggest.routes.js";
 import {
@@ -108,6 +111,7 @@ listingsRouter.get("/batch", (req, res, next) =>
 listingsRouter.post(
   "/photos",
   requireAuth,
+  photoUploadRateLimit,
   listingPhotoUpload.array("photos", 15),
   (req, res, next) => listingsController.uploadPhotos(req, res, next),
 );
@@ -162,7 +166,7 @@ listingsRouter.post(
   (req, res, next) => listingsController.renew(req, res, next),
 );
 
-listingsRouter.get("/:id", (req, res, next) =>
+listingsRouter.get("/:id", optionalAuth, (req, res, next) =>
   listingsController.getById(req, res, next),
 );
 

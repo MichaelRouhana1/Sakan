@@ -710,9 +710,11 @@ export const updateListingSchema = createListingSchema.transform(
   ({ publishNow: _publishNow, ...rest }) => rest,
 );
 
-export const setListingAvailabilitySchema = z.object({
-  availability: z.enum(["available", "pending", "rented"]),
-});
+export const setListingAvailabilitySchema = z
+  .object({
+    availability: z.enum(["available", "pending", "rented"]),
+  })
+  .strict();
 
 export type CreateListingInput = z.infer<typeof createListingSchema>;
 export type UpdateListingInput = z.infer<typeof updateListingSchema>;

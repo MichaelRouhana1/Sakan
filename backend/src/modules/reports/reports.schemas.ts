@@ -6,10 +6,12 @@ export const reportReasonSchema = z.enum([
   "already_rented",
 ]);
 
-export const createReportSchema = z.object({
-  listingId: z.string().uuid(),
-  reason: reportReasonSchema,
-});
+export const createReportSchema = z
+  .object({
+    listingId: z.string().uuid(),
+    reason: reportReasonSchema,
+  })
+  .strict();
 
 export type CreateReportInput = z.infer<typeof createReportSchema>;
 export type ReportReason = z.infer<typeof reportReasonSchema>;

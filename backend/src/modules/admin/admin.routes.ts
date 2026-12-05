@@ -1,6 +1,6 @@
 import { adminListingsRouter } from './admin-listings.routes.js';
 import { Router } from "express";
-import { requireAdmin } from "../../middleware/auth.js";
+import { isOpenDevAdminRequest, requireAdmin } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { adminController } from "./admin.controller.js";
 import {
@@ -12,6 +12,16 @@ import {
 } from "./admin.schemas.js";
 
 export const adminRouter = Router();
+
+/**
+ * Unauthenticated capability probe used only by the dev frontend guard.
+ * Returns `{ open: true }` strictly when NODE_ENV=development,
+ * ADMIN_OPEN_IN_DEV=true, and the request is from localhost/loopback.
+ */
+adminRouter.get("/access", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ open: isOpenDevAdminRequest(req) });
+});
 
 adminRouter.use(requireAdmin);
 adminRouter.use('/inventory/listings',adminListingsRouter);

@@ -17,7 +17,7 @@ const envSchema = z.object({
   ADMIN_CLERK_IDS: z.string().optional(),
   /**
    * When true, /api/admin requires staff Clerk id or x-admin-key.
-   * Unset: off in development, on in production. Set false to keep the desk open.
+   * Always enforced unless ADMIN_OPEN_IN_DEV=true on localhost in development.
    */
   ADMIN_AUTH_REQUIRED: z
     .enum(["true", "false", "1", "0"])
@@ -26,6 +26,17 @@ const envSchema = z.object({
       if (v == null) return undefined;
       return v === "true" || v === "1";
     }),
+  /**
+   * Local dev escape hatch ONLY: when true with NODE_ENV=development, allows
+   * localhost/loopback requests to /api/admin/* without signing in.
+   * Production ignores this flag and refuses to start if set to true.
+   */
+  ADMIN_OPEN_IN_DEV: z
+    .enum(["true", "false", "1", "0"])
+    .optional()
+    .transform((v) => v === "true" || v === "1"),
+  /** Comma-separated allowed browser origins for CORS (e.g. https://studently.app). */
+  CORS_ORIGINS: z.string().optional(),
   /**
    * Public origin used in uploaded photo URLs (must be reachable from phones).
    * Example: http://192.168.10.249:3001
@@ -130,6 +141,16 @@ export function loadEnv(raw: NodeJS.ProcessEnv = process.env): Env {
   if (env.NODE_ENV === "production" && !isUsableClerkSecret(env.CLERK_SECRET_KEY)) {
     throw new Error(
       "Invalid environment: CLERK_SECRET_KEY is required in production",
+    );
+  }
+  if (env.NODE_ENV === "production" && env.WHISH_MODE === "mock") {
+    throw new Error(
+      "Invalid environment: WHISH_MODE=mock is not permitted in production",
+    );
+  }
+  if (env.NODE_ENV === "production" && env.ADMIN_OPEN_IN_DEV) {
+    throw new Error(
+      "Invalid environment: ADMIN_OPEN_IN_DEV=true is forbidden in production",
     );
   }
   return env;

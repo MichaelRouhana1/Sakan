@@ -124,13 +124,22 @@ export class ListingsService {
     );
   }
 
-  async getById(id: string) {
+  async getById(id: string, viewerId?: string) {
     const listing = await listingsRepository.findById(id);
     if (!listing) {
       throw new NotFoundError("Listing not found");
     }
     const status = String((listing as { status?: string }).status ?? "");
-    if (status === "archived" || status === "removed" || listing.hiddenReason) {
+    const isOwner = Boolean(
+      viewerId && String((listing as { posterId?: string }).posterId ?? "") === viewerId,
+    );
+    if (status === "draft") {
+      if (!isOwner) {
+        throw new NotFoundError("Listing not found");
+      }
+      return listing;
+    }
+    if (status !== "active" || listing.hiddenReason) {
       throw new NotFoundError("Listing not found");
     }
     const expiresAt = (listing as { expiresAt?: Date | string | null }).expiresAt;

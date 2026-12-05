@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextFunction, Request, Response } from "express";
 import { getServiceStatus } from "../config/env.js";
 
@@ -6,13 +7,26 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const DEFAULT_MAINTENANCE_MESSAGE =
   "Studently is down for maintenance right now. Browsing works, but changes are paused.";
 
+function normalizeApiSubpath(rawPath: string): string {
+  let decoded = rawPath;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    // Malformed percent-encoding is treated as non-exempt.
+    return "";
+  }
+  if (decoded.includes("\0") || decoded.includes("\\")) return "";
+  return path.posix.normalize(decoded).toLowerCase();
+}
+
 /**
  * Paths under `/api` that stay open during maintenance:
  * - Clerk / dev auth flows (`/api/auth/*`)
  * - Provider & Clerk webhooks (`/api/webhooks/*`, `/api/credits/whish/callback/*`)
  */
-function isMaintenanceExemptPath(path: string): boolean {
-  const normalized = path.toLowerCase();
+export function isMaintenanceExemptPath(rawPath: string): boolean {
+  const normalized = normalizeApiSubpath(rawPath);
+  if (!normalized) return false;
   if (normalized === "/auth" || normalized.startsWith("/auth/")) return true;
   if (normalized === "/webhooks" || normalized.startsWith("/webhooks/")) return true;
   if (normalized.startsWith("/credits/whish/callback/")) return true;
@@ -42,7 +56,13 @@ export function maintenanceGuard(
     return;
   }
 
-  const isWrite = WRITE_METHODS.has(req.method.toUpperCase());
+  const method = req.method.toUpperCase();
+  const override = (
+    req.header("x-http-method-override") ??
+    req.header("x-method-override") ??
+    ""
+  ).toUpperCase();
+  const isWrite = WRITE_METHODS.has(method) || WRITE_METHODS.has(override);
 
   if (!isWrite) {
     next();

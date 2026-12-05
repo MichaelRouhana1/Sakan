@@ -55,6 +55,7 @@ export const createScheduleSchema = z
     institutionId: z.string().uuid().nullable().optional(),
     setActive: z.boolean().optional().default(true),
   })
+  .strict()
   .refine(
     (data) =>
       !data.startsOn || !data.endsOn || data.endsOn >= data.startsOn,
@@ -71,6 +72,7 @@ export const updateScheduleSchema = z
     endsOn: optionalIsoDate,
     isActive: z.boolean().optional(),
   })
+  .strict()
   .refine(
     (data) =>
       data.label !== undefined ||
@@ -96,24 +98,27 @@ export const meetingInputSchema = z
     room: nullableTrimmed(120),
     meetingType: z.enum(SCHEDULE_MEETING_TYPES).optional().default("lecture"),
   })
+  .strict()
   .refine((m) => m.endMinute > m.startMinute, {
     message: "End time must be after start time",
     path: ["endMinute"],
   });
 
-export const createCourseSchema = z.object({
-  code: z.string().trim().min(1, "Course code is required").max(32),
-  name: z.string().trim().min(1, "Course name is required").max(160),
-  section: nullableTrimmed(32),
-  instructor: nullableTrimmed(120),
-  room: nullableTrimmed(120),
-  credits: z.number().int().min(0).max(12).nullable().optional(),
-  colorToken: z.enum(SCHEDULE_COLOR_TOKENS).optional(),
-  meetings: z
-    .array(meetingInputSchema)
-    .min(1, "Add at least one weekly meeting time")
-    .max(18, "At most 18 meeting times per course"),
-});
+export const createCourseSchema = z
+  .object({
+    code: z.string().trim().min(1, "Course code is required").max(32),
+    name: z.string().trim().min(1, "Course name is required").max(160),
+    section: nullableTrimmed(32),
+    instructor: nullableTrimmed(120),
+    room: nullableTrimmed(120),
+    credits: z.number().int().min(0).max(12).nullable().optional(),
+    colorToken: z.enum(SCHEDULE_COLOR_TOKENS).optional(),
+    meetings: z
+      .array(meetingInputSchema)
+      .min(1, "Add at least one weekly meeting time")
+      .max(18, "At most 18 meeting times per course"),
+  })
+  .strict();
 
 export const updateCourseSchema = z
   .object({
@@ -130,6 +135,7 @@ export const updateCourseSchema = z
       .max(18, "At most 18 meeting times per course")
       .optional(),
   })
+  .strict()
   .refine(
     (data) =>
       data.code !== undefined ||

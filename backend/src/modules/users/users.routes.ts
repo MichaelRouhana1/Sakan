@@ -5,6 +5,7 @@ import { usersController } from "./users.controller.js";
 import {
   setCampusSchema,
   setGenderSchema,
+  syncIdentityBodySchema,
   updateRoleSchema,
   pushTokenSchema,
   removePushTokenSchema,
@@ -35,8 +36,11 @@ usersRouter.patch("/me/campus", requireAuth, validate(setCampusSchema), (req, re
   usersController.setCampus(req, res, next),
 );
 
-usersRouter.patch("/me/identity", requireAuth, (req, res, next) =>
-  usersController.syncIdentity(req, res, next),
+usersRouter.patch(
+  "/me/identity",
+  requireAuth,
+  validate(syncIdentityBodySchema),
+  (req, res, next) => usersController.syncIdentity(req, res, next),
 );
 
 usersRouter.get("/me/notification-preferences", requireAuth, (req, res, next) =>

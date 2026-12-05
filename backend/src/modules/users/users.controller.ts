@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
+import { isStaffAdmin } from "../../middleware/auth.js";
 import { usersService } from "./users.service.js";
 import type {
   SetCampusInput,
@@ -12,8 +13,11 @@ import type {
 export class UsersController {
   async me(req: Request, res: Response, next: NextFunction) {
     try {
-      const user = await usersService.getById(req.user!.id);
-      res.json({ data: user });
+      const [user, isAdmin] = await Promise.all([
+        usersService.getById(req.user!.id),
+        isStaffAdmin(req.user!.clerkId),
+      ]);
+      res.json({ data: { ...user, isAdmin } });
     } catch (err) {
       next(err);
     }
