@@ -82,3 +82,6 @@ __pycache__/
 
 # Generated working artifacts stay local.
 artifacts/
+.taste-skill/
+.jury/
+/Microsoft/
