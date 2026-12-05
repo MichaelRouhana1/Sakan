@@ -32,13 +32,22 @@ const POPOVER_CSS = `
   animation: skUtilPopBelow 140ms cubic-bezier(0.16, 1, 0.3, 1);
   transform-origin: top left;
 }
-.sk-util-info-btn:focus-visible {
+.sk-util-info-btn:focus-visible,
+.sk-util-row-btn:focus-visible {
   outline: 2px solid var(--sk-primary, #EA3F4A);
   outline-offset: 2px;
 }
+@keyframes skUtilDrawerIn {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.sk-util-drawer {
+  animation: skUtilDrawerIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
 @media (prefers-reduced-motion: reduce) {
   .sk-util-pop-above,
-  .sk-util-pop-below { animation: none; }
+  .sk-util-pop-below,
+  .sk-util-drawer { animation: none; }
 }
 `;
 
@@ -357,7 +366,7 @@ export function MobileUtilityInfoButton({
   );
 }
 
-/** Clean inline detail tray shown inside a mobile utility card when its info icon is tapped. */
+/** Clean inline detail tray shown below an expanded mobile utility row. */
 export function MobileUtilityDetailsPanel({
   items,
   open,
@@ -365,14 +374,23 @@ export function MobileUtilityDetailsPanel({
 }: Omit<MobileDisclosureProps, "title" | "onToggle">) {
   const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
+
+  useEffect(() => {
+    ensurePopoverCss();
+  }, []);
+
   if (!open || !items.length) return null;
 
   return (
-    <View testID={testID} style={styles.mobilePanel}>
+    <View
+      testID={testID}
+      style={styles.mobilePanel}
+      {...(Platform.OS === "web" ? ({ className: "sk-util-drawer" } as object) : {})}
+    >
       {items.map((item) => (
         <View key={`${item.label}-${item.value}`} style={styles.mobileRow}>
           {items.length > 1 ? (
-            <LText variant="label" tone="faint" style={styles.mobileItemLabel}>
+            <LText variant="label" tone="muted" style={styles.mobileItemLabel}>
               {item.label}
             </LText>
           ) : null}
@@ -418,23 +436,28 @@ const baseStyles = StyleSheet.create({
     backgroundColor: "rgba(26, 26, 26, 0.07)",
   },
   mobilePanel: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(15, 23, 42, 0.08)",
-    gap: 6,
+    marginLeft: 48,
+    marginTop: -2,
+    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: "#F6F7F8",
+    gap: 8,
   },
   mobileRow: {
-    gap: 1,
+    gap: 2,
   },
   mobileItemLabel: {
-    fontSize: 10,
+    fontSize: 10.5,
     lineHeight: 14,
-    letterSpacing: 0.5,
+    letterSpacing: 0.45,
+    color: Studently.color.inkMuted,
   },
   mobileItemValue: {
     fontSize: 13,
     lineHeight: 18,
+    fontFamily: Studently.type.bodyMedium,
     color: Studently.color.ink,
   },
 });

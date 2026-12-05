@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { LText } from "@/components/lister/Typography";
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
 import { ListingListRatingDisplay } from "@/components/listings/ListingRatingBadge";
@@ -10,10 +10,7 @@ import {
   UtilityBillingTag,
   UtilityOtherCostsRow,
 } from "@/components/listings/detail/UtilityBillingTag";
-import {
-  MobileUtilityDetailsPanel,
-  MobileUtilityInfoButton,
-} from "@/components/listings/detail/UtilityInfoPopover";
+import { MobileUtilityDetailsPanel } from "@/components/listings/detail/UtilityInfoPopover";
 import { UtilityBadges } from "@/components/listings/UtilityBadges";
 import { Studently } from "@/constants/theme";
 import { formatFreshUsd } from "@/lib/format";
@@ -23,11 +20,148 @@ import {
   labelGenderRestriction,
   labelWater,
 } from "@/lib/listingLabels";
-import { resolveListingUtilityBilling } from "@/lib/rentInclusion";
-import { resolveListingUtilityDetails } from "@/lib/utilityDetails";
+import {
+  resolveListingUtilityBilling,
+  type UtilityBillingStatus,
+} from "@/lib/rentInclusion";
+import {
+  resolveListingUtilityDetails,
+  type UtilityDetailItem,
+} from "@/lib/utilityDetails";
 import { rentPriceType } from "@/lib/rentPriceType";
 import { elevatorStatus } from "@/lib/listingDetailDisplay";
 import type { Listing } from "@/types/listing";
+
+type IonName = ComponentProps<typeof Ionicons>["name"];
+
+type UtilityRowProps = {
+  icon: IonName;
+  iconColor: string;
+  iconBg: string;
+  label: string;
+  value: string;
+  mutedValue?: boolean;
+  billingStatus?: UtilityBillingStatus;
+  billingContext?: string;
+  billingTestID?: string;
+  details?: readonly UtilityDetailItem[];
+  open?: boolean;
+  onToggle?: () => void;
+  infoTestID?: string;
+  popoverTestID?: string;
+  rowTestID?: string;
+  divider?: boolean;
+};
+
+function UtilitySpecRow({
+  icon,
+  iconColor,
+  iconBg,
+  label,
+  value,
+  mutedValue,
+  billingStatus,
+  billingContext,
+  billingTestID,
+  details,
+  open = false,
+  onToggle,
+  infoTestID,
+  popoverTestID,
+  rowTestID,
+  divider,
+}: UtilityRowProps) {
+  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const styles = resolveStyles(baseStyles);
+  const hasDetails = Boolean(details && details.length > 0 && onToggle);
+
+  const rowInner = (
+    <>
+      <View style={[styles.utilIconBox, { backgroundColor: iconBg }]} aria-hidden>
+        <Ionicons
+          name={icon}
+          size={designSize(18)}
+          color={iconColor}
+          accessible={false}
+        />
+      </View>
+      <View style={styles.utilContent}>
+        <View style={styles.utilTopLine}>
+          <LText variant="caption" tone="muted" style={styles.utilLabel}>
+            {label}
+          </LText>
+          {billingStatus != null ? (
+            <UtilityBillingTag
+              status={billingStatus}
+              context={billingContext}
+              variant="inline"
+              testID={billingTestID}
+            />
+          ) : null}
+        </View>
+        <View style={styles.utilBottomLine}>
+          <LText
+            variant="subtitle"
+            style={[styles.utilValue, mutedValue && styles.utilValueMuted]}
+          >
+            {value}
+          </LText>
+          {hasDetails ? (
+            <View
+              style={[styles.utilChevron, open && styles.utilChevronOpen]}
+              aria-hidden
+            >
+              <Ionicons
+                name={open ? "chevron-up" : "chevron-down"}
+                size={designSize(14)}
+                color={open ? Studently.color.ink : Studently.color.inkFaint}
+                accessible={false}
+              />
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </>
+  );
+
+  return (
+    <View testID={rowTestID} style={styles.utilItem}>
+      {divider ? <View style={styles.utilDivider} aria-hidden /> : null}
+      {hasDetails ? (
+        <Pressable
+          testID={infoTestID}
+          accessibilityRole="button"
+          accessibilityLabel={`${label} details`}
+          accessibilityHint="Shows additional technical specifications"
+          accessibilityState={{ expanded: open }}
+          onPress={onToggle}
+          style={({ pressed }) => [
+            styles.utilRow,
+            styles.utilRowInteractive,
+            pressed && styles.utilRowPressed,
+          ]}
+          {...(Platform.OS === "web"
+            ? ({
+                className: "sk-util-row-btn",
+                "aria-expanded": open,
+              } as object)
+            : {})}
+        >
+          {rowInner}
+        </Pressable>
+      ) : (
+        <View style={styles.utilRow}>{rowInner}</View>
+      )}
+      {details && details.length > 0 ? (
+        <MobileUtilityDetailsPanel
+          items={details}
+          open={open}
+          testID={popoverTestID}
+        />
+      ) : null}
+    </View>
+  );
+}
 
 type Props = {
   listing: Listing;
@@ -51,6 +185,8 @@ export function ListingDetailOverview({ listing, onViewMap }: Props) {
   const reviewCount = listing.reviewCount ?? 0;
   const elec = listing.infrastructure?.electricity.status ?? listing.electricity;
   const water = listing.infrastructure?.water.status ?? listing.water;
+  const elevatorText = elevatorStatus(listing);
+  const elevatorAvailable = elevatorText !== "Not available";
   const utilityBilling = resolveListingUtilityBilling(listing);
   const utilityDetails = resolveListingUtilityDetails(listing);
   const [openDetail, setOpenDetail] = useState<"electricity" | "water" | "internet" | null>(null);
@@ -154,111 +290,89 @@ export function ListingDetailOverview({ listing, onViewMap }: Props) {
       <UtilityBadges listing={listing} variant="detail" />
 
       <View testID="listing-utilities" style={styles.infra}>
-        <View style={styles.infraHead}>
-          <Ionicons
-            name="shield-checkmark-outline"
-            size={designSize(18)}
-            color={Studently.color.primary}
+        <LText
+          accessibilityRole="header"
+          variant="subtitle"
+          style={styles.infraHeading}
+        >
+          Utilities on this listing
+        </LText>
+        <View style={styles.utilList}>
+          <UtilitySpecRow
+            icon="flash-outline"
+            iconColor={Studently.color.warning}
+            iconBg="rgba(180, 83, 9, 0.09)"
+            label="Electricity"
+            value={labelElectricity(elec)}
+            billingStatus={utilityBilling.generator ? "included" : "separate"}
+            billingContext="Generator fee"
+            billingTestID="rent-inclusion-generator"
+            details={utilityDetails.electricity}
+            open={openDetail === "electricity"}
+            onToggle={() => toggleDetail("electricity")}
+            infoTestID="utility-info-electricity"
+            popoverTestID="utility-info-electricity-popover"
           />
-          <LText variant="subtitle">Utilities on this listing</LText>
-        </View>
-        <View style={styles.infraGrid}>
-          <View style={styles.infraBox}>
-            <Ionicons name="flash-outline" size={designSize(18)} color={Studently.color.warning} />
-            <View style={styles.infraBody}>
-              <View style={styles.infraLabelRow}>
-                <LText variant="caption" tone="muted">
-                  Electricity
-                </LText>
-                <MobileUtilityInfoButton
-                  title="Electricity details"
-                  hasDetails={utilityDetails.electricity.length > 0}
-                  open={openDetail === "electricity"}
-                  onToggle={() => toggleDetail("electricity")}
-                  testID="utility-info-electricity"
-                />
-              </View>
-              <LText variant="subtitle">{labelElectricity(elec)}</LText>
-              <UtilityBillingTag
-                status={utilityBilling.generator ? "included" : "separate"}
-                context="Generator fee"
-                testID="rent-inclusion-generator"
-              />
-              <MobileUtilityDetailsPanel
-                items={utilityDetails.electricity}
-                open={openDetail === "electricity"}
-                testID="utility-info-electricity-popover"
-              />
-            </View>
-          </View>
-          <View style={styles.infraBox}>
-            <Ionicons name="water-outline" size={designSize(18)} color="#0284C7" />
-            <View style={styles.infraBody}>
-              <View style={styles.infraLabelRow}>
-                <LText variant="caption" tone="muted">
-                  Water
-                </LText>
-                <MobileUtilityInfoButton
-                  title="Water details"
-                  hasDetails={utilityDetails.water.length > 0}
-                  open={openDetail === "water"}
-                  onToggle={() => toggleDetail("water")}
-                  testID="utility-info-water"
-                />
-              </View>
-              <LText variant="subtitle">{labelWater(water)}</LText>
-              <UtilityBillingTag
-                status={utilityBilling.water ? "included" : "separate"}
-                context="Water bill"
-                testID="rent-inclusion-water"
-              />
-              <MobileUtilityDetailsPanel
-                items={utilityDetails.water}
-                open={openDetail === "water"}
-                testID="utility-info-water-popover"
-              />
-            </View>
-          </View>
-          <View style={styles.infraBox}>
-            <Ionicons name="wifi-outline" size={designSize(18)} color="#16A34A" />
-            <View style={styles.infraBody}>
-              <View style={styles.infraLabelRow}>
-                <LText variant="caption" tone="muted">
-                  Internet
-                </LText>
-                <MobileUtilityInfoButton
-                  title="Internet details"
-                  hasDetails={utilityDetails.internet.length > 0}
-                  open={openDetail === "internet"}
-                  onToggle={() => toggleDetail("internet")}
-                  testID="utility-info-internet"
-                />
-              </View>
-              <LText variant="subtitle">{utilityBilling.internet.label}</LText>
-              <UtilityBillingTag
-                status={utilityBilling.internet.billing}
-                context="Wi-Fi"
-                testID="rent-inclusion-wifi"
-              />
-              <MobileUtilityDetailsPanel
-                items={utilityDetails.internet}
-                open={openDetail === "internet"}
-                testID="utility-info-internet-popover"
-              />
-            </View>
-          </View>
-          <View style={styles.infraBox} testID="listing-elevator">
-            <Ionicons name="swap-vertical-outline" size={designSize(18)} color={Studently.color.primary} />
-            <View style={styles.infraBody}>
-              <LText variant="caption" tone="muted">Elevator</LText>
-              <LText variant="subtitle">{elevatorStatus(listing)}</LText>
-            </View>
-          </View>
-          <UtilityOtherCostsRow
-            items={utilityBilling.otherCosts}
-            variant="mobile"
+          <UtilitySpecRow
+            divider
+            icon="water-outline"
+            iconColor="#0284C7"
+            iconBg="rgba(2, 132, 199, 0.09)"
+            label="Water"
+            value={labelWater(water)}
+            billingStatus={utilityBilling.water ? "included" : "separate"}
+            billingContext="Water bill"
+            billingTestID="rent-inclusion-water"
+            details={utilityDetails.water}
+            open={openDetail === "water"}
+            onToggle={() => toggleDetail("water")}
+            infoTestID="utility-info-water"
+            popoverTestID="utility-info-water-popover"
+          />
+          <UtilitySpecRow
+            divider
+            icon="wifi-outline"
+            iconColor={
+              utilityBilling.internet.hasInternetSet
+                ? "#0F766E"
+                : Studently.color.inkFaint
+            }
+            iconBg={
+              utilityBilling.internet.hasInternetSet
+                ? "rgba(15, 118, 110, 0.09)"
+                : "rgba(26, 26, 26, 0.045)"
+            }
+            label="Internet"
+            value={utilityBilling.internet.label}
+            mutedValue={!utilityBilling.internet.hasInternetSet}
+            billingStatus={utilityBilling.internet.billing}
+            billingContext="Wi-Fi"
+            billingTestID="rent-inclusion-wifi"
+            details={utilityDetails.internet}
+            open={openDetail === "internet"}
+            onToggle={() => toggleDetail("internet")}
+            infoTestID="utility-info-internet"
+            popoverTestID="utility-info-internet-popover"
+          />
+          <UtilitySpecRow
+            divider
+            rowTestID="listing-elevator"
+            icon="swap-vertical-outline"
+            iconColor={elevatorAvailable ? "#475569" : Studently.color.inkFaint}
+            iconBg={
+              elevatorAvailable
+                ? "rgba(71, 85, 105, 0.085)"
+                : "rgba(26, 26, 26, 0.045)"
+            }
+            label="Elevator"
+            value={elevatorText}
+            mutedValue={!elevatorAvailable}
           />
         </View>
+        <UtilityOtherCostsRow
+          items={utilityBilling.otherCosts}
+          variant="mobile"
+        />
       </View>
     </View>
   );
@@ -322,34 +436,105 @@ const baseStyles = StyleSheet.create({
     color: Studently.color.ink,
   },
   infra: {
-    gap: 10,
-    paddingTop: 4,
+    marginTop: 6,
+    paddingTop: 18,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(26, 26, 26, 0.08)",
   },
-  infraHead: {
+  infraHeading: {
+    fontSize: 17,
+    lineHeight: 22,
+    letterSpacing: -0.25,
+    fontFamily: Studently.type.bodyBold,
+    color: Studently.color.ink,
+    marginBottom: 4,
+  },
+  utilList: {
+    gap: 0,
+  },
+  utilItem: {
+    position: "relative",
+  },
+  utilDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(26, 26, 26, 0.08)",
+    marginLeft: 48,
+  },
+  utilRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 12,
+    paddingVertical: 11,
   },
-  infraGrid: { gap: 8 },
-  infraBox: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    padding: 12,
-    borderRadius: Studently.radius.md,
-    backgroundColor: Studently.color.surfaceMuted,
-    borderWidth: 1,
-    borderColor: Studently.color.border,
+  utilRowInteractive: {
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    ...(Platform.OS === "web"
+      ? ({
+          cursor: "pointer",
+          transitionProperty: "background-color",
+          transitionDuration: "140ms",
+        } as object)
+      : null),
   },
-  infraBody: {
+  utilRowPressed: {
+    backgroundColor: "rgba(26, 26, 26, 0.035)",
+  },
+  utilIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  utilContent: {
     flex: 1,
-    gap: 4,
+    minWidth: 0,
+    gap: 2,
   },
-  infraLabelRow: {
+  utilTopLine: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    minHeight: 20,
+    minHeight: 18,
+  },
+  utilLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: Studently.type.bodyMedium,
+    color: Studently.color.inkMuted,
+  },
+  utilBottomLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  utilValue: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 15,
+    lineHeight: 20,
+    letterSpacing: -0.15,
+    fontFamily: Studently.type.bodySemi,
+    color: Studently.color.ink,
+  },
+  utilValueMuted: {
+    fontFamily: Studently.type.bodyMedium,
+    color: Studently.color.inkMuted,
+  },
+  utilChevron: {
+    width: 22,
+    height: 22,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  utilChevronOpen: {
+    backgroundColor: "rgba(26, 26, 26, 0.06)",
   },
 });

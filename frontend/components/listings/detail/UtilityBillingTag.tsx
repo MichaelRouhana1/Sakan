@@ -9,20 +9,30 @@ type TagProps = {
   status: UtilityBillingStatus;
   /** Semantic item name for screen readers (e.g. "Generator fee", "Water bill", "Wi-Fi"). */
   context?: string;
+  /** "pill" (default) for desktop columns; "inline" for quiet, borderless mobile ledger rows. */
+  variant?: "pill" | "inline";
   testID?: string;
 };
 
 /**
- * Consistent billing tag matching WaterFactChips / PowerFactChip geometry:
- * green check pill for "Included in rent", crisp neutral grey pill for "Billed separately".
+ * Consistent billing indicator:
+ * - "pill" (desktop): green check pill for "Included in rent", crisp neutral grey pill for "Billed separately".
+ * - "inline" (mobile): quiet borderless check text for "Included in rent", subtle neutral capsule for "Billed separately"
+ *   so extra costs stand out without pill fatigue.
  */
-export function UtilityBillingTag({ status, context, testID }: TagProps) {
+export function UtilityBillingTag({
+  status,
+  context,
+  variant = "pill",
+  testID,
+}: TagProps) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
 
   if (status == null) return null;
 
   const included = status === "included";
+  const inline = variant === "inline";
   const label = included ? "Included in rent" : "Billed separately";
   const a11yLabel = context ? `${context}: ${label}` : label;
 
@@ -30,7 +40,11 @@ export function UtilityBillingTag({ status, context, testID }: TagProps) {
     <View
       testID={testID}
       accessibilityLabel={a11yLabel}
-      style={[styles.tag, included ? styles.tagIncluded : styles.tagSeparate]}
+      style={
+        inline
+          ? [styles.inlineTag, !included && styles.inlineTagSeparate]
+          : [styles.tag, included ? styles.tagIncluded : styles.tagSeparate]
+      }
     >
       {included ? (
         <Ionicons
@@ -46,10 +60,19 @@ export function UtilityBillingTag({ status, context, testID }: TagProps) {
       )}
       <LText
         variant="caption"
-        style={[
-          styles.tagText,
-          included ? styles.tagTextIncluded : styles.tagTextSeparate,
-        ]}
+        style={
+          inline
+            ? [
+                styles.inlineTagText,
+                included
+                  ? styles.inlineTagTextIncluded
+                  : styles.inlineTagTextSeparate,
+              ]
+            : [
+                styles.tagText,
+                included ? styles.tagTextIncluded : styles.tagTextSeparate,
+              ]
+        }
       >
         {label}
       </LText>
@@ -96,18 +119,22 @@ export function UtilityOtherCostsRow({ items, variant }: OtherCostsProps) {
 
   return (
     <View testID="utility-other-costs" style={styles.mobileBox}>
-      <LText variant="caption" tone="muted" style={styles.mobileLabel}>
+      <LText variant="label" tone="muted" style={styles.mobileLabel}>
         Other costs
       </LText>
       <View style={styles.mobileItems}>
-        {items.map((item) => (
-          <View key={item.key} style={styles.mobileItem}>
+        {items.map((item, idx) => (
+          <View
+            key={item.key}
+            style={[styles.mobileItem, idx > 0 && styles.mobileItemDivider]}
+          >
             <LText variant="caption" style={styles.costName}>
               {item.label}
             </LText>
             <UtilityBillingTag
               status={item.included ? "included" : "separate"}
               context={item.label}
+              variant="inline"
               testID={`rent-inclusion-${item.key}`}
             />
           </View>
@@ -137,6 +164,19 @@ const baseStyles = StyleSheet.create({
     backgroundColor: "rgba(26, 26, 26, 0.04)",
     borderColor: "rgba(26, 26, 26, 0.1)",
   },
+  inlineTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 0,
+  },
+  inlineTagSeparate: {
+    backgroundColor: "rgba(26, 26, 26, 0.055)",
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    gap: 5,
+  },
   icon: {
     flexShrink: 0,
     marginLeft: -1,
@@ -145,7 +185,7 @@ const baseStyles = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 999,
-    backgroundColor: "#9A958E",
+    backgroundColor: "#8A847C",
     flexShrink: 0,
   },
   tagText: {
@@ -160,6 +200,22 @@ const baseStyles = StyleSheet.create({
   },
   tagTextSeparate: {
     color: "#57534E",
+  },
+  inlineTagText: {
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.05,
+    flexShrink: 0,
+  },
+  inlineTagTextIncluded: {
+    fontFamily: Studently.type.bodyMedium,
+    color: "#166534",
+  },
+  inlineTagTextSeparate: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontFamily: Studently.type.bodySemi,
+    color: "#52504C",
   },
 
   webRow: {
@@ -199,29 +255,40 @@ const baseStyles = StyleSheet.create({
   },
 
   mobileBox: {
-    gap: 8,
-    padding: 12,
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 6,
     borderRadius: Studently.radius.md,
-    backgroundColor: Studently.color.surfaceMuted,
-    borderWidth: 1,
-    borderColor: Studently.color.border,
+    backgroundColor: "#F6F7F8",
   },
   mobileLabel: {
+    fontSize: 11,
+    lineHeight: 15,
+    letterSpacing: 0.5,
     fontFamily: Studently.type.bodySemi,
+    color: Studently.color.inkMuted,
+    marginBottom: 2,
   },
   mobileItems: {
-    gap: 8,
+    gap: 0,
   },
   mobileItem: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 10,
+    gap: 12,
+    paddingVertical: 7,
+  },
+  mobileItemDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(26, 26, 26, 0.08)",
   },
   costName: {
-    fontSize: 13,
+    fontSize: 13.5,
     lineHeight: 18,
     fontFamily: Studently.type.bodyMedium,
     color: Studently.color.ink,
+    flexShrink: 1,
   },
 });
