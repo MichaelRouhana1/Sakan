@@ -1,0 +1,49 @@
+diff --git a/node_modules/@expo/cli/build/src/api/user/expoSsoLauncher.js b/node_modules/@expo/cli/build/src/api/user/expoSsoLauncher.js
+index d19dd05..26cd454 100644
+--- a/node_modules/@expo/cli/build/src/api/user/expoSsoLauncher.js
++++ b/node_modules/@expo/cli/build/src/api/user/expoSsoLauncher.js
+@@ -183,7 +183,7 @@ async function getSessionUsingBrowserAuthFlowAsync({ expoWebsiteUrl, sso = false
+                 const port = address.port;
+                 const authorizeUrl = buildExpoLoginUrl(port, sso);
+                 _log.log(`If your browser doesn't automatically open, visit this link to log in: ${authorizeUrl}`);
+-                (0, _open.openBrowserAsync)(authorizeUrl);
++                (0, _open.openBrowserAsync)(authorizeUrl).catch(()=>{});
+             });
+             server.on('connection', (connection)=>{
+                 connections.add(connection);
+diff --git a/node_modules/@expo/cli/build/src/utils/open.js b/node_modules/@expo/cli/build/src/utils/open.js
+index 7029816..cad0d27 100644
+--- a/node_modules/@expo/cli/build/src/utils/open.js
++++ b/node_modules/@expo/cli/build/src/utils/open.js
+@@ -237,21 +237,27 @@ async function openBrowserAsync(target) {
+     });
+     return true;
+ }
++function quoteWindowsCmdArg(arg) {
++    return `"${arg.replace(/"/g, '""')}"`;
++}
+ async function spawnWindowsStartAsync(target, browserApp, browserArgs) {
+     // Windows preserves env var case in Node, but the OS variable is `SystemRoot`.
+     const systemRoot = process.env.SYSTEMROOT ?? process.env.SystemRoot ?? 'C:\\Windows';
+     const cmd = _path().default.join(systemRoot, 'System32', 'cmd.exe');
+     // `start ""` — the empty quoted string is the window title, so the URL isn't
+-    // interpreted as a title argument.
++    // interpreted as a title argument. Quote arguments and pass
++    // `windowsVerbatimArguments: true` so `cmd.exe` does not treat `&` in
++    // query strings as command separators or escape the empty title quotes.
+     const startArgs = [
+         '/c',
+         'start',
+         '""'
+     ];
+-    if (browserApp) startArgs.push(browserApp);
+-    startArgs.push(target, ...browserArgs);
++    if (browserApp) startArgs.push(quoteWindowsCmdArg(browserApp));
++    startArgs.push(quoteWindowsCmdArg(target), ...browserArgs.map(quoteWindowsCmdArg));
+     await (0, _spawnasync().default)(cmd, startArgs, {
+-        stdio: 'ignore'
++        stdio: 'ignore',
++        windowsVerbatimArguments: true
+     });
+ }
+ function isWsl() {
