@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="soft" data-ground="sage" data-buttons="arrow" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Studently: Student housing near Lebanese university campuses</title>
+<meta name="description" content="Find rooms, shared dorm beds, studios and apartments near AUB, LAU, USJ, LU, NDU and USEK with generator amps, water, Wi-Fi, walking routes and direct WhatsApp landlord contact.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Studently: Student housing near Lebanese university campuses">
+<meta property="og:description" content="Map-based student housing in Lebanon with real utility specs, walking time to campus, direct WhatsApp contact and a tuition calculator.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/brand/studently-small-color.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f8f5ef">
+<!-- <link rel="canonical" href="https://studently.example/"> -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/window/fragment.css">
+<link rel="stylesheet" href="assets/ui/toggles/fragment.css">
+<link rel="stylesheet" href="assets/ui/chat/fragment.css">
+<link rel="stylesheet" href="assets/ui/notify/fragment.css">
+<style>
+:root {
+  --p-bg: #f8f5ef; --p-surface: #ede7dc; --p-ink: #1f1b18; --p-muted: #645c54;
+  --p-accent: #b8381f; --p-accent-ink: #ffffff; --p-action: #b8381f; --p-action-ink: #ffffff;
+  --p-inv-bg: #1f1b18; --p-inv-surface: #2c2724; --p-inv-ink: #f8f5ef; --p-inv-muted: #9e9a95;
+  --p-inv-accent: #f8f5ef; --p-inv-accent-ink: #1f1b18; --p-inv-action: #f8f5ef; --p-inv-action-ink: #1f1b18;
+  --font-display: "IBM Plex Sans", system-ui, sans-serif;
+  --font-text: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.025em;
+  --display-tracking-xl: -0.035em;
+  --ly-scale: 0.98;
+}
+</style>
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/counter-rolls/moment.js">
+<link rel="modulepreload" href="assets/moments/liquid-hover/moment.js">
+<style>
+  /* Brand mark inside nav and footer */
+  .brand-svg { width: 32px; height: 32px; flex: none; display: block; }
+  .menu-card .panel { --p-h: 164px; }
+  p.close__word { line-height: 1.08; padding-top: .06em; overflow: visible; }
+
+  /* Hero collage: 3D Beirut neighborhood diorama + live Lebanon utility spec card */
+  .hero--collage .hero__art { background: #e8ebe2; overflow: hidden; }
+  .hero__diorama { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; display: block; }
+  .hero__art > .ly-piece--note { left: var(--s-5); bottom: var(--s-5); width: 320px; z-index: 2; background: #fbf9f5; color: #1f1b18; border-radius: 14px; padding: 16px 18px; border: 1px solid rgb(31 27 24 / .12); box-shadow: 0 18px 40px -20px rgb(31 27 24 / .28); }
+  .spec-card__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .spec-card__head strong { font: 500 15px/1.25 var(--font-display); color: #1f1b18; }
+  .spec-card__badge { font: 500 12px/1 var(--font-mono); color: #b8381f; background: rgb(184 56 31 / .1); padding: 4px 8px; border-radius: 99px; white-space: nowrap; }
+  .spec-card__sub { font: 400 13px/1.35 var(--font-text); color: #4b443e; margin: 0 0 8px; }
+  .spec-card__row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid rgb(31 27 24 / .08); font: 400 13px/1.35 var(--font-text); }
+  .spec-card__row span:first-child { color: #4b443e; }
+  .spec-card__row b { font-weight: 500; color: #1f1b18; text-align: right; }
+  .hero__proof { font-size: var(--t-small); color: var(--muted); margin-top: var(--s-4); }
+
+  /* Interactive Studently App Frame (section 2) */
+  .app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-6); background: transparent; border: 1px solid rgb(31 27 24 / .14); border-radius: var(--r-lg); overflow: hidden; height: 530px; }
+  .app__pane { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: #ffffff; }
+  .app__pane + .app__pane { border-left: 1px solid rgb(31 27 24 / .1); }
+  .app__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid rgb(31 27 24 / .09); background: #faf8f3; }
+  .app__chip { height: 30px; padding: 0 11px; border-radius: 99px; border: 1px solid rgb(31 27 24 / .14); background: #ffffff; color: #1f1b18; font: 500 13px/1 var(--font-text); cursor: pointer; }
+  .app__chip[aria-pressed="true"] { background: #1f1b18; color: #f8f5ef; border-color: #1f1b18; }
+  .app__price { margin-left: auto; display: flex; align-items: center; gap: 8px; font: 500 13px/1 var(--font-mono); color: #1f1b18; }
+  .app__price input { width: 84px; accent-color: #b8381f; }
+  .app__list { list-style: none; margin: 0; padding: 8px; display: grid; gap: 6px; overflow: auto; flex: 1; align-content: start; }
+  .app__item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 11px 12px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; background: transparent; text-align: left; width: 100%; }
+  .app__item:hover { background: #f8f5ef; }
+  .app__item.is-selected { background: #f8f5ef; border-color: rgb(184 56 31 / .35); }
+  .app__item-title { font: 500 14px/1.3 var(--font-text); color: #1f1b18; display: flex; align-items: center; gap: 6px; }
+  .app__item-meta { font: 400 13px/1.35 var(--font-text); color: #4b443e; }
+  .app__item-price { font: 500 14px/1.3 var(--font-mono); color: #1f1b18; text-align: right; }
+  .app__item-walk { font: 500 12px/1.3 var(--font-mono); color: #b8381f; text-align: right; }
+  .app__feat { font: 500 11px/1 var(--font-mono); color: #b8381f; background: rgb(184 56 31 / .1); padding: 3px 6px; border-radius: 4px; }
+
+  .app__detail { padding: 18px 22px; display: grid; gap: 14px; align-content: start; overflow: auto; flex: 1; }
+  .app__route { position: relative; height: 148px; border-radius: 12px; background: #ede7dc; overflow: hidden; border: 1px solid rgb(31 27 24 / .08); }
+  .app__route svg { width: 100%; height: 100%; display: block; }
+  .app__route-tag { position: absolute; left: 12px; bottom: 12px; background: #fbf9f5; color: #1f1b18; padding: 6px 10px; border-radius: 8px; border: 1px solid rgb(31 27 24 / .12); font: 500 13px/1.2 var(--font-mono); }
+  .app__detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .app__detail-title { margin: 0; font: 500 19px/1.25 var(--font-display); color: #1f1b18; }
+  .app__detail-sub { margin: 3px 0 0; font: 400 14px/1.4 var(--font-text); color: #4b443e; }
+  .app__save { height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid rgb(31 27 24 / .16); background: #ffffff; color: #1f1b18; font: 500 13px/1 var(--font-text); cursor: pointer; white-space: nowrap; }
+  .app__save[aria-pressed="true"] { background: #1f1b18; color: #f8f5ef; border-color: #1f1b18; }
+  .util-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  .util-box { background: #f8f5ef; border: 1px solid rgb(31 27 24 / .08); border-radius: 8px; padding: 9px 11px; }
+  .util-box dt { font: 500 12px/1.2 var(--font-text); color: #4b443e; margin: 0 0 3px; }
+  .util-box dd { font: 500 13px/1.3 var(--font-text); color: #1f1b18; margin: 0; }
+  .app__wa { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; border-radius: 10px; background: #faf8f3; border: 1px solid rgb(31 27 24 / .1); }
+  .app__wa-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .app__wa-left img { width: 22px; height: 22px; flex: none; }
+  .app__wa-left span { font: 400 13px/1.35 var(--font-text); color: #1f1b18; }
+  .app__wa-btn { height: 34px; padding: 0 14px; border-radius: 8px; background: #1f1b18; color: #f8f5ef; font: 500 13px/34px var(--font-text); text-decoration: none; white-space: nowrap; }
+
+  /* Feature 2x2 panels */
+  #features .panel { --p-h: 268px; }
+  .map-frag { width: min(380px, 100%); background: #ffffff; border: 1px solid rgb(31 27 24 / .12); border-radius: 12px; padding: 14px 16px; color: #1f1b18; font: 400 13px/1.4 var(--font-text); box-shadow: 0 16px 32px -20px rgb(31 27 24 / .25); }
+  .map-frag__top { display: flex; justify-content: space-between; font-weight: 500; padding-bottom: 8px; border-bottom: 1px solid rgb(31 27 24 / .08); }
+  .map-frag__rows { display: grid; gap: 7px; margin-top: 9px; }
+  .map-frag__row { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-radius: 7px; background: #f8f5ef; }
+  .map-frag__row.is-hi { background: rgb(184 56 31 / .1); color: #b8381f; font-weight: 500; }
+
+  /* Rooms split + counter-rolls + liquid-hover */
+  #rooms .frame--photo { height: 520px; border-radius: var(--r-lg); overflow: hidden; }
+  .facts-row { margin-top: var(--s-6); padding-top: var(--s-4); }
+  .facts-row .t-stat { font-size: clamp(28px, 2.5vw, 36px); margin: 0 0 4px; }
+  .facts-row p { margin: 0; }
+
+  /* Landlords 3 steps */
+  #landlords .panel { --p-h: 380px; }
+  .step-card { width: min(310px, 100%); background: #ffffff; border: 1px solid rgb(31 27 24 / .12); border-radius: 12px; padding: 14px 16px; font: 400 13px/1.4 var(--font-text); color: #1f1b18; }
+  .step-card__h { font-weight: 500; margin: 0 0 8px; display: flex; justify-content: space-between; }
+  .step-card__line { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid rgb(31 27 24 / .07); }
+  .step-card__pill { display: inline-block; padding: 2px 7px; border-radius: 99px; background: rgb(184 56 31 / .12); color: #b8381f; font: 500 12px/1.2 var(--font-mono); }
+
+  /* Interactive Tuition Calculator */
+  .calc { background: #ffffff; border: 1px solid rgb(31 27 24 / .12); border-radius: var(--r-lg); padding: 28px; display: grid; gap: 18px; min-width: 0; overflow: hidden; }
+  .calc__row { display: grid; gap: 8px; min-width: 0; }
+  .calc__row label { font: 500 14px/1.3 var(--font-text); color: #1f1b18; display: flex; justify-content: space-between; gap: 8px; }
+  .calc__select { width: 100%; max-width: 100%; min-width: 0; height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid rgb(31 27 24 / .18); background: #f8f5ef; color: #1f1b18; font: 400 15px/1 var(--font-text); text-overflow: ellipsis; }
+  .calc__range { width: 100%; min-height: 44px; margin: 0; accent-color: #b8381f; cursor: pointer; }
+  .calc__totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 14px; border-top: 1px solid rgb(31 27 24 / .1); }
+  .calc__box { background: #f8f5ef; padding: 14px 16px; border-radius: 10px; min-width: 0; }
+  .calc__box span { display: block; font: 500 13px/1.3 var(--font-text); color: #4b443e; }
+  .calc__box strong { display: block; margin-top: 4px; font: 500 26px/1.15 var(--font-mono); color: #1f1b18; }
+  .calc__box--accent strong { color: #b8381f; }
+  .calc__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid rgb(31 27 24 / .08); }
+  .calc__note { margin: 0; font: 400 14px/1.45 var(--font-text); color: #1f1b18; max-width: 38ch; }
+  .tools-list { list-style: none; margin: var(--s-5) 0 0; padding: 0; display: grid; gap: 10px; }
+  .tools-list li { display: flex; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--line); font: 400 16px/1.45 var(--font-text); color: var(--ink); }
+  .tools-list li b { font-weight: 500; font-family: var(--font-mono); font-size: 14px; }
+
+  @media (max-width: 1023px) {
+    .hero__art > .ly-piece--note { left: var(--s-4); bottom: var(--s-4); width: 284px; }
+    .app.ui { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .app__pane--list { max-height: 240px; }
+    .app__pane + .app__pane { border-left: 0; border-top: 1px solid rgb(31 27 24 / .1); }
+    #rooms .frame--photo { height: 340px; margin-top: var(--s-5); }
+    #features { --h: 2; }
+    #landlords { --h: 2; }
+  }
+  @media (max-width: 639px) {
+    .hero--collage .hero__lead { font-size: 16px; line-height: 1.45; }
+    .hero__proof { display: none; }
+    .hero--collage .hero__art { height: 224px; min-height: 200px; }
+    .hero__art > .ly-piece--note { display: none; }
+    .app.ui { height: auto; }
+    .app__pane--list { display: none; }
+    .app__pane + .app__pane { border-top: 0; }
+    .app__detail { padding: 14px; gap: 10px; }
+    .app__route { height: 108px; }
+    .util-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .util-box { padding: 7px 9px; }
+    .app__wa { flex-direction: column; align-items: flex-start; padding: 10px 12px; }
+    .calc { padding: 18px; gap: 12px; }
+    .calc__totals { grid-template-columns: minmax(0, 1fr); }
+    #features .panel { --p-h: 190px; }
+    #landlords .panel { --p-h: 170px; }
+    #rooms .frame--photo { height: 230px; }
+    .footer__legal > span { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  }
+  @media (max-width: 440px) {
+    .nav__actions { display: none; }
+    .nav__logo { font-size: 18px; gap: 8px; }
+    .brand-svg { width: 26px; height: 26px; }
+  }
+</style>
+</head>
+<body>
+<!-- type: software
+     deal: hero collage, palette chalk-tomato (warm limestone paper + terracotta-coral harmonising with Studently's red pin logo), type plex, nav nav-cards, close close-word, footer footer-columns, rhythm space, buttons arrow, radius soft, ground sage, effect painterly-landscape, css-grounds bg-mist (tools), bg-band (faq)
+     moments: counter-rolls (#rooms facts row), liquid-hover (#rooms Hamra studio photograph) -->
+
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top"><img class="brand-svg" src="assets/brand/studently-full-color.svg" alt="" width="32" height="32">Studently</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item">
+        <a class="nav__link" href="#map-app">Listings <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <a class="menu-card span-4" href="#map-app">
+              <div class="panel"><img class="frame__img" src="assets/img/beirut-diorama-map.jpg" alt="Miniature 3D map of a Beirut university neighborhood with pins"></div>
+              <span class="t-card">Campus map and routes</span>
+              <span class="t-small muted">Walking times to AUB, LAU, USJ, LU and NDU gates</span>
+            </a>
+            <a class="menu-card span-4" href="#rooms">
+              <div class="panel"><img class="frame__img" src="assets/img/hamra-sunny-studio.jpg" alt="Sunlit student studio in Hamra with desk and balcony"></div>
+              <span class="t-card">Verified utility cards</span>
+              <span class="t-small muted">EDL hours, generator amps, water, Wi-Fi and rules</span>
+            </a>
+            <a class="menu-card span-4" href="#tools">
+              <div class="panel"><img class="frame__img" src="assets/img/jbeil-campus-walk.jpg" alt="Limestone student street in Jbeil leading toward the sea"></div>
+              <span class="t-card">Tuition calculator</span>
+              <span class="t-small muted">Estimate semester credits alongside monthly rent</span>
+            </a>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#features">Utilities</a></div>
+      <div class="nav__item"><a class="nav__link" href="#landlords">Landlords</a></div>
+      <div class="nav__item"><a class="nav__link" href="#tools">Tuition</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq">FAQ</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="#landlords">List a place</a>
+      <a class="btn btn--primary" href="#map-app">Browse listings<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+</header>
+
+<main id="top">
+  <!-- SCREEN 1: HERO (collage) -->
+  <section class="hero hero--collage" data-enter aria-labelledby="hero-h">
+    <div class="wrap">
+      <div class="hero-text grid hero__grid">
+        <div class="hero__text span-5">
+          <h1 id="hero-h">Student housing near your campus in Lebanon</h1>
+          <p class="hero__lead">Studently maps rooms, shared dorm beds, studios and apartments within walking distance of campus gates. Every listing shows generator amps, EDL hours, water, Wi-Fi and a WhatsApp button straight to the landlord.</p>
+          <div class="btn-row">
+            <a class="btn btn--primary" href="#map-app">Browse listings<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+            <a class="btn btn--secondary" href="#landlords">List a place</a>
+          </div>
+          <p class="hero__proof">Covers AUB, LAU Beirut and Jbeil, USJ, LU, NDU and USEK.</p>
+        </div>
+        <div class="hero__art span-6 start-7" role="img" aria-label="Isometric Beirut campus map with pinned listings and a Bliss Street studio utility card">
+          <img class="hero__diorama" src="assets/img/beirut-diorama-map.jpg" alt="" fetchpriority="high" width="1200" height="1500">
+          <div class="ly-piece ly-piece--note" aria-hidden="true">
+            <div class="spec-card__head">
+              <strong>Bliss St studio</strong>
+              <span class="spec-card__badge">4 min to AUB</span>
+            </div>
+            <p class="spec-card__sub">Hamra · Private studio · $480 / month</p>
+            <div class="spec-card__row"><span>Power</span><b>EDL + 10A generator 24/7</b></div>
+            <div class="spec-card__row"><span>Water and Wi-Fi</span><b>Well water · UPS router</b></div>
+            <div class="spec-card__row"><span>Building</span><b>24/7 lift · Students only</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 2: INTERACTIVE APP-FRAME (Map + Filters + Lebanon Specs + Saved + WhatsApp) -->
+  <section class="section" id="map-app" aria-labelledby="map-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="map-h">Filter by campus, price and real utilities</h2>
+        <div class="span-6 start-7">
+          <p class="t-lead">Switch between AUB, LAU, USJ and LU to sort places by walking minutes to the gate. Inspect power, water and house rules, save a shortlist, and message the owner on WhatsApp.</p>
+        </div>
+      </div>
+
+      <div class="ui app fill" id="studently-explorer" data-visual aria-label="Interactive Studently housing map and listing inspector">
+        <div class="app__pane app__pane--list">
+          <div class="app__toolbar" role="group" aria-label="Filter listings by university campus">
+            <button type="button" class="app__chip" data-campus="all" aria-pressed="true">All campuses</button>
+            <button type="button" class="app__chip" data-campus="AUB" aria-pressed="false">AUB</button>
+            <button type="button" class="app__chip" data-campus="LAU" aria-pressed="false">LAU</button>
+            <button type="button" class="app__chip" data-campus="USJ" aria-pressed="false">USJ</button>
+            <button type="button" class="app__chip" data-campus="LU" aria-pressed="false">LU</button>
+            <label class="app__price" for="t1-max-price">Max $<span id="t1-price-val">650</span>
+              <input id="t1-max-price" type="range" min="180" max="750" step="10" value="650" aria-label="Maximum monthly rent in US dollars">
+            </label>
+          </div>
+          <ul class="app__list" id="t1-list"></ul>
+        </div>
+
+        <div class="app__pane app__pane--open">
+          <div class="app__detail" id="t1-detail">
+            <div class="app__route">
+              <svg viewBox="0 0 560 152" aria-hidden="true">
+                <rect width="560" height="152" fill="#e6dfd1"/>
+                <path d="M0 44H560M0 106H560M118 0V152M276 0V152M432 0V152" stroke="#d4cab8" stroke-width="2"/>
+                <path d="M40 124 L166 124 L166 64 L368 64 L368 38 L468 38" fill="none" stroke="#b8381f" stroke-width="4" stroke-dasharray="8 6" stroke-linecap="round"/>
+                <circle cx="468" cy="38" r="10" fill="#1f1b18"/>
+                <circle cx="468" cy="38" r="4" fill="#f8f5ef"/>
+                <circle cx="166" cy="124" r="11" fill="#b8381f"/>
+                <circle cx="166" cy="124" r="4.5" fill="#ffffff"/>
+              </svg>
+              <span class="app__route-tag" id="t1-route-tag">4 min walk · 340 m to AUB Main Gate</span>
+            </div>
+            <div class="app__detail-head">
+              <div>
+                <div class="app__detail-title" id="t1-title">Bliss Street sunlit studio</div>
+                <p class="app__detail-sub" id="t1-sub">Hamra · Private studio · $480 / month</p>
+              </div>
+              <button type="button" class="app__save" id="t1-save-btn" aria-pressed="false">Save listing (0)</button>
+            </div>
+            <dl class="util-grid" id="t1-utils"></dl>
+            <div class="app__wa">
+              <div class="app__wa-left">
+                <img src="assets/icons/whatsapp.svg" alt="WhatsApp" width="22" height="22">
+                <span id="t1-wa-text">Direct to landlord: "Hi, is the Bliss Street studio near AUB still available?"</span>
+              </div>
+              <a class="app__wa-btn" href="#landlords">Contact landlord</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREENS 3-4: FEATURES 2x2 (.g2 two-screen section) -->
+  <section class="section g2" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="features-h">Built for student rent in Lebanon. <span class="muted">Power, routes, shortlists and direct replies.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-6">
+            <h3>Room generator amps and utilities</h3>
+            <p>Every card lists EDL hours, Ishtirak amperage, solar backup, well water, router UPS and building lift status.</p>
+            <div class="panel" data-fx="painterly-landscape" data-fx-seed="11" data-fx-palette='{"bg":"#d9ccb7","accent":"#a8794a"}' data-fx-params='{"drift":0,"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}'>
+              <div class="stage stage--fade-b">
+                <div class="at-right to-edge" style="--ax:28px;--ay:34px" data-ui-loop>
+                  <div class="ui ui-panel ui-toggles" data-ui="toggles">
+                    <div class="ui-head">
+                      <div class="ui-title">Building utilities</div>
+                      <span class="ui-spacer"></span>
+                      <div class="ui-meta" data-tg-count>4 of 5 on</div>
+                    </div>
+                    <ul class="ui-toggles__list">
+                      <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">24/7 generator (10A)</span><span class="ui-tg__sub">Ishtirak included in rent</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="24/7 generator 10 amps"><i></i></button></li>
+                      <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Router UPS backup</span><span class="ui-tg__sub">Wi-Fi stays online on switchover</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Router UPS backup"><i></i></button></li>
+                      <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">24/7 building elevator</span><span class="ui-tg__sub">4th floor, solar supported</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="24/7 building elevator"><i></i></button></li>
+                      <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">State and well water</span><span class="ui-tg__sub">No paid tank deliveries</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="State and well water"><i></i></button></li>
+                      <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Pets allowed</span><span class="ui-tg__sub">Quiet hours after 23:00</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Pets allowed"><i></i></button></li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="card card--row card--open span-6">
+            <h3>Campus map walking routes</h3>
+            <p>Pick your faculty gate to see exact walking distance in meters instead of guessing across Hamra or Achrafieh hills.</p>
+            <div class="panel" data-fx="painterly-landscape" data-fx-seed="22" data-fx-palette='{"bg":"#cdd6c6","accent":"#6c8e63"}' data-fx-params='{"drift":0,"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}'>
+              <div class="stage stage--fade-b">
+                <div class="at-rise fit" style="--fit-max:380px;--ax:max(24px, 50% - 190px);--ay:38px;--ay-sm:18px">
+                  <div class="map-frag" role="img" aria-label="Walking distances to four university gates">
+                    <div class="map-frag__top"><span>Walking routes</span><span>Gate distance</span></div>
+                    <div class="map-frag__rows">
+                      <div class="map-frag__row is-hi"><span>Bliss St studio to AUB Main Gate</span><span>4 min · 340 m</span></div>
+                      <div class="map-frag__row"><span>Sadat dorm bed to LAU Lower Gate</span><span>6 min · 510 m</span></div>
+                      <div class="map-frag__row"><span>Monot room to USJ Huvelin</span><span>5 min · 420 m</span></div>
+                      <div class="map-frag__row"><span>Byblos flat to LAU Jbeil Gate</span><span>9 min · 760 m</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div class="grid">
+        <article class="card card--row card--open span-6">
+          <h3>Saved student housing shortlist</h3>
+          <p>Bookmark shared beds, rooms and studios across areas so you can compare rent, amps and rules side by side.</p>
+          <div class="panel" data-fx="painterly-landscape" data-fx-seed="33" data-fx-palette='{"bg":"#c6d3df","accent":"#3f6a92"}' data-fx-params='{"drift":0,"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}'>
+            <div class="stage stage--fade-b">
+              <div class="at-rise fit" style="--fit-max:360px;--ax:max(24px, 50% - 180px);--ay:calc(100% - 196px);--ay-sm:18px">
+                <div class="ui ui-notify" data-ui="notify">
+                  <ul class="ui-notify__list" data-notify-list>
+                    <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="1">HB</span><span class="ui-note__text"><span class="ui-note__title">Hamra private room<time>$320</time></span><span class="ui-note__body">5 min to AUB · 5A generator · UPS Wi-Fi</span></span></li>
+                    <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="3">AC</span><span class="ui-note__text"><span class="ui-note__title">Achrafieh shared bed<time>$210</time></span><span class="ui-note__body">6 min to USJ · Solar + well water</span></span></li>
+                    <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="4">JB</span><span class="ui-note__text"><span class="ui-note__title">Jbeil 1-bed studio<time>$390</time></span><span class="ui-note__body">8 min to LAU · 10A Ishtirak · Lift</span></span></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card card--row card--open span-6">
+          <h3>Landlord WhatsApp contact</h3>
+          <p>Tap one button to send a pre-filled WhatsApp message directly to the dorm owner or landlord with zero broker forms.</p>
+          <div class="panel" data-fx="painterly-landscape" data-fx-seed="44" data-fx-palette='{"bg":"#d9ccb7","accent":"#a8794a"}' data-fx-params='{"drift":0,"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}'>
+            <div class="stage stage--fade-b">
+              <div class="at-rise fit" style="--fit-max:390px;--ax:max(24px, 50% - 195px);--ay:36px;--ay-sm:16px">
+                <div class="ui ui-panel ui-chat" data-ui="chat">
+                  <div class="ui-head"><img src="assets/icons/whatsapp.svg" alt="WhatsApp" width="18" height="18"><div class="ui-title">Direct landlord chat</div><span class="ui-spacer"></span></div>
+                  <div class="ui-chat__body">
+                    <div class="ui-msg ui-msg--me" data-chat-q><span class="ui-msg__text">Hi, I saw your Bliss St studio on Studently. Is the 10A Ishtirak included?</span></div>
+                    <div class="ui-msg ui-msg--bot" data-chat-a>
+                      <span class="ui-msg__col">
+                        <span class="ui-chat__answer">Yes, <b>10A generator and fiber UPS</b> are included. You can view it tomorrow at 14:00.</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 5: ROOMS & REAL SPACES (split-text-left + counter-rolls + liquid-hover) -->
+  <section class="section" id="rooms" aria-labelledby="rooms-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5">
+          <div class="section-head">
+            <h2 id="rooms-h">Shared dorm beds, rooms and studios</h2>
+            <p class="t-lead">Students in Lebanon rent by budget and semester, not one fixed format. Studently separates shared dorm beds, private rooms, studios and full apartments clearly, and expires listings after 30 days so rented rooms leave the map.</p>
+          </div>
+          <p><a class="link" href="#map-app">Compare unit types on the map</a></p>
+        </div>
+        <div class="span-6 start-7">
+          <figure class="frame frame--photo" data-moment="liquid-hover" data-moment-opts='{"strength": 0.65}'>
+            <img class="frame__img" src="assets/img/hamra-sunny-studio.jpg" alt="Sunlit student studio in Hamra with wooden shutters, terrazzo floor, study desk and bed" width="1440" height="810" loading="lazy">
+          </figure>
+        </div>
+      </div>
+      <div class="grid facts-row" data-moment="counter-rolls">
+        <div class="span-4"><p class="t-stat">4</p><p class="t-small muted">housing formats from bed to apartment</p></div>
+        <div class="span-4"><p class="t-stat">30d</p><p class="t-small muted">active listing window before auto-expiry</p></div>
+        <div class="span-4"><p class="t-stat">1st</p><p class="t-small muted">concurrent listing free for landlords</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 6: LANDLORDS & FEATURED MAP PINS (steps) -->
+  <section class="section" id="landlords" aria-labelledby="landlords-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="landlords-h">List a dorm or apartment in 3 steps. <span class="muted">Stand out on the campus map.</span></h2>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-4">
+          <span class="step-num">01</span>
+          <h3>Room pin on the campus map</h3>
+          <p>Choose unit type, area and nearest university gate so walking time calculates automatically.</p>
+          <div class="panel">
+            <div class="stage stage--fade-b">
+              <div class="at-rise fit" style="--fit-max:310px;--ax:max(18px, 50% - 155px);--ay:36px;--ay-sm:16px">
+                <div class="step-card" aria-hidden="true">
+                  <p class="step-card__h"><span>Location step</span><span class="step-card__pill">Pin set</span></p>
+                  <div class="step-card__line"><span>Area</span><b>Hamra, Beirut</b></div>
+                  <div class="step-card__line"><span>Primary campus</span><b>AUB Main Gate</b></div>
+                  <div class="step-card__line"><span>Walk estimate</span><b>4 min · 340 m</b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card card--row card--open span-4">
+          <span class="step-num">02</span>
+          <h3>Room utilities and house rules</h3>
+          <p>Enter generator amps, EDL windows, water source, Wi-Fi UPS, lift and student house rules.</p>
+          <div class="panel">
+            <div class="stage stage--fade-b">
+              <div class="at-rise fit" style="--fit-max:310px;--ax:max(18px, 50% - 155px);--ay:36px;--ay-sm:16px">
+                <div class="step-card" aria-hidden="true">
+                  <p class="step-card__h"><span>Utilities check</span><span class="step-card__pill">Verified</span></p>
+                  <div class="step-card__line"><span>Power</span><b>Solar + 10A Ishtirak</b></div>
+                  <div class="step-card__line"><span>Internet</span><b>Wi-Fi + Router UPS</b></div>
+                  <div class="step-card__line"><span>Audience</span><b>Students only</b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card card--row card--open span-4">
+          <span class="step-num">03</span>
+          <h3>Featured room pin on the map</h3>
+          <p>Your first live listing is free. Boost a room or dorm to pin it at the top of campus feeds and highlight it on the map.</p>
+          <div class="panel">
+            <div class="stage stage--fade-b">
+              <div class="at-rise fit" style="--fit-max:310px;--ax:max(18px, 50% - 155px);--ay:36px;--ay-sm:16px">
+                <div class="step-card" aria-hidden="true">
+                  <p class="step-card__h"><span>Featured boost</span><span class="step-card__pill">7 days</span></p>
+                  <div class="step-card__line"><span>Map pin</span><b>Highlighted coral pin</b></div>
+                  <div class="step-card__line"><span>Campus feed</span><b>Pinned to top results</b></div>
+                  <div class="step-card__line"><span>Inquiries</span><b>Direct to WhatsApp</b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 7: CAMPUS TOOLS — INTERACTIVE TUITION CALCULATOR (bg-mist) -->
+  <section class="section bg-mist" id="tools" aria-labelledby="tools-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5">
+          <div class="section-head">
+            <h2 id="tools-h">Campus tuition calculator and rent budget</h2>
+            <p class="t-lead">Housing only makes sense inside your full semester budget. Studently includes a tuition calculator for Lebanese universities so you can balance credit costs with room rent before signing a lease.</p>
+          </div>
+          <ul class="tools-list">
+            <li><span>Shared dorm bed range</span><b>$180–$260 / mo</b></li>
+            <li><span>Private student room range</span><b>$270–$390 / mo</b></li>
+            <li><span>Private campus studio range</span><b>$400–$560 / mo</b></li>
+          </ul>
+        </div>
+
+        <div class="span-6 start-7">
+          <div class="ui ui-panel calc" data-visual role="region" aria-label="Lebanese university tuition calculator">
+            <div class="calc__row">
+              <label for="t1-uni">University and credit rate</label>
+              <select id="t1-uni" class="calc__select">
+                <option value="1115" data-name="AUB">AUB — $1,115 / credit</option>
+                <option value="990" data-name="LAU">LAU — $990 / credit</option>
+                <option value="420" data-name="USJ">USJ — $420 / credit</option>
+                <option value="495" data-name="NDU">NDU — $495 / credit</option>
+                <option value="460" data-name="USEK">USEK — $460 / credit</option>
+              </select>
+            </div>
+            <div class="calc__row">
+              <label for="t1-credits"><span>Credits this semester</span><strong id="t1-credits-out">15 credits</strong></label>
+              <input id="t1-credits" class="calc__range" type="range" min="9" max="18" value="15">
+            </div>
+            <div class="calc__row">
+              <label for="t1-aid"><span>Financial aid or scholarship</span><strong id="t1-aid-out">25%</strong></label>
+              <input id="t1-aid" class="calc__range" type="range" min="0" max="70" step="5" value="25">
+            </div>
+            <div class="calc__totals">
+              <div class="calc__box">
+                <span>Estimated semester tuition</span>
+                <strong id="t1-sem-total">$12,544</strong>
+              </div>
+              <div class="calc__box calc__box--accent">
+                <span>4-month rent at $380 / mo</span>
+                <strong id="t1-rent-total">$1,520</strong>
+              </div>
+            </div>
+            <div class="calc__foot">
+              <p class="calc__note">Indicative USD credit rates for semester budgeting.</p>
+              <a class="btn btn--secondary" href="#map-app">Compare matching rooms</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 8: FAQ (bg-band, open answers) -->
+  <section class="section bg-band" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="faq-h">Questions students and landlords ask</h2>
+      </div>
+      <div class="faq">
+        <div class="faq__item">
+          <h3>Does Studently charge students to browse or message landlords?</h3>
+          <p>No. Students search the map, filter utilities, save listings, use the tuition calculator and open WhatsApp chats with landlords for free.</p>
+        </div>
+        <div class="faq__item">
+          <h3>Does Studently hold deposits or sign leases in the app?</h3>
+          <p>No. Studently connects you directly to the landlord or dorm manager on WhatsApp. You inspect the room, verify generator and water access in person, and agree on terms directly.</p>
+        </div>
+        <div class="faq__item">
+          <h3>How are stale or already-rented places removed?</h3>
+          <p>Every active listing expires automatically after 30 days unless the owner renews it, and students can flag inaccurate utility details or rented units from the listing card.</p>
+        </div>
+        <div class="faq__item">
+          <h3>What do landlords pay to post or feature a listing?</h3>
+          <p>One concurrent live listing is free. Additional active units use post credits, and optional 7-day boosts pin a listing at the top of campus search feeds and highlight its map marker.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- SCREEN 9: FOOTER.CLOSING (close-word + footer-columns) -->
+<footer class="footer closing" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="section-head--split">
+        <div>
+          <h2 id="close-h">Find a room near campus today</h2>
+          <p class="t-lead">Free for students across Lebanon. First live listing free for landlords.</p>
+        </div>
+        <a class="btn btn--primary" href="#map-app">Browse listings<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      </div>
+      <p class="close__word" aria-hidden="true">Studently</p>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="#top"><img class="brand-svg" src="assets/brand/studently-full-color.svg" alt="" width="32" height="32">Studently</a>
+          <p class="footer__lede">Student housing map and campus tools in Lebanon.</p>
+        </div>
+        <div class="span-2 footer__col"><h3>Students</h3><ul><li><a href="#map-app">Campus map</a></li><li><a href="#features">Utility badges</a></li><li><a href="#rooms">Unit types</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Tools</h3><ul><li><a href="#tools">Tuition calculator</a></li><li><a href="#map-app">Saved shortlist</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Landlords</h3><ul><li><a href="#landlords">Post a listing</a></li><li><a href="#landlords">Featured pins</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Help</h3><ul><li><a href="#faq">FAQ</a></li><li><a href="mailto:hello@studently.example">Email us</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 Studently &nbsp; <a href="privacy.html">Privacy</a> &nbsp; <a href="terms.html">Terms</a></span>
+        <div class="socials"></div>
+        <span class="credits">Product names and logos are trademarks of their owners.</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script>
+(() => {
+  const listings = [
+    { id: 'bliss', campus: 'AUB', area: 'Hamra', title: 'Bliss Street sunlit studio', type: 'Private studio', price: 480, walk: '4 min walk · 340 m to AUB Main Gate', featured: true, edl: 'EDL + 10A Ishtirak 24/7', water: '24/7 well water', wifi: 'Fiber + Router UPS', lift: '24/7 working lift', rules: 'Students only · Quiet 23:00', floor: '4th floor · Furnished' },
+    { id: 'sadat', campus: 'LAU', area: 'Koraytem', title: 'Sadat Street shared dorm bed', type: 'Bed in shared room', price: 220, walk: '5 min walk · 410 m to LAU Lower Gate', featured: false, edl: 'Solar + 5A generator', water: '24/7 state + well', wifi: 'Wi-Fi + UPS included', lift: 'Building lift', rules: 'Female dorm · No smoking', floor: '2nd floor · Twin desks' },
+    { id: 'monot', campus: 'USJ', area: 'Achrafieh', title: 'Monot private student room', type: 'Private room', price: 340, walk: '5 min walk · 430 m to USJ Huvelin', featured: true, edl: 'EDL + 10A generator', water: '24/7 building well', wifi: 'Wi-Fi included + UPS', lift: '24/7 solar lift', rules: 'Students only · No pets', floor: '3rd floor · Balcony' },
+    { id: 'jbeil', campus: 'LAU', area: 'Jbeil', title: 'Byblos hill 1-bedroom flat', type: 'Entire apartment', price: 590, walk: '8 min walk · 690 m to LAU Jbeil Gate', featured: false, edl: 'EDL + 10A Ishtirak', water: '24/7 well water', wifi: 'Fiber + UPS backup', lift: '24/7 lift + parking', rules: 'Students & grads · Non-smoking', floor: '5th floor · Sea view' },
+    { id: 'fanar', campus: 'LU', area: 'Fanar', title: 'Fanar ridge quiet studio', type: 'Private studio', price: 290, walk: '7 min walk · 620 m to LU Fanar', featured: false, edl: 'Solar + 5A Ishtirak', water: 'Well water included', wifi: 'Wi-Fi + UPS', lift: 'Elevator on generator', rules: 'Students only · Quiet hours', floor: '3rd floor · Furnished' }
+  ];
+  let activeCampus = 'all', maxPrice = 650, selectedId = 'bliss';
+  const saved = new Set();
+  const listEl = document.getElementById('t1-list');
+  const routeTag = document.getElementById('t1-route-tag');
+  const titleEl = document.getElementById('t1-title');
+  const subEl = document.getElementById('t1-sub');
+  const utilsEl = document.getElementById('t1-utils');
+  const waText = document.getElementById('t1-wa-text');
+  const saveBtn = document.getElementById('t1-save-btn');
+  const priceRange = document.getElementById('t1-max-price');
+  const priceVal = document.getElementById('t1-price-val');
+
+  function renderDetail(item) {
+    if (!item) return;
+    routeTag.textContent = item.walk;
+    titleEl.textContent = item.title;
+    subEl.textContent = `${item.area} · ${item.type} · $${item.price} / month`;
+    utilsEl.innerHTML = [
+      ['Power', item.edl],
+      ['Water', item.water],
+      ['Wi-Fi', item.wifi],
+      ['Elevator', item.lift],
+      ['Rules', item.rules],
+      ['Unit', item.floor]
+    ].map(([k, v]) => `<div class="util-box"><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    waText.textContent = `Direct to landlord: "Hi, is the ${item.title} in ${item.area} still available?"`;
+    const isSaved = saved.has(item.id);
+    saveBtn.setAttribute('aria-pressed', String(isSaved));
+    saveBtn.textContent = `${isSaved ? 'Saved' : 'Save listing'} (${saved.size})`;
+  }
+
+  function renderList() {
+    const filtered = listings.filter(l => (activeCampus === 'all' || l.campus === activeCampus) && l.price <= maxPrice);
+    if (filtered.length && !filtered.some(l => l.id === selectedId)) selectedId = filtered[0].id;
+    listEl.innerHTML = filtered.map(l => `
+      <li>
+        <button type="button" class="app__item ${l.id === selectedId ? 'is-selected' : ''}" data-id="${l.id}">
+          <span class="app__item-title">${l.title}${l.featured ? ' <span class="app__feat">Featured</span>' : ''}</span>
+          <span class="app__item-price">$${l.price}</span>
+          <span class="app__item-meta">${l.area} · ${l.type} · ${l.edl}</span>
+          <span class="app__item-walk">${l.walk.split(' · ')[0]}</span>
+        </button>
+      </li>`).join('');
+    renderDetail(filtered.find(l => l.id === selectedId) || listings[0]);
+  }
+
+  listEl.addEventListener('click', e => {
+    const btn = e.target.closest('[data-id]');
+    if (!btn) return;
+    selectedId = btn.dataset.id;
+    renderList();
+  });
+  document.querySelectorAll('[data-campus]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeCampus = btn.dataset.campus;
+      document.querySelectorAll('[data-campus]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      renderList();
+    });
+  });
+  priceRange.addEventListener('input', () => {
+    maxPrice = Number(priceRange.value);
+    priceVal.textContent = String(maxPrice);
+    renderList();
+  });
+  saveBtn.addEventListener('click', () => {
+    if (saved.has(selectedId)) saved.delete(selectedId); else saved.add(selectedId);
+    renderDetail(listings.find(l => l.id === selectedId));
+  });
+  renderList();
+
+  // Tuition calculator
+  const uni = document.getElementById('t1-uni');
+  const cr = document.getElementById('t1-credits');
+  const aid = document.getElementById('t1-aid');
+  const crOut = document.getElementById('t1-credits-out');
+  const aidOut = document.getElementById('t1-aid-out');
+  const semOut = document.getElementById('t1-sem-total');
+  function updateCalc() {
+    const rate = Number(uni.value);
+    const credits = Number(cr.value);
+    const discount = Number(aid.value) / 100;
+    const total = Math.round(rate * credits * (1 - discount));
+    crOut.textContent = `${credits} credits`;
+    aidOut.textContent = `${aid.value}%`;
+    semOut.textContent = `$${total.toLocaleString('en-US')}`;
+  }
+  [uni, cr, aid].forEach(el => el.addEventListener('input', updateCalc));
+  updateCalc();
+})();
+</script>
+</body>
+</html>

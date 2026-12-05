@@ -1,0 +1,1419 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sky" data-buttons="pill" data-theme="dark" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Studently: Campus housing in Lebanon with verified utility specs</title>
+<meta name="description" content="Find rooms, dorm beds, studios and flats near Lebanese universities with walking routes, EDL, generator amps, water, Wi-Fi UPS and direct WhatsApp.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Studently: Campus housing in Lebanon with verified utility specs">
+<meta property="og:description" content="Campus housing map for Lebanon with real power and water specs, walking routes to university gates, landlord posting and a tuition calculator.">
+<meta property="og:image" content="/take-2/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/brand/studently-small-color.svg" type="image/svg+xml">
+<link rel="canonical" href="https://studently.lb/">
+<meta name="theme-color" content="#0e0e10" id="meta-theme-color">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "Studently",
+  "url": "https://studently.lb/",
+  "description": "Student housing directory for Lebanon with walking routes to university gates, verified electricity, generator amperage, water, Wi-Fi UPS specs and direct WhatsApp landlord contact.",
+  "publisher": {
+    "@type": "Organization",
+    "name": "Studently",
+    "url": "https://studently.lb/",
+    "areaServed": "LB"
+  }
+}
+</script>
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const q = params.get('theme');
+  let t = (q === 'light' || q === 'dark') ? q : null;
+  if (!t) {
+    try { const s = localStorage.getItem('studently-thermal-theme'); if (s === 'light' || s === 'dark') t = s; } catch {}
+  }
+  const theme = t || 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
+  const meta = document.getElementById('meta-theme-color');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#f9fafb' : '#0e0e10');
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/toggles/fragment.css">
+<style>
+@view-transition { navigation: auto; }
+/* Studently Madder Palette — Dark Mode (Obsidian, adjusted for dark screens) */
+:root,
+html[data-theme="dark"] {
+  --p-bg: #0e0e10; --p-surface: #161619; --p-ink: #f9fafb; --p-muted: #aba7a1;
+  --p-accent: #f04d58; --p-accent-ink: #ffffff; --p-action: #d6333e; --p-action-ink: #ffffff;
+  --p-inv-bg: #f9fafb; --p-inv-surface: #f3f4f6; --p-inv-ink: #1a1a1a; --p-inv-muted: #57534e;
+  --p-inv-accent: #ea3f4a; --p-inv-accent-ink: #ffffff; --p-inv-action: #d6333e; --p-inv-action-ink: #ffffff;
+  --font-display: "Host Grotesk", system-ui, sans-serif;
+  --font-text: "Host Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.04em;
+
+  /* Component tokens — dark madder */
+  --sk-red: #ea3f4a;
+  --sk-red-btn: #d6333e;
+  --sk-red-bright: #f7838b;
+  --sk-red-pressed: #b82933;
+  --sk-red-soft: #f7b7bc;
+  --sk-red-tint: rgba(234, 63, 74, 0.14);
+  --sk-red-border: rgba(240, 77, 88, 0.48);
+  --t-card: #151518;
+  --t-card-2: #1c1c20;
+  --t-bar: #111114;
+  --t-line: rgba(249, 250, 251, 0.11);
+  --t-line-strong: rgba(249, 250, 251, 0.22);
+  --t-ink: #f9fafb;
+  --t-muted: #b5b1ab;
+  --t-map-bg: #0d0d0f;
+  --t-map-grid: #242429;
+  --t-map-node: #f9fafb;
+  --t-map-node-in: #0e0e10;
+  --t-float-bg: #151518;
+  --t-bento-card: #17171b;
+  --t-bento-row: rgba(249, 250, 251, 0.05);
+  --t-bento-ground: radial-gradient(75% 70% at 85% 15%, rgba(234, 63, 74, 0.28), transparent 65%), radial-gradient(65% 65% at 12% 90%, rgba(247, 183, 188, 0.14), transparent 65%), #231a1c;
+  --t-stmt-bg: #0a0a0c;
+  --t-stmt-elev: #131317;
+  --t-stmt-ink: #f9fafb;
+  --t-stmt-muted: #a8a49e;
+  --t-stmt-line: rgba(249, 250, 251, 0.12);
+  --t-stmt-line-strong: rgba(249, 250, 251, 0.24);
+  --t-word-base: rgba(249, 250, 251, 0.92);
+  --t-word-stroke: rgba(249, 250, 251, 0.16);
+  --t-word-glow: rgba(234, 63, 74, 0.28);
+  --t-word-dot: rgba(249, 250, 251, 0.08);
+}
+
+/* Studently Madder Palette — Light Mode (Paper, exact frontend/constants/brandPalette.ts) */
+html[data-theme="light"] {
+  --p-bg: #f9fafb; --p-surface: #f3f4f6; --p-ink: #1a1a1a; --p-muted: #57534e;
+  --p-accent: #ea3f4a; --p-accent-ink: #ffffff; --p-action: #d6333e; --p-action-ink: #ffffff;
+  --p-inv-bg: #1a1a1a; --p-inv-surface: #252529; --p-inv-ink: #f9fafb; --p-inv-muted: #b8b4ae;
+  --p-inv-accent: #f04d58; --p-inv-accent-ink: #ffffff; --p-inv-action: #d6333e; --p-inv-action-ink: #ffffff;
+
+  /* Component tokens — light madder */
+  --sk-red: #ea3f4a;
+  --sk-red-btn: #d6333e;
+  --sk-red-bright: #b82933;
+  --sk-red-pressed: #b82933;
+  --sk-red-soft: #b82933;
+  --sk-red-tint: #fdecee;
+  --sk-red-border: rgba(214, 51, 62, 0.42);
+  --t-card: #ffffff;
+  --t-card-2: #f3f4f6;
+  --t-bar: #f3f4f6;
+  --t-line: #d9dde3;
+  --t-line-strong: #9aa0a8;
+  --t-ink: #1a1a1a;
+  --t-muted: #57534e;
+  --t-map-bg: #eef0f3;
+  --t-map-grid: #d4d9e0;
+  --t-map-node: #1a1a1a;
+  --t-map-node-in: #f9fafb;
+  --t-float-bg: #ffffff;
+  --t-bento-card: #ffffff;
+  --t-bento-row: #f3f4f6;
+  --t-bento-ground: radial-gradient(75% 70% at 85% 15%, #f7b7bc, transparent 62%), radial-gradient(65% 65% at 12% 90%, #fdecee, transparent 65%), #ebedf0;
+  --t-stmt-bg: #f1f2f5;
+  --t-stmt-elev: #ffffff;
+  --t-stmt-ink: #1a1a1a;
+  --t-stmt-muted: #524e4a;
+  --t-stmt-line: #d5dae1;
+  --t-stmt-line-strong: #989fa8;
+  --t-word-base: #1a1a1a;
+  --t-word-stroke: rgba(26, 26, 26, 0.14);
+  --t-word-glow: rgba(234, 63, 74, 0.16);
+  --t-word-dot: rgba(26, 26, 26, 0.08);
+}
+</style>
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/iris-opens/moment.js">
+<link rel="modulepreload" href="assets/moments/giant-type-pass/moment.js">
+<style>
+  .brand-svg { width: 32px; height: 32px; flex: none; display: block; }
+  .logo-light { display: none; }
+  html[data-theme="light"] .logo-dark { display: none; }
+  html[data-theme="light"] .logo-light { display: block; }
+
+  /* Mode toggle button in nav (inspired by Kiuas) */
+  .mode-btn {
+    height: 36px; padding: 0 12px; border-radius: 99px;
+    border: 1px solid var(--t-line-strong); background: transparent; color: var(--t-ink);
+    font: 500 13px/1 var(--font-text); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+    transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+  }
+  .mode-btn:hover { background: var(--t-card-2); border-color: var(--sk-red); transform: translateY(-1px); }
+  .mode-btn__dot {
+    width: 12px; height: 12px; border-radius: 50%; flex: none;
+    border: 1.5px solid currentColor;
+    background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+    transition: transform 320ms var(--ease);
+  }
+  .mode-btn:hover .mode-btn__dot { transform: rotate(180deg); }
+
+  /* Crisp opaque mega-menu surface */
+  .nav__menu { background: var(--p-bg); border-bottom: 1px solid var(--t-line-strong); box-shadow: 0 24px 48px -24px rgb(0 0 0 / .45); }
+
+  /* Monumental Thermal Closing Poster (footer#contact) — zero-overlap architecture */
+  footer.closing#contact {
+    --bg: var(--t-stmt-bg); --surface: var(--t-stmt-elev); --ink: var(--t-stmt-ink); --muted: var(--t-stmt-muted);
+    --line: var(--t-stmt-line); --line-strong: var(--t-stmt-line-strong);
+    --action: var(--sk-red-btn); --action-ink: #ffffff;
+    height: auto;
+    min-height: 100svh;
+    padding: clamp(78px, 9svh, 100px) 0 0;
+    background: var(--t-stmt-bg);
+    color: var(--t-stmt-ink);
+    border-top: 1px solid var(--t-stmt-line);
+    overflow: clip;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+  }
+  footer.closing#contact::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+      radial-gradient(64% 48% at var(--mx, 76%) 96%, var(--t-word-glow), transparent 70%),
+      radial-gradient(var(--t-word-dot) 1px, transparent 1px);
+    background-size: 100% 100%, 20px 20px;
+    background-position: 0 0, 0 0;
+    opacity: .9;
+  }
+  footer.closing#contact > .wrap {
+    height: auto;
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: clamp(20px, 2.8svh, 34px);
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Tier 1: Telemetry strip + asymmetric closing CTA + campus quick-jump */
+  .close-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 24px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--t-stmt-line);
+    font: 500 12px/1.3 var(--font-mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--t-stmt-muted);
+  }
+  .close-meta__live {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--t-stmt-ink);
+  }
+  .close-meta__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--sk-red);
+    box-shadow: 0 0 0 4px var(--sk-red-tint);
+    flex: none;
+  }
+
+  .close-hero {
+    align-items: end;
+    row-gap: 20px;
+  }
+  .close-hero__copy {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+  }
+  .close-hero__copy h2 {
+    font-size: clamp(32px, 3.4vw, 52px);
+    line-height: 1.04;
+    letter-spacing: -0.04em;
+    max-width: 17ch;
+    margin: 0;
+  }
+  .close-hero__copy p {
+    font-size: clamp(15px, 1.15vw, 18px);
+    line-height: 1.48;
+    color: var(--t-stmt-muted);
+    max-width: 48ch;
+  }
+
+  .close-hero__panel {
+    display: grid;
+    gap: 14px;
+    align-content: end;
+    background: var(--t-stmt-elev);
+    border: 1px solid var(--t-stmt-line);
+    border-radius: var(--r-lg);
+    padding: 18px 20px;
+  }
+  .close-hero__panel .btn-row {
+    gap: 10px;
+  }
+  .close-campuses {
+    display: grid;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--t-stmt-line);
+  }
+  .close-campuses__label {
+    font: 500 11px/1.2 var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--t-stmt-muted);
+  }
+  .close-campuses__grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .campus-jump {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--t-stmt-line-strong);
+    background: transparent;
+    color: var(--t-stmt-ink);
+    font: 500 13px/1 var(--font-text);
+    cursor: pointer;
+    transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease);
+  }
+  .campus-jump__arrow {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--t-stmt-muted);
+    transition: transform var(--dur) var(--ease), color var(--dur) var(--ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .campus-jump:hover {
+      border-color: var(--sk-red);
+      background: var(--sk-red-tint);
+      color: var(--t-stmt-ink);
+      transform: translateY(-1px);
+    }
+    .campus-jump:hover .campus-jump__arrow {
+      color: var(--sk-red);
+      transform: translate(2px, -2px);
+    }
+  }
+
+  /* Tier 2: Precision Architectural Directory Ledger */
+  .close-ledger {
+    padding-top: clamp(18px, 2.2svh, 28px);
+    border-top: 1px solid var(--t-stmt-line);
+    display: grid;
+    gap: 20px;
+  }
+  .close-brand {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+  }
+  .close-brand__desc {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--t-stmt-muted);
+    max-width: 34ch;
+  }
+  .close-brand__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .close-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 4px;
+    border: 1px solid var(--t-stmt-line);
+    background: var(--t-stmt-elev);
+    font: 500 12px/1 var(--font-mono);
+    color: var(--t-stmt-ink);
+  }
+  footer.closing#contact .footer__col h3 {
+    font: 500 11px/1.3 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--t-stmt-muted);
+    margin-bottom: 10px;
+  }
+  footer.closing#contact .footer__col ul {
+    gap: 8px;
+  }
+  footer.closing#contact .footer__col a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--t-stmt-ink);
+    transition: color var(--dur) var(--ease), transform var(--dur) var(--ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    footer.closing#contact .footer__col a:hover {
+      color: var(--sk-red);
+      transform: translateX(3px);
+    }
+  }
+
+  .close-legal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--t-stmt-line);
+    font-size: 13px;
+    color: var(--t-stmt-muted);
+  }
+  .close-legal__links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+  }
+  .close-legal__links a {
+    color: var(--t-stmt-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--t-stmt-line-strong);
+    text-underline-offset: 4px;
+    transition: color var(--dur) var(--ease), text-decoration-color var(--dur) var(--ease);
+  }
+  .close-legal__links a:hover {
+    color: var(--sk-red);
+    text-decoration-color: var(--sk-red);
+  }
+  .close-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 500 12px/1 var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--t-stmt-ink);
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--t-stmt-line-strong);
+    transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .close-top:hover {
+      border-color: var(--sk-red);
+      background: var(--sk-red-tint);
+      color: var(--t-stmt-ink);
+      transform: translateY(-1px);
+    }
+  }
+
+  /* Tier 3: Monumental Full-Width SVG Wordmark Stage (mathematically zero-overlap) */
+  .close-monument {
+    position: relative;
+    padding: 14px 0 clamp(14px, 2svh, 24px);
+    border-top: 1px solid var(--t-stmt-line);
+    user-select: none;
+  }
+  .close-monument__ruler {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: clamp(6px, 1vw, 14px);
+    font: 500 11px/1.2 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--t-stmt-muted);
+  }
+  .close-monument__stamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--t-stmt-ink);
+  }
+  .close-monument__stage {
+    position: relative;
+    width: 100%;
+    overflow: visible;
+  }
+  .close-monument__svg {
+    display: block;
+    width: 100%;
+    max-height: clamp(92px, 18.5vw, 252px);
+    height: auto;
+    overflow: visible;
+  }
+  .close-monument__text-base {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 256px;
+    letter-spacing: -0.028em;
+    fill: var(--t-word-base);
+  }
+  .close-monument__text-heat {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 256px;
+    letter-spacing: -0.028em;
+    fill: var(--sk-red);
+  }
+  .close-monument__heat-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    -webkit-mask-image: radial-gradient(ellipse 30% 135% at var(--mx, 78%) var(--my, 50%), #000 0%, rgba(0, 0, 0, 0.58) 46%, transparent 82%);
+    mask-image: radial-gradient(ellipse 30% 135% at var(--mx, 78%) var(--my, 50%), #000 0%, rgba(0, 0, 0, 0.58) 46%, transparent 82%);
+    opacity: 1;
+  }
+
+  /* Accessible button contrast using Madder button red */
+  .dchip[aria-pressed="true"] { background: var(--sk-red-btn); color: #ffffff; border-color: var(--sk-red-btn); }
+  .drow__pin { font: 500 11px/1 var(--font-mono); color: #ffffff; background: var(--sk-red-btn); padding: 2px 6px; border-radius: 3px; }
+
+  /* Architectural split hero */
+  .hero--split .hero__media { border: 1px solid var(--t-line); background: var(--p-bg); }
+  .hero--split .hero__media img.map-light { display: none; }
+  html[data-theme="light"] .hero--split .hero__media img.map-dark { display: none; }
+  html[data-theme="light"] .hero--split .hero__media img.map-light { display: block; }
+  .hero--split .ly-float { background: var(--t-float-bg); color: var(--t-ink); border: 1px solid var(--t-line-strong); box-shadow: 0 18px 40px -24px rgb(0 0 0 / .35); }
+  .hero--split .ly-float__row { color: var(--t-muted); font-family: var(--font-mono); font-size: 12px; }
+  .hero--split .ly-float__title { color: var(--t-ink); font-size: 15px; }
+  .hero__specs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: var(--s-6); padding-top: var(--s-4); border-top: 1px solid var(--t-line); }
+  .hero__specs dt { font: 500 12px/1.2 var(--font-mono); color: var(--t-muted); }
+  .hero__specs dd { margin: 4px 0 0; font: 500 15px/1.3 var(--font-text); color: var(--t-ink); }
+
+  /* Interactive Map & Utility Console (section 2) */
+  .dconsole.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-6); background: var(--t-card); border: 1px solid var(--t-line); border-radius: var(--r-lg); overflow: hidden; height: 530px; flex: none; }
+  .dconsole__pane { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .dconsole__pane + .dconsole__pane { border-left: 1px solid var(--t-line); }
+  .dconsole__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 12px 14px; border-bottom: 1px solid var(--t-line); background: var(--t-bar); }
+  .dchip { height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid var(--t-line-strong); background: transparent; color: var(--t-ink); font: 500 12px/1 var(--font-mono); cursor: pointer; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+  .dchip:hover { background: var(--t-card-2); border-color: var(--sk-red); transform: translateY(-1px); }
+  .dchip[aria-pressed="true"] { background: var(--sk-red-btn); color: #ffffff; border-color: var(--sk-red-btn); }
+  .dchip[aria-pressed="true"]:hover { background: var(--sk-red-pressed); border-color: var(--sk-red-pressed); transform: translateY(-1px); }
+  .dprice { margin-left: auto; font: 500 12px/1 var(--font-mono); color: var(--t-ink); display: flex; align-items: center; gap: 6px; }
+  .dprice input { width: 78px; accent-color: var(--sk-red); }
+  .dlist { list-style: none; margin: 0; padding: 8px; display: grid; gap: 4px; overflow: auto; flex: 1; align-content: start; }
+  .drow { width: 100%; text-align: left; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; padding: 11px 12px; border-radius: 6px; border: 1px solid transparent; background: transparent; cursor: pointer; color: var(--t-ink); transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+  .drow:hover { background: var(--t-card-2); transform: translateX(2px); }
+  .drow.is-on { background: var(--sk-red-tint); border-color: var(--sk-red-border); }
+  .drow.is-on:hover { border-color: var(--sk-red); transform: translateX(2px); }
+  .drow__t { font: 500 14px/1.3 var(--font-text); color: var(--t-ink); display: flex; align-items: center; gap: 7px; }
+  .drow__m { font: 400 13px/1.3 var(--font-text); color: var(--t-muted); }
+  .drow__p { font: 500 14px/1.3 var(--font-mono); color: var(--t-ink); text-align: right; }
+  .drow__w { font: 500 12px/1.3 var(--font-mono); color: var(--sk-red-soft); text-align: right; }
+  .drow__pin { font: 500 11px/1 var(--font-mono); color: #ffffff; background: var(--sk-red-btn); padding: 2px 6px; border-radius: 3px; }
+
+  .dview { padding: 18px 22px; display: grid; gap: 14px; align-content: start; overflow: auto; flex: 1; }
+  .dmap { position: relative; height: 144px; border-radius: 6px; background: var(--t-map-bg); border: 1px solid var(--t-line); overflow: hidden; }
+  .dmap svg { width: 100%; height: 100%; display: block; }
+  .dmap__bg { fill: var(--t-map-bg); }
+  .dmap__grid { stroke: var(--t-map-grid); }
+  .dmap__route { stroke: var(--sk-red); }
+  .dmap__pin { fill: var(--sk-red); }
+  .dmap__node { fill: var(--t-map-node); }
+  .dmap__node-in { fill: var(--t-map-node-in); }
+  .dmap__readout { position: absolute; left: 12px; bottom: 12px; padding: 6px 10px; border-radius: 4px; background: var(--t-float-bg); border: 1px solid var(--t-line-strong); font: 500 12px/1.2 var(--font-mono); color: var(--t-ink); }
+  .dhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .dhead__title { margin: 0; font: 500 19px/1.25 var(--font-display); color: var(--t-ink); }
+  .dhead p { margin: 4px 0 0; font: 400 14px/1.35 var(--font-text); color: var(--t-muted); }
+  .dsave { height: 34px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--t-line-strong); background: transparent; color: var(--t-ink); font: 500 13px/1 var(--font-text); cursor: pointer; white-space: nowrap; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+  .dsave:hover { background: var(--t-card-2); border-color: var(--sk-red); transform: translateY(-1px); }
+  .dsave[aria-pressed="true"] { background: var(--t-ink); color: var(--p-bg); border-color: var(--t-ink); }
+  .dspecs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  .dspec { background: var(--t-card-2); border: 1px solid var(--t-line); border-radius: 4px; padding: 9px 11px; }
+  .dspec dt { font: 500 12px/1.2 var(--font-mono); color: var(--t-muted); margin: 0 0 3px; }
+  .dspec dd { font: 500 13px/1.3 var(--font-text); color: var(--t-ink); margin: 0; }
+  .dwa { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; border-radius: 6px; background: var(--t-card-2); border: 1px solid var(--t-line); }
+  .dwa__l { display: flex; align-items: center; gap: 10px; min-width: 0; font: 400 13px/1.35 var(--font-text); color: var(--t-ink); }
+  .dwa__l img { width: 22px; height: 22px; flex: none; }
+  .dwa .link { min-height: 36px; white-space: nowrap; }
+
+  /* Accessible utility switch sizing & hover feedback */
+  #specs .ui-switch { width: 42px; height: 26px; transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
+  #specs .ui-switch:hover { box-shadow: 0 0 0 3px var(--sk-red-tint); transform: scale(1.04); }
+  #specs .ui-switch i { width: 20px; height: 20px; }
+  #specs .ui-switch.is-on i { transform: translateX(16px); }
+
+  /* Bento cards with Madder-tinted thermal panel grounds */
+  #specs .panel { --p-h: 244px; background: var(--t-bento-ground); }
+  .bfrag { width: min(320px, 100%); background: var(--t-bento-card); color: var(--t-ink); border: 1px solid var(--t-line); border-radius: 8px; padding: 14px 16px; font: 400 13px/1.4 var(--font-text); box-shadow: 0 18px 34px -20px rgb(0 0 0 / .35); }
+  .bfrag--wide { width: min(460px, 100%); }
+  .bfrag__h { display: flex; justify-content: space-between; font-weight: 500; padding-bottom: 8px; border-bottom: 1px solid var(--t-line); }
+  .bfrag__h em { font-style: normal; color: var(--sk-red-soft); font-family: var(--font-mono); font-size: 12px; }
+  .bfrag__list { display: grid; gap: 6px; margin-top: 9px; }
+  .bfrag__row { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 4px; background: var(--t-bento-row); }
+  .bfrag__row b { font-weight: 500; color: var(--t-ink); }
+  html[data-theme="light"] #specs .ui-panel { --u-bg: #ffffff; --u-ink: #1a1a1a; --u-muted: #5e5a55; --u-line: #d9dde3; --u-border: #d9dde3; background: #ffffff; color: #1a1a1a; }
+
+  /* Giant-type-pass moment */
+  #walk-pass > .wrap { justify-content: center; }
+  #walk-pass .mo-gt__type { font-size: clamp(56px, 11vw, 158px); line-height: .94; letter-spacing: -.04em; margin: 0; font-weight: 600; filter: brightness(1.22) contrast(1.06); }
+  #walk-pass .mo-gt__row { margin-top: var(--s-6); display: flex; justify-content: space-between; align-items: baseline; gap: 24px; max-width: 100%; }
+  #walk-pass .mo-gt__row p { margin: 0; max-width: 50ch; font-size: 20px; line-height: 1.5; }
+  .pass-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: var(--s-6); padding-top: var(--s-4); border-top: 1px solid var(--t-line); }
+  .pass-grid strong { display: block; font: 500 24px/1.2 var(--font-mono); color: var(--t-ink); margin-bottom: 4px; }
+  .pass-grid span { display: block; font: 400 15px/1.45 var(--font-text); color: var(--t-muted); }
+
+  /* Two-column FAQ split */
+  #faq .faq-aside { display: grid; gap: 16px; align-content: start; }
+  #faq .faq-note { padding: 18px 20px; border-radius: var(--r-md); border: 1px solid var(--t-line); background: var(--p-bg); display: grid; gap: 10px; }
+  #faq .faq-note strong { font: 500 13px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--t-ink); }
+  #faq .faq-note p { font-size: 14px; line-height: 1.5; color: var(--t-muted); }
+  #tools .tabs { margin-bottom: 18px; }
+
+  /* Landlords iris-opens on ground-inverse */
+  #landlords .counter__photo { height: 470px; border-radius: var(--r-lg); overflow: hidden; position: relative; }
+  #landlords .counter__photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #landlords .rows .rows__name small { display: block; font-weight: 400; color: var(--muted); font-size: var(--t-small); margin-top: 2px; }
+
+  /* Campus tools tabs-tour + interactive panels */
+  .tool-frame { background: var(--t-card); border: 1px solid var(--t-line); border-radius: var(--r-lg); padding: 28px; min-height: 460px; display: grid; align-content: start; gap: 18px; min-width: 0; overflow: hidden; }
+  .tool-field { display: grid; gap: 8px; min-width: 0; }
+  .tool-field label { font: 500 14px/1.3 var(--font-text); color: var(--t-ink); display: flex; justify-content: space-between; gap: 8px; }
+  .tool-select { width: 100%; max-width: 100%; min-width: 0; height: 44px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--t-line-strong); background: var(--p-bg); color: var(--t-ink); font: 400 15px/1 var(--font-text); }
+  .tool-range { width: 100%; min-height: 44px; margin: 0; accent-color: var(--sk-red); cursor: pointer; }
+  .tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 12px; border-top: 1px solid var(--t-line); }
+  .tool-stat { background: var(--t-card-2); padding: 14px; border-radius: 4px; border: 1px solid var(--t-line); min-width: 0; }
+  .tool-stat span { display: block; font: 500 12px/1.3 var(--font-mono); color: var(--t-muted); }
+  .tool-stat strong { display: block; margin-top: 4px; font: 500 26px/1.15 var(--font-mono); color: var(--t-ink); }
+  .tool-stat--red { background: var(--sk-red-tint); border-color: var(--sk-red-border); }
+  .tool-stat--red strong { color: var(--sk-red-bright); }
+  .tool-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--t-line); }
+  .tool-foot p { margin: 0; font: 400 14px/1.4 var(--font-text); color: var(--t-ink); }
+  .tool-table { width: 100%; border-collapse: collapse; font: 400 14px/1.45 var(--font-text); color: var(--t-ink); }
+  .tool-table th, .tool-table td { text-align: left; padding: 11px 8px; border-bottom: 1px solid var(--t-line); }
+  .tool-table th { font-family: var(--font-mono); font-size: 12px; color: var(--t-muted); font-weight: 500; }
+
+  @media (max-width: 1023px) {
+    .dconsole.ui { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .dconsole__pane--list { max-height: 240px; }
+    .dconsole__pane + .dconsole__pane { border-left: 0; border-top: 1px solid var(--t-line); }
+    #specs { --h: 2; }
+    #landlords .counter__photo { height: 320px; margin-top: var(--s-5); }
+    #walk-pass .mo-gt__row { flex-direction: column; }
+    .pass-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  }
+  @media (max-width: 639px) {
+    .hero--split .hero__lead { font-size: 16px; line-height: 1.42; }
+    .hero__specs { display: none; }
+    .hero--split .hero__media { height: 224px; min-height: 200px; }
+    .hero--split .ly-float { display: none; }
+    .dconsole.ui { height: auto; }
+    .dconsole__pane--list { display: none; }
+    .dconsole__pane + .dconsole__pane { border-top: 0; }
+    .dview { padding: 14px; gap: 10px; }
+    .dmap { height: 104px; }
+    .dspecs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .dspec { padding: 7px 9px; }
+    .dwa { flex-direction: column; align-items: flex-start; padding: 10px 12px; }
+    .btn-row > .btn--secondary { text-decoration: none; border: 1px solid var(--t-line-strong); background: var(--t-card); }
+    #specs { --hm: 2; height: auto; }
+    #specs .card { padding: 16px; }
+    #specs .panel { --p-h: auto; height: auto; min-height: 0; margin-top: 14px; padding: 14px; overflow: visible; }
+    #specs .stage { position: static; height: auto; mask-image: none; -webkit-mask-image: none; }
+    #specs .at-corner, #specs .at-rise { position: static; inset: auto; width: 100%; max-width: 100%; transform: none; }
+    #specs .bfrag { width: 100%; }
+    #specs .bfrag__row:nth-child(n+4) { display: none; }
+    #specs .ui-toggles__list > li:nth-child(n+4) { display: none; }
+    .tool-frame { padding: 18px; min-height: auto; }
+    .tool-grid { grid-template-columns: minmax(0, 1fr); }
+    #landlords .counter__photo { height: 210px; }
+    footer.closing#contact { padding-top: 64px; }
+    .close-hero__panel { padding: 18px; }
+    .campus-jump { min-height: 44px; padding: 0 14px; }
+    .close-top { min-height: 44px; padding: 0 14px; }
+    .close-legal__links a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
+    .close-monument__ruler { font-size: 10px; flex-wrap: wrap; row-gap: 6px; }
+    .close-monument__ruler > span:first-child { white-space: normal; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .close-monument__heat-layer { opacity: .65; }
+  }
+  @media (max-width: 440px) {
+    .nav__actions .btn, .nav__actions .nav__link { display: none; }
+    .nav__logo { font-size: 18px; gap: 8px; }
+    .brand-svg { width: 26px; height: 26px; }
+  }
+
+  /* ArtCraft-inspired Drafting-Ruler Scrollbar & Kinetic Section Rail (Studently Madder Dark + Light) */
+  html[data-theme="dark"] { --ruler-bg: #0e0e10; --ruler-ink: #f9fafb; }
+  html[data-theme="light"] { --ruler-bg: #f9fafb; --ruler-ink: #1a1a1a; }
+  html[data-ruler="on"] { scrollbar-width: none; }
+  html[data-ruler="on"]::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+  .sr-root { pointer-events: none; position: fixed; inset: 0; z-index: 35; }
+  .sr-pools { pointer-events: none; position: fixed; inset: 0; z-index: 34; }
+  .sr-pool {
+    position: absolute; right: 0; opacity: 0;
+    backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px);
+    background-color: color-mix(in srgb, var(--ruler-bg) 80%, transparent);
+    will-change: opacity;
+  }
+  .sr-pool--top { top: 0; }
+  .sr-pool--bot { bottom: 0; }
+
+  .sr-rail {
+    pointer-events: auto; position: fixed; top: 0; bottom: 0; right: 0; z-index: 36;
+    cursor: crosshair; overflow: hidden; user-select: none; touch-action: none;
+  }
+  .sr-frost {
+    position: absolute; inset: 0;
+    backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px);
+    background-color: color-mix(in srgb, var(--ruler-bg) 58%, transparent);
+  }
+  .sr-track { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  .sr-tick-row { position: absolute; left: 0; right: 0; height: 0; will-change: transform; }
+  .sr-tick-bar {
+    position: absolute; right: 0; top: 0; height: 1px; display: block;
+    background: var(--ruler-ink); transform-origin: right center; will-change: transform, opacity;
+  }
+  .sr-tick-num {
+    position: absolute; top: 0; transform: translateY(-50%);
+    font: 500 9px/1 var(--font-mono); letter-spacing: 0.08em;
+    color: var(--ruler-ink); font-variant-numeric: tabular-nums;
+  }
+
+  .sr-bracket { position: absolute; left: 0; right: 0; top: 0; height: 0; opacity: 0; will-change: transform, height, opacity; }
+  .sr-bracket__fill { position: absolute; inset: 0; background: var(--ruler-ink); }
+  .sr-bracket__edge { position: absolute; left: 0; right: 0; height: 1px; display: block; background: var(--ruler-ink); opacity: 0.5; }
+  .sr-bracket__edge--t { top: 0; }
+  .sr-bracket__edge--b { bottom: 0; }
+
+  .sr-needle { position: absolute; left: 0; right: 0; top: 0; height: 0; opacity: 0; will-change: transform, opacity; }
+  .sr-needle__bar {
+    position: absolute; left: 0; right: 0; top: 0; height: 1.5px; display: block;
+    background: var(--sk-red); box-shadow: 0 0 8px rgba(234, 63, 74, 0.72);
+  }
+  .sr-readout {
+    position: absolute; right: 4px; top: 5px; white-space: nowrap;
+    font: 600 9px/1 var(--font-mono); letter-spacing: 0.06em;
+    color: var(--sk-red-bright); font-variant-numeric: tabular-nums;
+    display: inline-flex; align-items: center;
+  }
+  .sr-readout__pct { margin-left: 1px; }
+  .ruler-digits { height: 1em; line-height: 1; display: inline-flex; overflow: hidden; }
+  .ruler-digit-col { display: flex; flex-direction: column; transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.2, 1); }
+  .ruler-digit-col > span { height: 1em; display: block; }
+
+  .sr-ghost { position: fixed; right: 0; top: 0; height: 0; opacity: 0; z-index: 37; pointer-events: none; will-change: transform, opacity; }
+  .sr-ghost__bar { position: absolute; right: 0; width: 100%; background: var(--sk-red); opacity: 0.92; }
+
+  .sr-labels { pointer-events: none; position: fixed; inset: 0; z-index: 36; }
+  .sr-hit { position: absolute; cursor: pointer; pointer-events: none; border-radius: 3px; }
+  .sr-hit:focus-visible { outline: 2px solid var(--sk-red); outline-offset: 2px; }
+  .sr-letter {
+    position: absolute; top: 0; left: 0; white-space: pre;
+    font-family: var(--font-display); font-weight: 600; letter-spacing: 0.03em;
+    line-height: 1; opacity: 0; color: var(--ruler-ink);
+    text-shadow: 0 0 5px var(--ruler-bg), 0 0 12px var(--ruler-bg);
+    will-change: transform, opacity;
+  }
+  .sr-measure {
+    position: fixed; left: -9999px; top: 0; visibility: hidden; white-space: pre;
+    font-family: var(--font-display); font-weight: 600; font-size: 100px; letter-spacing: 0.03em; line-height: 1;
+  }
+</style>
+</head>
+<body>
+<!-- type: software
+     deal: hero split, palette Studently Madder (#EA3F4A / #C0343D / #F7B7BC / #FDECEE) in Obsidian Dark (#0E0E10) and Paper Light (#F9FAFB), type host, nav nav-centre, close close-word, footer footer-statement, rhythm space, buttons pill, radius sharp, ground sky, effect grain-gradient, css-grounds bg-dots (tools), bg-band (faq)
+     moments: giant-type-pass (#walk-pass with Beirut twilight balcony photograph), iris-opens (#landlords inverse section transition) -->
+
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top">
+      <img class="brand-svg logo-dark" src="assets/brand/studently-knockout-white.svg" alt="" width="32" height="32">
+      <img class="brand-svg logo-light" src="assets/brand/studently-full-color.svg" alt="" width="32" height="32">
+      Studently
+    </a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item">
+        <a class="nav__link" href="#map">Map <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Browse</p>
+              <a href="#map">Campus map<span>Walking routes to university gates</span></a>
+              <a href="#specs">Utility filters<span>EDL, generator amps, water, UPS</span></a>
+              <a href="#map">Saved shortlist<span>Compare rooms across districts</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Host and tools</p>
+              <a href="#landlords">Post a place<span>Guided steps and map boost</span></a>
+              <a href="#tools">Tuition calculator<span>Credits and housing side by side</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#specs">Specs</a></div>
+      <div class="nav__item"><a class="nav__link" href="#landlords">Landlords</a></div>
+      <div class="nav__item"><a class="nav__link" href="#tools">Tools</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq">FAQ</a></div>
+    </nav>
+    <div class="nav__actions">
+      <button type="button" class="mode-btn" id="theme-toggle" aria-label="Switch between Obsidian dark and Paper light mode">
+        <span class="mode-btn__dot" aria-hidden="true"></span>
+        <span id="theme-label">Paper</span>
+      </button>
+      <a class="btn btn--primary" href="#map">Browse listings</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+</header>
+
+<main id="top">
+  <!-- SCREEN 1: HERO (split, Studently Madder halftone Ras Beirut map in Dark & Light modes) -->
+  <section class="hero hero--split" id="hero" data-enter aria-labelledby="hero-h">
+    <div class="wrap">
+      <div class="hero-text grid hero__grid">
+        <div class="hero__text span-5">
+          <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>Lebanon campus housing · 30-day active listings</p>
+          <h1 id="hero-h">Campus housing with verified utility specs</h1>
+          <p class="hero__lead">Rooms, shared dorm beds, studios and flats mapped by walking time to AUB, LAU, USJ, LU, NDU and USEK. Read generator amps, water, Wi-Fi UPS and house rules before messaging the landlord on WhatsApp.</p>
+          <div class="btn-row">
+            <a class="btn btn--primary" href="#map">Browse listings</a>
+            <a class="btn btn--secondary" href="#landlords">Post a unit</a>
+          </div>
+          <dl class="hero__specs">
+            <div><dt>Unit types</dt><dd>Bed to apartment</dd></div>
+            <div><dt>Power data</dt><dd>EDL + amps + solar</dd></div>
+            <div><dt>Contact</dt><dd>Direct WhatsApp</dd></div>
+          </dl>
+        </div>
+        <div class="hero__media span-6 start-7">
+          <img class="map-dark" src="assets/img/beirut-thermal-map.jpg" alt="Dark obsidian street map of Ras Beirut showing madder-red halftone clusters and a dotted walking route to a campus gate" style="--ly-pos: 50% 48%" fetchpriority="high" width="1200" height="1500">
+          <img class="map-light" src="assets/img/beirut-thermal-map-light.jpg" alt="Light architectural street map of Ras Beirut showing madder-red halftone clusters and a dotted walking route to a campus gate" style="--ly-pos: 50% 48%" fetchpriority="high" width="1200" height="1500">
+          <div class="ly-float">
+            <div class="ly-float__row"><span class="ly-live">Hamra · 340 m walk</span><span>$480 / mo</span></div>
+            <div class="ly-float__title">Bliss studio · 10A 24/7 · UPS Wi-Fi</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 2: INTERACTIVE MAP & UTILITY CONSOLE (app-frame) -->
+  <section class="section" id="map" aria-labelledby="map-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="map-h">Inspect every building before you visit</h2>
+        <div class="span-6 start-7">
+          <p class="t-lead">Filter listings by Lebanese area, university gate and USD ceiling. Select any unit to read its walking route, generator amperage, water supply, elevator status and direct landlord WhatsApp prompt.</p>
+        </div>
+      </div>
+
+      <div class="ui ui-panel dconsole" data-visual aria-label="Interactive Studently campus map and utility inspector">
+        <div class="dconsole__pane dconsole__pane--list">
+          <div class="dconsole__bar" role="group" aria-label="Filter listings by neighborhood">
+            <button type="button" class="dchip" data-area="all" aria-pressed="true">All</button>
+            <button type="button" class="dchip" data-area="Hamra" aria-pressed="false">Hamra</button>
+            <button type="button" class="dchip" data-area="Achrafieh" aria-pressed="false">Achrafieh</button>
+            <button type="button" class="dchip" data-area="Jbeil" aria-pressed="false">Jbeil</button>
+            <button type="button" class="dchip" data-area="Fanar" aria-pressed="false">Fanar</button>
+            <label class="dprice" for="t2-max">≤ $<span id="t2-max-out">600</span>
+              <input id="t2-max" type="range" min="200" max="750" step="10" value="600" aria-label="Maximum monthly rent in USD">
+            </label>
+          </div>
+          <ul class="dlist" id="t2-list"></ul>
+        </div>
+
+        <div class="dconsole__pane">
+          <div class="dview">
+            <div class="dmap">
+              <svg viewBox="0 0 560 148" aria-hidden="true">
+                <rect class="dmap__bg" width="560" height="148"/>
+                <path class="dmap__grid" d="M0 36H560M0 92H560M96 0V148M220 0V148M364 0V148M480 0V148" stroke-width="1"/>
+                <path class="dmap__route" d="M84 114 L220 114 L220 56 L422 56 L422 36" fill="none" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"/>
+                <circle class="dmap__pin" cx="84" cy="114" r="9"/>
+                <circle cx="84" cy="114" r="3.5" fill="#ffffff"/>
+                <circle class="dmap__node" cx="422" cy="36" r="8"/>
+                <circle class="dmap__node-in" cx="422" cy="36" r="3"/>
+              </svg>
+              <span class="dmap__readout" id="t2-route">4 min walk · 340 m to AUB Main Gate</span>
+            </div>
+            <div class="dhead">
+              <div>
+                <div class="dhead__title" id="t2-title">Bliss Street studio, 4th floor</div>
+                <p id="t2-sub">Hamra · Private studio · $480 / month</p>
+              </div>
+              <button type="button" class="dsave" id="t2-save" aria-pressed="false">Save (0)</button>
+            </div>
+            <dl class="dspecs" id="t2-specs"></dl>
+            <div class="dwa">
+              <div class="dwa__l">
+                <img src="assets/icons/whatsapp.svg" alt="WhatsApp" width="22" height="22">
+                <span id="t2-wa">WhatsApp landlord: "Hi, is the Bliss Street studio near AUB still available?"</span>
+              </div>
+              <a class="link" href="#landlords">Message owner</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREENS 3-4: BENTO SPECS GRID (.g2) -->
+  <section class="section g2" id="specs" aria-labelledby="specs-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="specs-h">Five utility checks on every room card. <span class="muted">Zero broker guesswork.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row span-8">
+            <h3>EDL hours, generator amps and solar backup</h3>
+            <p>Posters state Ishtirak amperage, whether generator fees sit in the rent, router UPS status and 24/7 lift power.</p>
+            <div class="panel panel--flush">
+              <div class="stage stage--fade-br">
+                <div class="at-corner fit" style="--fit-max:460px;--ax:32px;--ay:30px" data-ui-loop>
+                  <div class="ui ui-panel ui-toggles" data-ui="toggles">
+                    <div class="ui-head">
+                      <div class="ui-title">Lebanon utility readout</div>
+                      <span class="ui-spacer"></span>
+                      <div class="ui-meta" data-tg-count>4 of 5 on</div>
+                    </div>
+                    <ul class="ui-toggles__list">
+                      <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">10A Ishtirak generator</span><span class="ui-tg__sub">24/7 automatic transfer</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="10 amp generator"><i></i></button></li>
+                      <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Solar panels on roof</span><span class="ui-tg__sub">Daytime circuits covered</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Solar panels"><i></i></button></li>
+                      <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Wi-Fi router UPS</span><span class="ui-tg__sub">Stays online through cuts</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Wi-Fi router UPS"><i></i></button></li>
+                      <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">24/7 elevator</span><span class="ui-tg__sub">Dedicated backup line</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="24/7 elevator"><i></i></button></li>
+                      <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Tank water delivery needed</span><span class="ui-tg__sub">Building runs on deep well</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Tank water needed"><i></i></button></li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="card card--row span-4">
+            <h3>Campus gate walking distances</h3>
+            <p>Switch from city feed to your exact university gate to order every pin by walk time.</p>
+            <div class="panel panel--flush">
+              <div class="stage stage--fade-b">
+                <div class="at-rise fit" style="--fit-max:310px;--ax:max(20px, 50% - 155px);--ay:34px;--ay-sm:16px">
+                  <div class="bfrag" aria-hidden="true">
+                    <div class="bfrag__h"><span>University Hub</span><em>Distance</em></div>
+                    <div class="bfrag__list">
+                      <div class="bfrag__row"><span>AUB Main Gate</span><b>340 m</b></div>
+                      <div class="bfrag__row"><span>LAU Lower Gate</span><b>410 m</b></div>
+                      <div class="bfrag__row"><span>USJ Huvelin</span><b>430 m</b></div>
+                      <div class="bfrag__row"><span>LU Fanar</span><b>620 m</b></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div class="grid">
+        <article class="card card--row span-4">
+          <h3>Featured dorm pins on the map</h3>
+          <p>Boosted places stand out with a madder-red map marker and hold the top slots for 7 days.</p>
+          <div class="panel panel--flush">
+            <div class="stage stage--fade-b">
+              <div class="at-rise fit" style="--fit-max:310px;--ax:max(20px, 50% - 155px);--ay:34px;--ay-sm:16px">
+                <div class="bfrag" aria-hidden="true">
+                  <div class="bfrag__h"><span>Featured pin</span><em>Top slot</em></div>
+                  <div class="bfrag__list">
+                    <div class="bfrag__row"><span>Map pin state</span><b>Madder ring</b></div>
+                    <div class="bfrag__row"><span>Campus feed</span><b>Pinned 7 days</b></div>
+                    <div class="bfrag__row"><span>Visibility</span><b>City + Hub</b></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card card--row span-4">
+          <h3>Saved student housing shortlist</h3>
+          <p>Bookmark beds, private rooms and studios across Hamra, Achrafieh and Jbeil as you compare.</p>
+          <div class="panel panel--flush">
+            <div class="stage stage--fade-b">
+              <div class="at-rise fit" style="--fit-max:310px;--ax:max(20px, 50% - 155px);--ay:34px;--ay-sm:16px">
+                <div class="bfrag" aria-hidden="true">
+                  <div class="bfrag__h"><span>Saved shortlist</span><em>3 units</em></div>
+                  <div class="bfrag__list">
+                    <div class="bfrag__row"><span>Bliss studio</span><b>$480</b></div>
+                    <div class="bfrag__row"><span>Monot room</span><b>$340</b></div>
+                    <div class="bfrag__row"><span>Sadat dorm bed</span><b>$220</b></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card card--row span-4">
+          <h3>Direct WhatsApp landlord button</h3>
+          <p>One tap opens WhatsApp with the property type and area pre-filled to the owner's phone.</p>
+          <div class="panel panel--flush">
+            <div class="stage stage--fade-b">
+              <div class="at-rise fit" style="--fit-max:310px;--ax:max(20px, 50% - 155px);--ay:34px;--ay-sm:16px">
+                <div class="bfrag" aria-hidden="true">
+                  <div class="bfrag__h"><span>WhatsApp deep-link</span><em>Direct</em></div>
+                  <div class="bfrag__list">
+                    <div class="bfrag__row"><span>Recipient</span><b>Dorm owner</b></div>
+                    <div class="bfrag__row"><span>Pre-fill</span><b>Unit + district</b></div>
+                    <div class="bfrag__row"><span>Commission</span><b>$0 in app</b></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 5: GIANT-TYPE-PASS MOMENT -->
+  <section class="section" id="walk-pass" data-moment="giant-type-pass" data-moment-opts='{"image": "../../img/beirut-night-balcony.jpg", "travel": 55, "focusY": 58}' aria-labelledby="pass-h">
+    <div class="wrap">
+      <h2 class="mo-gt__type" id="pass-h">Four minutes<br>to campus.</h2>
+      <div class="mo-gt__row">
+        <p>Every pin on Studently maps a real building in Hamra, Achrafieh, Badaro, Jbeil, Fanar or Kaslik, with power, water and rules written before you book a viewing.</p>
+        <a class="link" href="#map">Open the interactive map</a>
+      </div>
+      <div class="pass-grid">
+        <div><strong>6 campuses</strong><span>AUB, LAU Beirut &amp; Jbeil, USJ, LU, NDU and USEK gates mapped.</span></div>
+        <div><strong>30-day window</strong><span>Unrenewed listings archive automatically so rented rooms stay off the map.</span></div>
+        <div><strong>Direct owner chat</strong><span>Every listing opens WhatsApp straight to the landlord with zero broker fees.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 6: LANDLORDS & DORM OWNERS (iris-opens moment on inverse ground) -->
+  <section class="section ground-inverse" id="landlords" data-moment="iris-opens" data-moment-opts='{"from": "base"}' aria-labelledby="landlords-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-6">
+          <div class="section-head">
+            <h2 id="landlords-h">Post a room or dorm in guided steps. <span class="muted">Reach students searching by campus.</span></h2>
+          </div>
+          <ul class="rows">
+            <li><span class="rows__name">01 · Unit type and map pin<small>Shared dorm bed, private room, studio or apartment pinned to its street</small></span><span class="rows__value">2 min</span></li>
+            <li><span class="rows__name">02 · Power, water and house rules<small>EDL hours, generator amps, solar, Wi-Fi UPS, lift, gender and quiet policy</small></span><span class="rows__value">Verified</span></li>
+            <li><span class="rows__name">03 · Publish free or boost on the map<small>First concurrent listing is free; 7-day boost pins your unit at the top</small></span><span class="rows__value">30 days</span></li>
+            <li><span class="rows__name">04 · Direct WhatsApp replies<small>Students message your Lebanese number directly with unit details pre-filled</small></span><span class="rows__value">Direct</span></li>
+          </ul>
+        </div>
+        <div class="span-6 start-7">
+          <div class="counter__photo">
+            <img src="assets/img/hamra-sunny-studio.jpg" alt="Sunlit student room in Beirut with wooden shutters and study desk" loading="lazy" width="1440" height="810">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 7: CAMPUS TOOLS (tabs-tour with bg-dots) -->
+  <section class="section bg-dots" id="tools" aria-labelledby="tools-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5">
+          <div class="section-head">
+            <h2 id="tools-h">Campus tuition calculator and power guide</h2>
+            <p class="t-lead">Budget semester tuition, compare generator tiers and see how 30-day listing expiry keeps feeds current.</p>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Campus tools">
+            <button class="tab" type="button" role="tab" aria-selected="true" aria-controls="t2-p1 t2-s1">Calculate tuition</button>
+            <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="t2-p2 t2-s2">Compare power tiers</button>
+            <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="t2-p3 t2-s3">Track 30-day expiry</button>
+          </div>
+          <div id="t2-p1" role="tabpanel">
+            <p>Select your Lebanese university, semester credits and target monthly rent to price tuition alongside four months of housing.</p>
+            <p><a class="link" href="#map">Filter rooms by your monthly rent cap</a></p>
+          </div>
+          <div id="t2-p2" role="tabpanel" hidden>
+            <p>Compare 5A Ishtirak, 10A Ishtirak and solar-backed buildings so you know whether air conditioning and routers stay on during cuts.</p>
+            <p><a class="link" href="#specs">See utility badges on cards</a></p>
+          </div>
+          <div id="t2-p3" role="tabpanel" hidden>
+            <p>Every unit automatically leaves public search at day 30 unless the landlord renews, preventing dead posts from last semester.</p>
+            <p><a class="link" href="#landlords">See landlord renewal steps</a></p>
+          </div>
+        </div>
+
+        <div class="span-6 start-7">
+          <div id="t2-s1" class="ui ui-panel tool-frame" data-visual>
+            <div class="tool-field">
+              <label for="t2-uni">Lebanese university</label>
+              <select id="t2-uni" class="tool-select">
+                <option value="1115">AUB · $1,115 per credit</option>
+                <option value="990">LAU · $990 per credit</option>
+                <option value="420">USJ · $420 per credit</option>
+                <option value="495">NDU · $495 per credit</option>
+                <option value="460">USEK · $460 per credit</option>
+              </select>
+            </div>
+            <div class="tool-field">
+              <label for="t2-cr"><span>Semester credits</span><strong id="t2-cr-out">15 cr</strong></label>
+              <input id="t2-cr" class="tool-range" type="range" min="9" max="18" value="15">
+            </div>
+            <div class="tool-field">
+              <label for="t2-rent"><span>Target monthly rent</span><strong id="t2-rent-out">$360 / mo</strong></label>
+              <input id="t2-rent" class="tool-range" type="range" min="180" max="750" step="10" value="360">
+            </div>
+            <div class="tool-grid">
+              <div class="tool-stat"><span>Semester tuition</span><strong id="t2-tuition-out">$16,725</strong></div>
+              <div class="tool-stat tool-stat--red"><span>Semester rent (4 mo)</span><strong id="t2-semrent-out">$1,440</strong></div>
+            </div>
+            <div class="tool-foot">
+              <p>Indicative USD credit rates for semester planning.</p>
+              <a class="btn btn--secondary" href="#map">Compare rooms in budget</a>
+            </div>
+          </div>
+
+          <div id="t2-s2" class="ui ui-panel tool-frame" hidden>
+            <table class="tool-table">
+              <thead><tr><th>Power tier</th><th>Typical load</th><th>Router uptime</th></tr></thead>
+              <tbody>
+                <tr><td>5A Ishtirak</td><td>Lights, laptop, mini-fridge</td><td>Needs router UPS</td></tr>
+                <tr><td>10A Ishtirak</td><td>AC unit + appliances</td><td>Continuous with UPS</td></tr>
+                <tr><td>Solar + 5A</td><td>Daytime solar, night backup</td><td>24/7 uninterrupted</td></tr>
+                <tr><td>Scheduled cuts</td><td>Fixed off-hours listed on card</td><td>Check hours before sign</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div id="t2-s3" class="ui ui-panel tool-frame" hidden>
+            <table class="tool-table">
+              <thead><tr><th>Lifecycle day</th><th>Listing state</th><th>Action</th></tr></thead>
+              <tbody>
+                <tr><td>Day 1</td><td>Published live</td><td>Visible on map and campus feed</td></tr>
+                <tr><td>Days 1 to 7</td><td>Optional featured boost</td><td>Madder pin + top of campus search</td></tr>
+                <tr><td>Day 25</td><td>Expiry notice</td><td>Landlord notified to renew or close</td></tr>
+                <tr><td>Day 30</td><td>Auto-archived</td><td>Removed from public search feeds</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 8: FAQ -->
+  <section class="section ground-surface" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-4 faq-aside">
+          <div class="section-head" style="margin-bottom: 0">
+            <h2 id="faq-h">Housing rules and FAQ</h2>
+            <p class="t-lead">How Studently keeps listings current, honest on utilities and free for students across Lebanon.</p>
+          </div>
+          <div class="faq-note">
+            <strong>Direct directory model</strong>
+            <p>Zero commissions, zero held deposits and automatic 30-day listing expiry across six campus hubs.</p>
+            <a class="link" href="mailto:hello@studently.lb">Ask the Studently team</a>
+          </div>
+        </div>
+        <div class="span-7 start-6">
+          <div class="faq">
+            <div class="faq__item">
+              <h3>What fees do students pay on Studently?</h3>
+              <p>Zero. Searching campuses, inspecting utilities, saving rooms, running the tuition calculator and contacting landlords on WhatsApp are free for students.</p>
+            </div>
+            <div class="faq__item">
+              <h3>Does Studently process rent payments or hold deposits?</h3>
+              <p>No. Studently is a direct directory. You visit the apartment, confirm utilities in person and settle lease agreements directly with the owner.</p>
+            </div>
+            <div class="faq__item">
+              <h3>How are inaccurate utility claims handled?</h3>
+              <p>Every card carries a report control for inaccurate utilities, fake posts or rented rooms. Confirmed false claims lead to permanent post removal.</p>
+            </div>
+            <div class="faq__item">
+              <h3>Which universities are supported at launch?</h3>
+              <p>Campus gate coordinates cover AUB, LAU Beirut, LAU Jbeil, USJ Huvelin and Mar Roukoz, LU Fanar and Hadath, NDU Louaize and USEK Kaslik.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- SCREEN 9: FOOTER.CLOSING (Monumental Thermal Architectural Poster) -->
+<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <!-- Tier 1: Telemetry strip + Asymmetric Statement + Interactive Campus Quick-Jump -->
+    <div class="close-top-band">
+      <div class="close-meta">
+        <span class="close-meta__live"><span class="close-meta__dot" aria-hidden="true"></span>Lebanon campus housing · Direct to landlord</span>
+        <span>33.8938° N · 35.5018° E · Beirut</span>
+      </div>
+      <div class="grid close-hero" style="margin-top: clamp(24px, 3.2svh, 40px)">
+        <div class="span-7 close-hero__copy">
+          <h2 id="close-h">Search your campus map. <span class="muted">Move in with zero guesswork.</span></h2>
+          <p>Verified EDL hours, generator amperage, water, Wi-Fi UPS and house rules on every pin. Free for students; first active listing free for landlords and dorm owners.</p>
+        </div>
+        <div class="span-5 close-hero__panel">
+          <div class="btn-row">
+            <a class="btn btn--primary" href="#map">Browse listings</a>
+            <a class="btn btn--secondary" href="#landlords">Post a unit</a>
+          </div>
+          <div class="close-campuses">
+            <span class="close-campuses__label">Jump straight to campus area</span>
+            <div class="close-campuses__grid">
+              <button type="button" class="campus-jump" data-jump-area="Hamra">AUB / LAU · Hamra <span class="campus-jump__arrow" aria-hidden="true">↗</span></button>
+              <button type="button" class="campus-jump" data-jump-area="Achrafieh">USJ · Achrafieh <span class="campus-jump__arrow" aria-hidden="true">↗</span></button>
+              <button type="button" class="campus-jump" data-jump-area="Jbeil">LAU · Jbeil <span class="campus-jump__arrow" aria-hidden="true">↗</span></button>
+              <button type="button" class="campus-jump" data-jump-area="Fanar">LU · Fanar <span class="campus-jump__arrow" aria-hidden="true">↗</span></button>
+              <button type="button" class="campus-jump" data-jump-area="all">All 6 campuses <span class="campus-jump__arrow" aria-hidden="true">↗</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tier 2: Precision Architectural Directory Ledger + Legal Strip -->
+    <div class="close-ledger">
+      <div class="grid">
+        <div class="span-4 close-brand">
+          <a class="nav__logo" href="#top">
+            <img class="brand-svg logo-dark" src="assets/brand/studently-knockout-white.svg" alt="" width="32" height="32">
+            <img class="brand-svg logo-light" src="assets/brand/studently-full-color.svg" alt="" width="32" height="32">
+            Studently
+          </a>
+          <p class="close-brand__desc">Student-housing directory for Lebanon built around walking distance to university gates and honest utility specs.</p>
+          <div class="close-brand__facts">
+            <span class="close-tag">30-day active window</span>
+            <span class="close-tag">$0 student fee</span>
+          </div>
+        </div>
+        <div class="span-2 footer__col"><h3>Directory</h3><ul><li><a href="#map">Campus map</a></li><li><a href="#specs">Utility matrix</a></li><li><a href="#walk-pass">Districts</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Landlords</h3><ul><li><a href="#landlords">Publish a unit</a></li><li><a href="#landlords">Featured boost</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Campus</h3><ul><li><a href="#tools">Tuition tool</a></li><li><a href="#tools">Power tiers</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Support</h3><ul><li><a href="#faq">FAQ</a></li><li><a href="mailto:hello@studently.lb">Email us</a></li></ul></div>
+      </div>
+      <div class="close-legal">
+        <div class="close-legal__links">
+          <span>&copy; 2026 Studently</span>
+          <a href="privacy.html">Privacy</a>
+          <a href="terms.html">Terms</a>
+        </div>
+        <span>Direct student-to-landlord directory · Zero broker commissions.</span>
+        <a class="close-top" href="#top">Back to top <span aria-hidden="true">↑</span></a>
+      </div>
+    </div>
+
+    <!-- Tier 3: Monumental Full-Width Architectural Wordmark Stage -->
+    <div class="close-monument" id="close-monument" aria-hidden="true">
+      <div class="close-monument__ruler">
+        <span>Ras Beirut · Achrafieh · Jbeil · Fanar · Kaslik · Louaize</span>
+        <span class="close-monument__stamp">
+          <img class="logo-dark" src="assets/brand/studently-knockout-white.svg" alt="" width="16" height="16">
+          <img class="logo-light" src="assets/brand/studently-full-color.svg" alt="" width="16" height="16">
+          Studently Lebanon
+        </span>
+      </div>
+      <div class="close-monument__stage">
+        <svg class="close-monument__svg" id="wordmark-base" viewBox="0 0 1280 272" preserveAspectRatio="xMidYMid meet">
+          <text class="close-monument__text-base" x="640" y="206" text-anchor="middle">Studently</text>
+        </svg>
+        <div class="close-monument__heat-layer">
+          <svg class="close-monument__svg" id="wordmark-heat" viewBox="0 0 1280 272" preserveAspectRatio="xMidYMid meet">
+            <text class="close-monument__text-heat" x="640" y="206" text-anchor="middle">Studently</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script src="assets/ruler-scrollbar.js" defer></script>
+<script>
+(() => {
+  // Light / Dark theme switcher (Paper / Obsidian in Studently Madder palette)
+  const toggleBtn = document.getElementById('theme-toggle');
+  const themeLabel = document.getElementById('theme-label');
+  const metaColor = document.getElementById('meta-theme-color');
+
+  function syncThemeUI() {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    themeLabel.textContent = isLight ? 'Obsidian' : 'Paper';
+    toggleBtn.setAttribute('aria-pressed', String(isLight));
+    if (metaColor) metaColor.setAttribute('content', isLight ? '#f9fafb' : '#0e0e10');
+  }
+  toggleBtn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('studently-thermal-theme', next); } catch {}
+    syncThemeUI();
+  });
+  syncThemeUI();
+
+  // Interactive campus listing explorer
+  const units = [
+    { id: 'bliss', area: 'Hamra', title: 'Bliss Street studio, 4th floor', type: 'Private studio', price: 480, route: '4 min walk · 340 m to AUB Main Gate', featured: true, edl: 'EDL + 10A 24/7', water: 'Well water 24/7', wifi: 'Fiber + Router UPS', lift: '24/7 lift', rules: 'Students only · Quiet 23:00', floor: 'Furnished · 38 sqm' },
+    { id: 'monot', area: 'Achrafieh', title: 'Monot private student room', type: 'Private room', price: 340, route: '5 min walk · 430 m to USJ Huvelin', featured: true, edl: 'EDL + 10A Ishtirak', water: 'State + building well', wifi: 'Wi-Fi + UPS backup', lift: 'Solar-backed lift', rules: 'No smoking · No pets', floor: '3rd floor · Balcony' },
+    { id: 'sadat', area: 'Hamra', title: 'Sadat twin dorm bed', type: 'Shared room bed', price: 220, route: '5 min walk · 410 m to LAU Lower Gate', featured: false, edl: 'Solar + 5A generator', water: '24/7 well water', wifi: 'Wi-Fi included + UPS', lift: 'Generator lift', rules: 'Female dorm · Study quiet', floor: '2nd floor · Twin desks' },
+    { id: 'jbeil', area: 'Jbeil', title: 'Byblos campus 1-bed apartment', type: 'Entire apartment', price: 580, route: '8 min walk · 690 m to LAU Jbeil', featured: false, edl: 'EDL + 10A 24/7', water: 'Deep well 24/7', wifi: 'Fiber + UPS', lift: '24/7 lift + parking', rules: 'Students & grads', floor: '5th floor · 56 sqm' },
+    { id: 'fanar', area: 'Fanar', title: 'Fanar ridge quiet studio', type: 'Private studio', price: 290, route: '7 min walk · 620 m to LU Fanar', featured: false, edl: 'Solar + 5A Ishtirak', water: 'Well water', wifi: 'Wi-Fi + UPS', lift: 'Working elevator', rules: 'Students only', floor: '3rd floor · Furnished' }
+  ];
+  let area = 'all', maxUsd = 600, sel = 'bliss';
+  const saved = new Set();
+  const listEl = document.getElementById('t2-list');
+  const routeEl = document.getElementById('t2-route');
+  const titleEl = document.getElementById('t2-title');
+  const subEl = document.getElementById('t2-sub');
+  const specsEl = document.getElementById('t2-specs');
+  const waEl = document.getElementById('t2-wa');
+  const saveBtn = document.getElementById('t2-save');
+  const maxInput = document.getElementById('t2-max');
+  const maxOut = document.getElementById('t2-max-out');
+
+  function show(u) {
+    if (!u) return;
+    routeEl.textContent = u.route;
+    titleEl.textContent = u.title;
+    subEl.textContent = `${u.area} · ${u.type} · $${u.price} / month`;
+    specsEl.innerHTML = [
+      ['Power', u.edl], ['Water', u.water], ['Wi-Fi', u.wifi],
+      ['Elevator', u.lift], ['Rules', u.rules], ['Specs', u.floor]
+    ].map(([k, v]) => `<div class="dspec"><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    waEl.textContent = `WhatsApp landlord: "Hi, is the ${u.title} in ${u.area} still available?"`;
+    const on = saved.has(u.id);
+    saveBtn.setAttribute('aria-pressed', String(on));
+    saveBtn.textContent = `${on ? 'Saved' : 'Save'} (${saved.size})`;
+  }
+
+  function draw() {
+    const rows = units.filter(u => (area === 'all' || u.area === area) && u.price <= maxUsd);
+    if (rows.length && !rows.some(u => u.id === sel)) sel = rows[0].id;
+    listEl.innerHTML = rows.map(u => `
+      <li><button type="button" class="drow ${u.id === sel ? 'is-on' : ''}" data-id="${u.id}">
+        <span class="drow__t">${u.title}${u.featured ? ' <span class="drow__pin">Featured</span>' : ''}</span>
+        <span class="drow__p">$${u.price}</span>
+        <span class="drow__m">${u.area} · ${u.edl}</span>
+        <span class="drow__w">${u.route.split(' · ')[0]}</span>
+      </button></li>`).join('');
+    show(rows.find(u => u.id === sel) || units[0]);
+  }
+
+  listEl.addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) { sel = b.dataset.id; draw(); } });
+  document.querySelectorAll('[data-area]').forEach(b => b.addEventListener('click', () => {
+    area = b.dataset.area;
+    document.querySelectorAll('[data-area]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    draw();
+  }));
+  maxInput.addEventListener('input', () => { maxUsd = Number(maxInput.value); maxOut.textContent = String(maxUsd); draw(); });
+  saveBtn.addEventListener('click', () => { if (saved.has(sel)) saved.delete(sel); else saved.add(sel); show(units.find(u => u.id === sel)); });
+  draw();
+
+  // Tuition calculator
+  const uni = document.getElementById('t2-uni');
+  const cr = document.getElementById('t2-cr');
+  const rent = document.getElementById('t2-rent');
+  function calc() {
+    const t = Number(uni.value) * Number(cr.value);
+    const r = Number(rent.value) * 4;
+    document.getElementById('t2-cr-out').textContent = `${cr.value} cr`;
+    document.getElementById('t2-rent-out').textContent = `$${rent.value} / mo`;
+    document.getElementById('t2-tuition-out').textContent = `$${t.toLocaleString('en-US')}`;
+    document.getElementById('t2-semrent-out').textContent = `$${r.toLocaleString('en-US')}`;
+  }
+  [uni, cr, rent].forEach(el => el.addEventListener('input', calc));
+  calc();
+
+  // Footer interactive campus quick-jump -> sets map filter & scrolls smoothly to #map
+  document.querySelectorAll('[data-jump-area]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetArea = btn.dataset.jumpArea || 'all';
+      area = targetArea;
+      document.querySelectorAll('[data-area]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.area === area)));
+      draw();
+      const mapEl = document.getElementById('map');
+      if (mapEl) mapEl.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+  });
+
+  // Fit monumental SVG wordmark tightly to rendered Host Grotesk glyph box + pointer thermal spotlight
+  const footerEl = document.getElementById('contact');
+  const wordBase = document.getElementById('wordmark-base');
+  const wordHeat = document.getElementById('wordmark-heat');
+  function fitWordmark() {
+    if (!wordBase || !wordHeat) return;
+    const textEl = wordBase.querySelector('text');
+    if (!textEl) return;
+    try {
+      const b = textEl.getBBox();
+      if (b.width > 100 && b.height > 40) {
+        const vb = `${(b.x - 4).toFixed(1)} ${(b.y - 6).toFixed(1)} ${(b.width + 8).toFixed(1)} ${(b.height + 10).toFixed(1)}`;
+        wordBase.setAttribute('viewBox', vb);
+        wordHeat.setAttribute('viewBox', vb);
+      }
+    } catch {}
+  }
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(fitWordmark);
+  } else {
+    fitWordmark();
+  }
+
+  if (footerEl && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    let raf = 0, px = 78, py = 50;
+    const monument = document.getElementById('close-monument');
+    const applySpot = () => {
+      raf = 0;
+      footerEl.style.setProperty('--mx', `${px.toFixed(1)}%`);
+      if (monument) monument.style.setProperty('--my', `${py.toFixed(1)}%`);
+    };
+    footerEl.addEventListener('pointermove', e => {
+      const r = footerEl.getBoundingClientRect();
+      if (!r.width) return;
+      px = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+      if (monument) {
+        const mr = monument.getBoundingClientRect();
+        py = mr.height ? Math.max(0, Math.min(100, ((e.clientY - mr.top) / mr.height) * 100)) : 50;
+      }
+      if (!raf) raf = requestAnimationFrame(applySpot);
+    }, { passive: true });
+  }
+})();
+</script>
+</body>
+</html>
