@@ -34,6 +34,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+  CAMPUS_MOBILE_DEFAULT_HREF,
   CAMPUS_MOBILE_TABS,
   MOBILE_FOOTER_BAR_HEIGHT,
   androidGlassDockBottom,
@@ -644,8 +645,8 @@ export function AndroidCampusGlassBar() {
       if (!tab) return;
       const normalized = pathname.replace(/\/+$/, "") || "/";
       if (normalized === tab.href) return;
-      if (tab.href === "/campus" && router.canGoBack()) {
-        router.dismissTo("/campus" as never);
+      if (tab.href === CAMPUS_MOBILE_DEFAULT_HREF && router.canGoBack()) {
+        router.dismissTo(CAMPUS_MOBILE_DEFAULT_HREF as never);
         return;
       }
       router.navigate(tab.href as never);

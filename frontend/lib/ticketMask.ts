@@ -18,17 +18,12 @@ export const TICKET_NATIVE_SHADOW_IOS: ViewStyle = {
   shadowOffset: { width: 0, height: 6 },
 };
 
-/** Android elevation — no fill, or a gray slab shows through the bites. */
-export const TICKET_NATIVE_SHADOW_ANDROID: ViewStyle = {
-  elevation: 5,
-};
+/** Android renders its silhouette shadow inside `TicketBackdrop`; transparent Views ignore `elevation`. */
+export const TICKET_NATIVE_SHADOW_ANDROID: ViewStyle = {};
 
 export function ticketNativeShadow(): ViewStyle {
   if (Platform.OS === "ios") return TICKET_NATIVE_SHADOW_IOS;
-  return {
-    ...TICKET_NATIVE_SHADOW_IOS,
-    ...TICKET_NATIVE_SHADOW_ANDROID,
-  };
+  return TICKET_NATIVE_SHADOW_ANDROID;
 }
 
 export type TicketTear =

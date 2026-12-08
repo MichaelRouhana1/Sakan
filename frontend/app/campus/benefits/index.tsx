@@ -1,24 +1,19 @@
-import { Platform, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
 import { CampusTopNav } from "@/components/campus/CampusTopNav";
 import { StudentBenefitsPage } from "@/components/campus/StudentBenefitsPage";
+import { CAMPUS_MOBILE_DEFAULT_HREF } from "@/constants/mobileNavConfig";
 import { Studently } from "@/constants/theme";
 import { useSafeHardwareBack } from "@/lib/safeBack";
 
-const Screen = Platform.OS === "web" ? View : SafeAreaView;
-
 export default function CampusBenefits() {
-  useSafeHardwareBack("/campus" as never);
+  useSafeHardwareBack(CAMPUS_MOBILE_DEFAULT_HREF as never);
   return (
-    <Screen
-      style={styles.root}
-      {...(Platform.OS === "web" ? {} : { edges: ["top", "bottom"] })}
-    >
+    <View style={styles.root}>
       <CampusTopNav />
       <View style={styles.body}>
         <StudentBenefitsPage />
       </View>
-    </Screen>
+    </View>
   );
 }
 

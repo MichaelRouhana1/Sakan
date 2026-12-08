@@ -5,10 +5,15 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
 } from "react-native";
+import {
+  CAMPUS_MOBILE_DEFAULT_HREF,
+  MOBILE_FOOTER_MAX_WIDTH,
+} from "@/constants/mobileNavConfig";
 import { Studently } from "@/constants/theme";
 import { setStudentlyProduct } from "@/lib/studentlyProduct";
 
@@ -28,12 +33,16 @@ export function ProductSwitchControl({
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const text =
     label ?? (variant === "toCampus" ? "Campus" : "Find a place");
 
   const onPress = () => {
     void setStudentlyProduct(variant === "toCampus" ? "campus" : "housing");
-    const target = (variant === "toCampus" ? "/campus" : "/") as never;
+    const isMobileCampus =
+      Platform.OS !== "web" || (width > 0 && width <= MOBILE_FOOTER_MAX_WIDTH);
+    const campusTarget = isMobileCampus ? CAMPUS_MOBILE_DEFAULT_HREF : "/campus";
+    const target = (variant === "toCampus" ? campusTarget : "/") as never;
     if (Platform.OS === "web") {
       router.push(target);
       return;

@@ -69,7 +69,7 @@ const TOOLS: readonly {
     href: "/campus/schedule",
     title: "Weekly class schedule",
     body: "Add your classes, spot time clashes early, and see your week at a glance.",
-    icon: "grid-outline",
+    icon: "time-outline",
   },
   {
     id: "calendar",
@@ -85,7 +85,7 @@ const TOOLS: readonly {
     href: "/campus/benefits",
     title: "Student benefits",
     body: "Verified student discounts on software, food, transport, and telecom.",
-    icon: "pricetag-outline",
+    icon: "gift-outline",
   },
 ];
 

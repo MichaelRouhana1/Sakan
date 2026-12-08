@@ -23,6 +23,10 @@ import { isNearby, nearbyFallbackLabel } from "@/components/search/searchDisplay
 import { Studently } from "@/constants/theme";
 import { HOST_LISTINGS_PATH } from "@/constants/hostRoutes";
 import {
+  CAMPUS_MOBILE_DEFAULT_HREF,
+  MOBILE_FOOTER_MAX_WIDTH,
+} from "@/constants/mobileNavConfig";
+import {
   WEB_CONTENT_MAX,
   WEB_CONTENT_PAD_X,
   WEB_NAV_HEIGHT,
@@ -49,7 +53,8 @@ type Props = {
 };
 
 export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = true }: Props) {
-  const mobile = useWindowDimensions().width < 900;
+  const { width } = useWindowDimensions();
+  const mobile = width < 900;
   const desktop = Platform.OS === "web" && !mobile;
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
@@ -351,7 +356,11 @@ export function WebTopNav({ showSearch = false, homeSearch, homeHeaderVisible = 
                         onPress={() => {
                           setMenuOpen(false);
                           void setStudentlyProduct("campus");
-                          router.push("/campus" as never);
+                          const target =
+                            width > 0 && width <= MOBILE_FOOTER_MAX_WIDTH
+                              ? CAMPUS_MOBILE_DEFAULT_HREF
+                              : "/campus";
+                          router.push(target as never);
                         }}
                       >
                         <Ionicons

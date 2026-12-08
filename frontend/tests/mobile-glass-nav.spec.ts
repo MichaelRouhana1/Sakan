@@ -45,19 +45,20 @@ test.describe("Mobile Web Glisse Liquid Glass Footer Nav", () => {
     expect(fatal).toEqual([]);
   });
 
-  test("Campus 5-tab bar shortens Calculator -> Calc on 320px with zero horizontal overflow", async ({
+  test("Campus 4-tab bar redirects /campus -> /campus/calculator and shortens Calculator -> Calc on 320px", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto("/campus", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/campus\/calculator/);
 
     const dock = page.getByTestId("mobile-glass-footer");
     await expect(dock).toBeVisible({ timeout: 30000 });
     await expect(dock).toHaveAttribute("data-section", "campus");
 
     const tabs = dock.locator(".lg-tab");
-    await expect(tabs).toHaveCount(5);
-    await expect(tabs.nth(1)).toContainText("Calc");
+    await expect(tabs).toHaveCount(4);
+    await expect(tabs.nth(0)).toContainText("Calc");
 
     const box = await dock.locator(".lg-tab-bar").boundingBox();
     expect(box).not.toBeNull();

@@ -23,6 +23,7 @@ import { LText } from "@/components/lister/Typography";
 import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
 import { ProfileSkeleton } from "@/components/network/SkeletonPulse";
 import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
+import { CAMPUS_MOBILE_DEFAULT_HREF } from "@/constants/mobileNavConfig";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { useNetwork } from "@/features/network/NetworkProvider";
@@ -308,7 +309,7 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
                 accessibilityLabel="Open campus"
                 onPress={(e) => {
                   e.stopPropagation();
-                  router.push("/campus" as never);
+                  router.push((mobile ? CAMPUS_MOBILE_DEFAULT_HREF : "/campus") as never);
                 }}
                 style={styles.inlineLink}
               >

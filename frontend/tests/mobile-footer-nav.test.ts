@@ -79,11 +79,11 @@ test("resolveMobileNavTarget maps Renter, Host, and Campus routes accurately", (
     isHomeAlias: false,
   });
 
-  // Campus routes
+  // Campus routes (`/campus` aliases to the default Calculator tab on mobile)
   assert.deepEqual(resolveMobileNavTarget("/campus"), {
     section: "campus",
-    activeTab: "home",
-    isHomeAlias: false,
+    activeTab: "calculator",
+    isHomeAlias: true,
   });
   assert.deepEqual(resolveMobileNavTarget("/campus/calculator"), {
     section: "campus",
@@ -130,7 +130,14 @@ test("resolveMobileNavTarget suppresses detail, wizard, and admin routes", () =>
   }
 });
 
-test("shouldNavigateOnTabPress navigates from / to /search, but scrolls on /search", () => {
+test("CAMPUS_MOBILE_TABS exposes the 4 tools directly without a Home tab", () => {
+  assert.deepEqual(
+    CAMPUS_MOBILE_TABS.map((t) => t.value),
+    ["calculator", "calendar", "schedule", "benefits"],
+  );
+});
+
+test("shouldNavigateOnTabPress navigates from home aliases, but scrolls on concrete tabs", () => {
   const onHome = resolveMobileNavTarget("/")!;
   assert.equal(shouldNavigateOnTabPress(onHome, "search"), true);
   assert.equal(shouldNavigateOnTabPress(onHome, "saved"), true);
@@ -138,6 +145,14 @@ test("shouldNavigateOnTabPress navigates from / to /search, but scrolls on /sear
   const onSearch = resolveMobileNavTarget("/search")!;
   assert.equal(shouldNavigateOnTabPress(onSearch, "search"), false);
   assert.equal(shouldNavigateOnTabPress(onSearch, "saved"), true);
+
+  const onCampusHome = resolveMobileNavTarget("/campus")!;
+  assert.equal(shouldNavigateOnTabPress(onCampusHome, "calculator"), true);
+  assert.equal(shouldNavigateOnTabPress(onCampusHome, "schedule"), true);
+
+  const onCalc = resolveMobileNavTarget("/campus/calculator")!;
+  assert.equal(shouldNavigateOnTabPress(onCalc, "calculator"), false);
+  assert.equal(shouldNavigateOnTabPress(onCalc, "schedule"), true);
 });
 
 test("resolveTabLabel shortens Calculator to Calc below 390px only", () => {

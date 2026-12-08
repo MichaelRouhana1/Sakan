@@ -1,5 +1,6 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { usePathname, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -11,14 +12,20 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DesktopScaleToggle } from "@/components/ui/DesktopScaleToggle";
 import { ProductSwitchControl } from "@/components/campus/ProductSwitchControl";
 import { StudentlyLogo } from "@/components/common/StudentlyLogo";
 import { DownloadAppButton } from "@/components/web/DownloadAppButton";
 import { WebProfileMenu } from "@/components/web/WebProfileMenu";
+import {
+  CAMPUS_MOBILE_DEFAULT_HREF,
+  MOBILE_FOOTER_MAX_WIDTH,
+} from "@/constants/mobileNavConfig";
 import { Studently } from "@/constants/theme";
 import { useSuppressMobileFooter } from "@/features/navigation/mobileFooterStore";
 import { safeBack } from "@/lib/safeBack";
+import { setStudentlyProduct } from "@/lib/studentlyProduct";
 import {
   WEB_CONTENT_MAX,
   WEB_CONTENT_PAD_X,
@@ -26,6 +33,7 @@ import {
 } from "@/constants/webLayout";
 
 const MOBILE_NAV_BREAKPOINT = 900;
+const MOBILE_HEADER_HEIGHT = 54;
 
 const NAV_ITEMS = [
   { href: "/campus", label: "Home", match: "home" as const },
@@ -39,13 +47,20 @@ const NAV_ITEMS = [
   { href: "/campus/benefits", label: "Benefits", match: "benefits" as const },
 ] as const;
 
+function hapticSelect() {
+  if (Platform.OS !== "web") {
+    void Haptics.selectionAsync().catch(() => {});
+  }
+}
+
 export function CampusTopNav() {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  
+
   const pathname = usePathname();
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const compact = width < MOBILE_NAV_BREAKPOINT;
   const [drawerOpen, setDrawerOpen] = useState(false);
   useSuppressMobileFooter(drawerOpen);
@@ -56,10 +71,19 @@ export function CampusTopNav() {
   const onBenefits = pathname.includes("/benefits");
   const onBenefitDetail = /^\/campus\/benefits\/[^/]+\/?$/.test(pathname);
   const onHome = pathname === "/campus" || pathname === "/campus/";
-  const showBack = compact && !onHome;
-  const narrowPhone = compact && width <= 430;
-  const veryNarrowPhone = compact && width < 380;
-  const hideBrandWord = narrowPhone;
+  const isMobileCampus =
+    Platform.OS !== "web" || (width > 0 && width <= MOBILE_FOOTER_MAX_WIDTH);
+  const hasMobileBottomBar =
+    Platform.OS === "android" ||
+    (Platform.OS === "web" && width > 0 && width <= MOBILE_FOOTER_MAX_WIDTH);
+  const showMenuButton = compact && !hasMobileBottomBar;
+  const showBack = isMobileCampus ? onBenefitDetail : compact && !onHome;
+  const drawerItems = isMobileCampus
+    ? NAV_ITEMS.filter((item) => item.match !== "home")
+    : NAV_ITEMS;
+  const veryNarrowPhone = compact && width < 360;
+  const showSegmentIcons = !veryNarrowPhone;
+  const topInset = Platform.OS === "web" ? 0 : insets.top;
 
   const isActive = (match: (typeof NAV_ITEMS)[number]["match"]) => {
     if (match === "home") return onHome;
@@ -74,8 +98,8 @@ export function CampusTopNav() {
   }, [pathname]);
 
   useEffect(() => {
-    if (!compact) setDrawerOpen(false);
-  }, [compact]);
+    if (!showMenuButton) setDrawerOpen(false);
+  }, [showMenuButton]);
 
   const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 
@@ -96,30 +120,50 @@ export function CampusTopNav() {
 
   const goCampusHome = () => {
     setDrawerOpen(false);
-    if (onHome) {
+    const homeHref = isMobileCampus ? CAMPUS_MOBILE_DEFAULT_HREF : "/campus";
+    const atHome = isMobileCampus ? onCalculator : onHome;
+    if (atHome) {
       if (Platform.OS === "web" && typeof document !== "undefined") {
         document.getElementById("studently-campus")?.scrollTo({ top: 0, behavior: "smooth" });
       }
       return;
     }
     if (Platform.OS !== "web" && router.canGoBack()) {
-      router.dismissTo("/campus" as never);
+      router.dismissTo(homeHref as never);
       return;
     }
-    router.navigate("/campus" as never);
+    router.navigate(homeHref as never);
+  };
+
+  const goHousing = () => {
+    hapticSelect();
+    setDrawerOpen(false);
+    void setStudentlyProduct("housing");
+    if (Platform.OS === "web") {
+      router.push("/" as never);
+      return;
+    }
+    router.replace("/" as never);
   };
 
   return (
-    <View style={styles.bar} accessibilityRole="header">
+    <View
+      style={[
+        styles.bar,
+        compact && styles.barCompact,
+        topInset > 0 && { paddingTop: topInset },
+      ]}
+      accessibilityRole="header"
+    >
       <View
         style={[
           styles.inner,
           compact && styles.innerCompact,
           {
             paddingHorizontal: veryNarrowPhone
-              ? 10
+              ? 12
               : compact
-                ? 14
+                ? 16
                 : WEB_CONTENT_PAD_X,
           },
         ]}
@@ -127,9 +171,10 @@ export function CampusTopNav() {
         <View style={styles.brandGroup}>
           {showBack ? (
             <Pressable
-              onPress={() =>
-                safeBack((onBenefitDetail ? "/campus/benefits" : "/campus") as never)
-              }
+              onPress={() => {
+                hapticSelect();
+                safeBack((onBenefitDetail ? "/campus/benefits" : "/campus") as never);
+              }}
               accessibilityRole="button"
               accessibilityLabel={
                 onBenefitDetail ? "Back to benefits" : "Back to Campus"
@@ -137,67 +182,122 @@ export function CampusTopNav() {
               hitSlop={6}
               style={({ pressed }) => [
                 styles.backBtn,
-                veryNarrowPhone && styles.backBtnNarrow,
-                pressed && styles.menuBtnPressed,
+                pressed && styles.backBtnPressed,
               ]}
             >
-              <Ionicons name="chevron-back" size={veryNarrowPhone ? 20 : 22} color={Studently.color.ink} />
+              <Ionicons
+                name="chevron-back"
+                size={22}
+                color={Studently.color.ink}
+              />
             </Pressable>
           ) : null}
 
           <Pressable
-            onPress={goCampusHome}
+            onPress={() => {
+              hapticSelect();
+              goCampusHome();
+            }}
             accessibilityRole="link"
-            accessibilityLabel="Studently Campus home"
-            style={[styles.brandHit, narrowPhone && styles.brandHitNarrow]}
+            accessibilityLabel="Studently Campus"
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.brandHit,
+              compact && styles.brandHitCompact,
+              pressed && styles.brandHitPressed,
+            ]}
           >
-            <StudentlyLogo size={designSize(veryNarrowPhone ? 28 : compact ? 32 : 40)} />
-            {!hideBrandWord ? (
-              <Text style={[styles.brand, compact && styles.brandCompact]}>
-                Studently
-              </Text>
+            {/* Keep >= 32px so StudentlyLogo uses the full app mark (with cap), not the simplified favicon cut. */}
+            <StudentlyLogo size={designSize(compact ? 32 : 40)} />
+            {!compact ? (
+              <>
+                <Text style={styles.brand} numberOfLines={1}>
+                  Studently
+                </Text>
+                <View testID="campus-nav-badge" style={styles.mark}>
+                  <Text style={styles.markText}>Campus</Text>
+                </View>
+              </>
             ) : null}
-            <View
-              testID="campus-nav-badge"
-              style={[styles.mark, narrowPhone && styles.markNarrow]}
-            >
-              <Text style={[styles.markText, veryNarrowPhone && styles.markTextNarrow]}>
-                Campus
-              </Text>
-            </View>
           </Pressable>
+
+          {compact ? (
+            <View
+              style={styles.segmentTrack}
+              accessibilityRole="tablist"
+              accessibilityLabel="Switch between Housing and Campus"
+            >
+              <Pressable
+                onPress={goHousing}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: false }}
+                accessibilityLabel="Switch to Housing"
+                hitSlop={{ top: 6, bottom: 6, left: 4, right: 2 }}
+                style={({ pressed, hovered }) => [
+                  styles.segmentBtn,
+                  (pressed || hovered) && styles.segmentBtnHover,
+                ]}
+              >
+                {showSegmentIcons ? (
+                  <Ionicons
+                    name="home-outline"
+                    size={13}
+                    color={Studently.color.inkMuted}
+                  />
+                ) : null}
+                <Text style={styles.segmentLabel}>Housing</Text>
+              </Pressable>
+
+              <Pressable
+                testID="campus-nav-badge"
+                onPress={() => {
+                  hapticSelect();
+                  goCampusHome();
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: true }}
+                accessibilityLabel="Campus, current section"
+                hitSlop={{ top: 6, bottom: 6, left: 2, right: 4 }}
+                style={({ pressed }) => [
+                  styles.segmentBtn,
+                  styles.segmentBtnActive,
+                  pressed && styles.segmentBtnActivePressed,
+                ]}
+              >
+                {showSegmentIcons ? (
+                  <Ionicons
+                    name="school"
+                    size={13}
+                    color={Studently.color.primary}
+                  />
+                ) : null}
+                <Text style={styles.segmentLabelActive}>Campus</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
 
         {compact ? (
-          <View
-            style={[
-              styles.compactActions,
-              veryNarrowPhone && styles.compactActionsNarrow,
-            ]}
-          >
-            <ProductSwitchControl
-              variant="toHousing"
-              label="Housing"
-              style={[styles.housingPill, narrowPhone && styles.housingPillNarrow]}
-              textStyle={[
-                styles.housingPillText,
-                veryNarrowPhone && styles.housingPillTextNarrow,
-              ]}
-            />
-            {Platform.OS === "web" ? <WebProfileMenu /> : null}
-            <Pressable
-              onPress={() => setDrawerOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Open menu"
-              accessibilityState={{ expanded: drawerOpen }}
-              style={({ pressed }) => [
-                styles.menuBtn,
-                pressed && styles.menuBtnPressed,
-              ]}
-            >
-              <Ionicons name="menu" size={designSize(24)} color={Studently.color.ink} />
-            </Pressable>
-          </View>
+          Platform.OS === "web" || showMenuButton ? (
+            <View style={styles.compactActions}>
+              {Platform.OS === "web" ? <WebProfileMenu /> : null}
+              {showMenuButton ? (
+                <Pressable
+                  onPress={() => setDrawerOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open menu"
+                  accessibilityState={{ expanded: drawerOpen }}
+                  hitSlop={4}
+                  style={({ pressed }) => [
+                    styles.menuBtn,
+                    pressed && styles.menuBtnPressed,
+                  ]}
+                >
+                  <Ionicons name="menu" size={20} color={Studently.color.ink} />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null
         ) : (
           <View style={styles.links}>
             {NAV_ITEMS.map((item) => (
@@ -255,7 +355,7 @@ export function CampusTopNav() {
             </View>
 
             <View style={styles.drawerLinks}>
-              {NAV_ITEMS.map((item) => {
+              {drawerItems.map((item) => {
                 const active = isActive(item.match);
                 return (
                   <Pressable
@@ -313,11 +413,26 @@ const baseStyles = StyleSheet.create({
     minHeight: WEB_NAV_HEIGHT,
     zIndex: 200,
     flexShrink: 0,
-    backgroundColor: "#FFFFFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
+    backgroundColor: Platform.OS === "web" ? "rgba(255, 255, 255, 0.94)" : "#FFFFFF",
+    borderBottomWidth: Platform.OS === "web" ? 1 : StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(26, 26, 26, 0.08)",
     boxSizing: "border-box",
     overflow: "visible",
+    ...(Platform.OS === "web"
+      ? ({
+          backdropFilter: "saturate(180%) blur(14px)",
+          WebkitBackdropFilter: "saturate(180%) blur(14px)",
+        } as object)
+      : {
+          shadowColor: "#121826",
+          shadowOpacity: 0.04,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 2 },
+          elevation: 2,
+        }),
+  },
+  barCompact: {
+    minHeight: MOBILE_HEADER_HEIGHT,
   },
   inner: {
     maxWidth: WEB_CONTENT_MAX,
@@ -334,67 +449,46 @@ const baseStyles = StyleSheet.create({
     boxSizing: "border-box",
   },
   innerCompact: {
-    gap: 8,
-    paddingVertical: 10,
+    minHeight: MOBILE_HEADER_HEIGHT,
+    gap: 10,
+    paddingVertical: 8,
   },
   brandGroup: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 8,
     flexShrink: 1,
     minWidth: 0,
   },
   backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 34,
+    height: 34,
+    marginLeft: -6,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Studently.color.surfaceMuted,
-    borderWidth: 1,
-    borderColor: Studently.color.border,
     flexShrink: 0,
     ...(Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null),
   },
-  backBtnNarrow: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-  },
-  housingPill: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: Studently.radius.pill,
-    backgroundColor: Studently.color.surfaceMuted,
-    borderWidth: 1,
-    borderColor: Studently.color.border,
-    minHeight: 38,
-    justifyContent: "center",
-  },
-  housingPillNarrow: {
-    paddingHorizontal: 10,
-  },
-  housingPillText: {
-    fontSize: 13,
-    textDecorationLine: "none",
-    color: Studently.color.ink,
-  },
-  housingPillTextNarrow: {
-    fontSize: 12.5,
+  backBtnPressed: {
+    backgroundColor: "#F1F2F4",
   },
   brandHit: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    paddingVertical: 4,
-    paddingRight: 8,
+    gap: 7,
+    paddingVertical: 3,
+    paddingRight: 4,
     flexShrink: 1,
     minWidth: 0,
     cursor: "pointer",
   },
-  brandHitNarrow: {
-    gap: 4,
-    paddingRight: 2,
+  brandHitCompact: {
+    gap: 0,
+    paddingRight: 0,
+  },
+  brandHitPressed: {
+    opacity: 0.72,
   },
   brand: {
     fontFamily: Studently.type.bodyBold,
@@ -402,29 +496,19 @@ const baseStyles = StyleSheet.create({
     color: Studently.color.primary,
     letterSpacing: -0.6,
   },
-  brandCompact: {
-    fontSize: 20,
-  },
   mark: {
-    marginLeft: 4,
+    marginLeft: 2,
     backgroundColor: Studently.color.primaryMist,
     borderRadius: Studently.radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 4,
     flexShrink: 0,
   },
-  markNarrow: {
-    marginLeft: 0,
-    paddingHorizontal: 8,
-  },
   markText: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 12,
     color: Studently.color.primary,
     letterSpacing: 0.2,
-  },
-  markTextNarrow: {
-    fontSize: 11.5,
   },
   links: {
     flexDirection: "row",
@@ -440,22 +524,82 @@ const baseStyles = StyleSheet.create({
     marginLeft: "auto",
     flexShrink: 0,
   },
-  compactActionsNarrow: {
-    gap: 6,
+  segmentTrack: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 36,
+    padding: 3,
+    borderRadius: Studently.radius.pill,
+    backgroundColor: "#F1F2F4",
+    borderWidth: 1,
+    borderColor: "rgba(26, 26, 26, 0.06)",
   },
-  menuBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+  segmentBtn: {
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Studently.color.surfaceMuted,
+    gap: 5,
+    height: 28,
+    paddingHorizontal: 11,
+    borderRadius: Studently.radius.pill,
+    ...(Platform.OS === "web"
+      ? ({
+          cursor: "pointer",
+          transitionProperty: "background-color, color",
+          transitionDuration: "160ms",
+          transitionTimingFunction: "ease-out",
+        } as object)
+      : null),
+  },
+  segmentBtnHover: {
+    backgroundColor: "rgba(26, 26, 26, 0.05)",
+  },
+  segmentBtnActive: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(26, 26, 26, 0.07)",
+    ...(Platform.OS === "web"
+      ? ({
+          boxShadow: "0 1px 3px rgba(18, 24, 38, 0.1), 0 1px 1px rgba(18, 24, 38, 0.04)",
+        } as object)
+      : {
+          shadowColor: "#121826",
+          shadowOpacity: 0.1,
+          shadowRadius: 4,
+          shadowOffset: { width: 0, height: 1 },
+          elevation: 2,
+        }),
+  },
+  segmentBtnActivePressed: {
+    opacity: 0.88,
+  },
+  segmentLabel: {
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 12.5,
+    lineHeight: 16,
+    letterSpacing: -0.1,
+    color: Studently.color.inkMuted,
+  },
+  segmentLabelActive: {
+    fontFamily: Studently.type.bodySemi,
+    fontSize: 12.5,
+    lineHeight: 16,
+    letterSpacing: -0.1,
+    color: Studently.color.ink,
+  },
+  menuBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Studently.radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F1F2F4",
     borderWidth: 1,
-    borderColor: Studently.color.border,
+    borderColor: "rgba(26, 26, 26, 0.06)",
     ...(Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null),
   },
   menuBtnPressed: {
-    opacity: 0.85,
+    opacity: 0.78,
   },
   navLinkHit: {
     paddingVertical: 8,

@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
+  FlatList,
   Platform,
   Pressable,
   ScrollView,
@@ -10,6 +11,7 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  type ListRenderItemInfo,
 } from "react-native";
 import {
   BenefitCard,
@@ -20,18 +22,45 @@ import { LText } from "@/components/lister/Typography";
 import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
 import { ContentFadeReveal } from "@/components/network/SkeletonPulse";
 import { WebEmptyState } from "@/components/web/WebEmptyState";
+import { MOBILE_FOOTER_CLEARANCE } from "@/constants/mobileNavConfig";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import {
   BENEFIT_CATEGORY_ORDER,
   categoryMeta,
 } from "@/features/benefits/categories";
-import { isCampusExclusive, type BenefitCategory } from "@/features/benefits/types";
+import {
+  isCampusExclusive,
+  type BenefitCategory,
+  type StudentBenefit,
+} from "@/features/benefits/types";
 import { errorStatus, useBenefits } from "@/features/benefits/useBenefits";
 import { useCampusInstitutions } from "@/features/campus/useCampusInstitutions";
 import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 
 type Scope = "all" | "lebanon" | "global";
+
+type NativeListItem =
+  | {
+      kind: "section";
+      key: string;
+      title: string;
+      subtitle: string;
+      countLabel?: string;
+      first: boolean;
+    }
+  | {
+      kind: "card";
+      key: string;
+      benefit: StudentBenefit;
+      index: number;
+    }
+  | {
+      kind: "row";
+      key: string;
+      benefits: StudentBenefit[];
+      startIndex: number;
+    };
 
 const ALL_UNIS = "";
 
@@ -100,6 +129,9 @@ export function StudentBenefitsPage() {
       cat?: BenefitCategory | "";
       scope?: Scope;
     }) => {
+      // Native has no URL bar; calling router.setParams on every keystroke/filter
+      // triggers redundant navigation updates and lags the search input.
+      if (Platform.OS !== "web") return;
       const nextScope = next.scope ?? scope;
       router.setParams({
         q: (next.q ?? query).trim() || undefined,
@@ -181,18 +213,20 @@ export function StudentBenefitsPage() {
     [router],
   );
 
-  const clearFilters = () => {
+  const clearFilters = useCallback(() => {
     setQuery("");
     setUni(ALL_UNIS);
     setCategory("");
     setScope("all");
-    router.setParams({
-      q: undefined,
-      uni: undefined,
-      cat: undefined,
-      scope: undefined,
-    } as never);
-  };
+    if (Platform.OS === "web") {
+      router.setParams({
+        q: undefined,
+        uni: undefined,
+        cat: undefined,
+        scope: undefined,
+      } as never);
+    }
+  }, [router]);
 
   const unknownUniversity = errorStatus(benefits.error) === 404;
   const connection = useConnectionLoadState({
@@ -204,6 +238,136 @@ export function StudentBenefitsPage() {
     onRetry: () => Promise.all([benefits.refetch(), institutions.refetch()]),
   });
   const hasFilters = Boolean(query.trim() || uni || category || scope !== "all");
+
+  const showResults =
+    connection.phase !== "skeleton" &&
+    !unknownUniversity &&
+    connection.phase !== "offline_error" &&
+    connection.phase !== "server_error" &&
+    connection.phase !== "client_error" &&
+    searched.length > 0;
+
+  const nativeCardWidth = useMemo(() => {
+    // app/campus/benefits/index.tsx (8px * 2) + FlatList content (16px * 2) = 48px
+    const inner = Math.max(0, width - 48);
+    return columns > 1 ? Math.floor((inner - (columns - 1) * 12) / columns) : inner;
+  }, [width, columns]);
+
+  const nativeItems = useMemo<NativeListItem[]>(() => {
+    if (Platform.OS === "web" || !showResults) return [];
+    const items: NativeListItem[] = [];
+    const pushRows = (rows: StudentBenefit[], startOffset: number) => {
+      if (columns === 1) {
+        for (let i = 0; i < rows.length; i += 1) {
+          const benefit = rows[i];
+          items.push({
+            kind: "card",
+            key: benefit.id,
+            benefit,
+            index: startOffset + i,
+          });
+        }
+        return;
+      }
+      for (let i = 0; i < rows.length; i += columns) {
+        const chunk = rows.slice(i, i + columns);
+        items.push({
+          kind: "row",
+          key: `row-${chunk.map((b) => b.id).join("-")}`,
+          benefits: chunk,
+          startIndex: startOffset + i,
+        });
+      }
+    };
+
+    if (exclusive.length > 0) {
+      items.push({
+        kind: "section",
+        key: "section-exclusive",
+        title: uni ? `Exclusive to ${uni}` : "Campus exclusives",
+        subtitle: "Not available anywhere else",
+        countLabel,
+        first: true,
+      });
+      pushRows(exclusive, 0);
+    }
+
+    if (open.length > 0) {
+      items.push({
+        kind: "section",
+        key: "section-open",
+        title: "Open to all students in Lebanon",
+        subtitle: "Any accredited university",
+        countLabel: exclusive.length === 0 ? countLabel : undefined,
+        first: exclusive.length === 0,
+      });
+      pushRows(open, exclusive.length);
+    }
+
+    return items;
+  }, [columns, countLabel, exclusive, open, showResults, uni]);
+
+  const renderNativeItem = useCallback(
+    ({ item }: ListRenderItemInfo<NativeListItem>) => {
+      if (item.kind === "section") {
+        return (
+          <View
+            style={[
+              styles.sectionHead,
+              styles.nativeSectionHead,
+              !item.first && styles.nativeSectionHeadGap,
+            ]}
+          >
+            <View style={styles.sectionTitleRow}>
+              <LText variant="subtitle" style={styles.sectionTitle}>
+                {item.title}
+              </LText>
+              {item.countLabel ? (
+                <LText variant="caption" tone="muted" style={styles.count}>
+                  {item.countLabel}
+                </LText>
+              ) : null}
+            </View>
+            <LText variant="caption" tone="muted" style={styles.sectionSub}>
+              {item.subtitle}
+            </LText>
+          </View>
+        );
+      }
+
+      if (item.kind === "card") {
+        return (
+          <View style={styles.nativeCardRow}>
+            <BenefitCard
+              benefit={item.benefit}
+              index={item.index}
+              onPress={openDetail}
+              initialWidth={nativeCardWidth}
+            />
+          </View>
+        );
+      }
+
+      return (
+        <View style={styles.nativeMultiRow}>
+          {item.benefits.map((benefit, i) => (
+            <View
+              key={benefit.id}
+              style={[styles.cell, { flexBasis: `${100 / columns}%` }]}
+            >
+              <BenefitCard
+                benefit={benefit}
+                index={item.startIndex + i}
+                onPress={openDetail}
+                initialWidth={nativeCardWidth}
+              />
+            </View>
+          ))}
+        </View>
+      );
+    },
+    [columns, nativeCardWidth, openDetail, styles],
+  );
 
   const renderGrid = (rows: typeof searched, offset: number) => (
     <View style={[styles.grid, compact && styles.gridCompact]}>
@@ -226,266 +390,271 @@ export function StudentBenefitsPage() {
     </View>
   );
 
-  const pageInner = (
+  const controlsHeader = (
+    <View style={[styles.page, compact && styles.pageCompact]}>
+      <View style={styles.hero}>
+        <View style={styles.heroRule} />
+        <LText variant="label" tone="muted" style={styles.kicker}>
+          Student benefits
+        </LText>
+        <LText
+          variant="display"
+          style={[styles.title, compact && styles.titleCompact]}
+        >
+          Perks you already qualify for
+        </LText>
+      </View>
+
+      <View style={[styles.searchWrap, compact && styles.searchWrapCompact]}>
+        <Ionicons name="search" size={designSize(18)} color={Studently.color.inkMuted} />
+        <TextInput
+          value={query}
+          onChangeText={(next) => {
+            setQuery(next);
+            syncParams({ q: next });
+          }}
+          placeholder={
+            compact
+              ? "Search Spotify, Alfa, food…"
+              : "Search a brand or offer — Spotify, Zomato, Alfa…"
+          }
+          placeholderTextColor={Studently.color.inkFaint}
+          accessibilityLabel="Search student benefits"
+          returnKeyType="search"
+          style={styles.searchInput}
+        />
+        {query ? (
+          <Pressable
+            onPress={() => {
+              setQuery("");
+              syncParams({ q: "" });
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            hitSlop={designSize(8)}
+            style={styles.clearBtn}
+          >
+            <Ionicons
+              name="close-circle"
+              size={designSize(20)}
+              color={Studently.color.inkMuted}
+            />
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={[styles.filterRail, compact && styles.filterRailRow]}>
+        {compact ? (
+          <>
+            <View style={styles.filterCol}>
+              <LText variant="label" tone="muted" style={styles.railEyebrow}>
+                Studying at
+              </LText>
+              <CampusFormSelect
+                appearance="rail"
+                hideLabel
+                label="University"
+                value={uni}
+                options={uniOptions}
+                disabled={institutions.isLoading}
+                searchable
+                searchPlaceholder="Search universities…"
+                accessibilityLabel="Filter by university"
+                onChange={(next) => {
+                  setUni(next);
+                  syncParams({ uni: next });
+                }}
+              />
+            </View>
+            <View style={styles.filterCol}>
+              <LText variant="label" tone="muted" style={styles.railEyebrow}>
+                Show
+              </LText>
+              <CampusFormSelect
+                appearance="rail"
+                hideLabel
+                label="Show"
+                value={scope}
+                options={SCOPE_OPTIONS}
+                accessibilityLabel="Filter by availability"
+                onChange={(next) => {
+                  setScope(next as Scope);
+                  syncParams({ scope: next as Scope });
+                }}
+              />
+            </View>
+            <View style={styles.filterCol}>
+              <LText variant="label" tone="muted" style={styles.railEyebrow}>
+                Browse
+              </LText>
+              <CampusFormSelect
+                appearance="rail"
+                hideLabel
+                label="Browse"
+                value={category}
+                options={categoryOptions}
+                accessibilityLabel="Filter by category"
+                onChange={(next) => {
+                  setCategory(next as BenefitCategory | "");
+                  syncParams({ cat: next as BenefitCategory | "" });
+                }}
+              />
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={[styles.railBlock, styles.railUni]}>
+              <LText variant="label" tone="muted" style={styles.railEyebrow}>
+                Studying at
+              </LText>
+              <CampusFormSelect
+                appearance="passport"
+                hideLabel
+                label="University"
+                value={uni}
+                options={uniOptions}
+                disabled={institutions.isLoading}
+                searchable
+                searchPlaceholder="Search universities…"
+                accessibilityLabel="Filter by university"
+                onChange={(next) => {
+                  setUni(next);
+                  syncParams({ uni: next });
+                }}
+              />
+            </View>
+
+            <View style={[styles.railBlock, styles.railScope]}>
+              <LText variant="label" tone="muted" style={styles.railEyebrow}>
+                Show
+              </LText>
+              <View
+                style={styles.scopeTabs}
+                accessibilityRole="tablist"
+                accessibilityLabel="Filter by availability"
+              >
+                {SCOPE_OPTIONS.map((opt) => {
+                  const on = scope === opt.value;
+                  return (
+                    <Pressable
+                      key={opt.value}
+                      onPress={() => {
+                        setScope(opt.value);
+                        syncParams({ scope: opt.value });
+                      }}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={opt.label}
+                      style={({ hovered }) => [
+                        styles.scopeTab,
+                        hovered && !on && styles.scopeTabHover,
+                      ]}
+                    >
+                      <LText
+                        variant="body"
+                        style={[
+                          styles.scopeTabLabel,
+                          on && styles.scopeTabLabelOn,
+                        ]}
+                      >
+                        {opt.label}
+                      </LText>
+                      <View
+                        style={[
+                          styles.scopeUnderline,
+                          on && styles.scopeUnderlineOn,
+                        ]}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={[styles.railBlock, styles.railBrowse]}>
+              <LText variant="label" tone="muted" style={styles.railEyebrow}>
+                Browse
+              </LText>
+              <CategoryRail compact={false}>
+                <CategoryPicks
+                  category={category}
+                  onPick={(next) => {
+                    setCategory(next);
+                    syncParams({ cat: next });
+                  }}
+                />
+              </CategoryRail>
+            </View>
+          </>
+        )}
+      </View>
+    </View>
+  );
+
+  const statusContent =
+    connection.phase === "skeleton" ? (
+      <View style={[styles.grid, compact && styles.gridCompact]}>
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <View
+            key={i}
+            style={[
+              styles.cell,
+              compact && styles.cellCompact,
+              { flexBasis: `${100 / columns}%` },
+            ]}
+          >
+            <BenefitCardSkeleton />
+          </View>
+        ))}
+      </View>
+    ) : unknownUniversity ? (
+      <WebEmptyState
+        icon="school-outline"
+        title="No offers for that university yet"
+        message="We don't have this campus in the benefits registry. Try browsing every university instead."
+        actionLabel="Show all universities"
+        onAction={clearFilters}
+      />
+    ) : connection.phase === "offline_error" ||
+      connection.phase === "server_error" ||
+      connection.phase === "client_error" ? (
+      <ConnectionErrorState
+        variant={
+          connection.phase === "offline_error" ? "offline" : "server_error"
+        }
+        onAction={() => void connection.handleRetry()}
+      />
+    ) : searched.length === 0 ? (
+      <WebEmptyState
+        icon="pricetag-outline"
+        title="No offers match"
+        message={
+          hasFilters
+            ? "Try a different category, or clear your filters to see everything."
+            : "No student benefits are live right now — check back soon."
+        }
+        actionLabel={hasFilters ? "Clear filters" : undefined}
+        onAction={hasFilters ? clearFilters : undefined}
+      />
+    ) : null;
+
+  if (Platform.OS === "web") {
+    return (
       <View
         style={[
           styles.page,
           compact && styles.pageCompact,
-          Platform.OS === "web"
-            ? ({
-                width: "100vw",
-                maxWidth: "100vw",
-                marginLeft: "calc(50% - 50vw)",
-                paddingHorizontal: pagePadX,
-                boxSizing: "border-box",
-              } as object)
-            : { paddingHorizontal: 0 },
+          {
+            width: "100vw",
+            maxWidth: "100vw",
+            marginLeft: "calc(50% - 50vw)",
+            paddingHorizontal: pagePadX,
+            boxSizing: "border-box",
+          } as object,
         ]}
       >
-        <View style={styles.hero}>
-          <View style={styles.heroRule} />
-          <LText variant="label" tone="muted" style={styles.kicker}>
-            Student benefits
-          </LText>
-          <LText
-            variant="display"
-            style={[styles.title, compact && styles.titleCompact]}
-          >
-            Perks you already qualify for
-          </LText>
-        </View>
-
-        <View style={[styles.searchWrap, compact && styles.searchWrapCompact]}>
-          <Ionicons name="search" size={designSize(18)} color={Studently.color.inkMuted} />
-          <TextInput
-            value={query}
-            onChangeText={(next) => {
-              setQuery(next);
-              syncParams({ q: next });
-            }}
-            placeholder={
-              compact
-                ? "Search Spotify, Alfa, food…"
-                : "Search a brand or offer — Spotify, Zomato, Alfa…"
-            }
-            placeholderTextColor={Studently.color.inkFaint}
-            accessibilityLabel="Search student benefits"
-            returnKeyType="search"
-            style={styles.searchInput}
-          />
-          {query ? (
-            <Pressable
-              onPress={() => {
-                setQuery("");
-                syncParams({ q: "" });
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-              hitSlop={designSize(8)}
-              style={styles.clearBtn}
-            >
-              <Ionicons
-                name="close-circle"
-                size={designSize(20)}
-                color={Studently.color.inkMuted}
-              />
-            </Pressable>
-          ) : null}
-        </View>
-
-        <View
-          style={[styles.filterRail, compact && styles.filterRailRow]}
-        >
-          {compact ? (
-            <>
-              <View style={styles.filterCol}>
-                <LText variant="label" tone="muted" style={styles.railEyebrow}>
-                  Studying at
-                </LText>
-                <CampusFormSelect
-                  appearance="rail"
-                  hideLabel
-                  label="University"
-                  value={uni}
-                  options={uniOptions}
-                  disabled={institutions.isLoading}
-                  searchable
-                  searchPlaceholder="Search universities…"
-                  accessibilityLabel="Filter by university"
-                  onChange={(next) => {
-                    setUni(next);
-                    syncParams({ uni: next });
-                  }}
-                />
-              </View>
-              <View style={styles.filterCol}>
-                <LText variant="label" tone="muted" style={styles.railEyebrow}>
-                  Show
-                </LText>
-                <CampusFormSelect
-                  appearance="rail"
-                  hideLabel
-                  label="Show"
-                  value={scope}
-                  options={SCOPE_OPTIONS}
-                  accessibilityLabel="Filter by availability"
-                  onChange={(next) => {
-                    setScope(next as Scope);
-                    syncParams({ scope: next as Scope });
-                  }}
-                />
-              </View>
-              <View style={styles.filterCol}>
-                <LText variant="label" tone="muted" style={styles.railEyebrow}>
-                  Browse
-                </LText>
-                <CampusFormSelect
-                  appearance="rail"
-                  hideLabel
-                  label="Browse"
-                  value={category}
-                  options={categoryOptions}
-                  accessibilityLabel="Filter by category"
-                  onChange={(next) => {
-                    setCategory(next as BenefitCategory | "");
-                    syncParams({ cat: next as BenefitCategory | "" });
-                  }}
-                />
-              </View>
-            </>
-          ) : (
-            <>
-              <View style={[styles.railBlock, styles.railUni]}>
-                <LText variant="label" tone="muted" style={styles.railEyebrow}>
-                  Studying at
-                </LText>
-                <CampusFormSelect
-                  appearance="passport"
-                  hideLabel
-                  label="University"
-                  value={uni}
-                  options={uniOptions}
-                  disabled={institutions.isLoading}
-                  searchable
-                  searchPlaceholder="Search universities…"
-                  accessibilityLabel="Filter by university"
-                  onChange={(next) => {
-                    setUni(next);
-                    syncParams({ uni: next });
-                  }}
-                />
-              </View>
-
-              <View style={[styles.railBlock, styles.railScope]}>
-                <LText variant="label" tone="muted" style={styles.railEyebrow}>
-                  Show
-                </LText>
-                <View
-                  style={styles.scopeTabs}
-                  accessibilityRole="tablist"
-                  accessibilityLabel="Filter by availability"
-                >
-                  {SCOPE_OPTIONS.map((opt) => {
-                    const on = scope === opt.value;
-                    return (
-                      <Pressable
-                        key={opt.value}
-                        onPress={() => {
-                          setScope(opt.value);
-                          syncParams({ scope: opt.value });
-                        }}
-                        accessibilityRole="tab"
-                        accessibilityState={{ selected: on }}
-                        accessibilityLabel={opt.label}
-                        style={({ hovered }) => [
-                          styles.scopeTab,
-                          hovered && !on && styles.scopeTabHover,
-                        ]}
-                      >
-                        <LText
-                          variant="body"
-                          style={[
-                            styles.scopeTabLabel,
-                            on && styles.scopeTabLabelOn,
-                          ]}
-                        >
-                          {opt.label}
-                        </LText>
-                        <View
-                          style={[
-                            styles.scopeUnderline,
-                            on && styles.scopeUnderlineOn,
-                          ]}
-                        />
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View style={[styles.railBlock, styles.railBrowse]}>
-                <LText variant="label" tone="muted" style={styles.railEyebrow}>
-                  Browse
-                </LText>
-                <CategoryRail compact={false}>
-                  <CategoryPicks
-                    category={category}
-                    onPick={(next) => {
-                      setCategory(next);
-                      syncParams({ cat: next });
-                    }}
-                  />
-                </CategoryRail>
-              </View>
-            </>
-          )}
-        </View>
-
-        {connection.phase === "skeleton" ? (
-          <View style={[styles.grid, compact && styles.gridCompact]}>
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <View
-                key={i}
-                style={[
-                  styles.cell,
-                  compact && styles.cellCompact,
-                  { flexBasis: `${100 / columns}%` },
-                ]}
-              >
-                <BenefitCardSkeleton />
-              </View>
-            ))}
-          </View>
-        ) : unknownUniversity ? (
-          <WebEmptyState
-            icon="school-outline"
-            title="No offers for that university yet"
-            message="We don't have this campus in the benefits registry. Try browsing every university instead."
-            actionLabel="Show all universities"
-            onAction={clearFilters}
-          />
-        ) : connection.phase === "offline_error" ||
-          connection.phase === "server_error" ||
-          connection.phase === "client_error" ? (
-          <ConnectionErrorState
-            variant={
-              connection.phase === "offline_error" ? "offline" : "server_error"
-            }
-            onAction={() => void connection.handleRetry()}
-          />
-        ) : searched.length === 0 ? (
-          <WebEmptyState
-            icon="pricetag-outline"
-            title="No offers match"
-            message={
-              hasFilters
-                ? "Try a different category, or clear your filters to see everything."
-                : "No student benefits are live right now — check back soon."
-            }
-            actionLabel={hasFilters ? "Clear filters" : undefined}
-            onAction={hasFilters ? clearFilters : undefined}
-          />
-        ) : (
+        {controlsHeader}
+        {statusContent ?? (
           <ContentFadeReveal style={styles.results}>
             {exclusive.length > 0 ? (
               <View style={styles.section}>
@@ -537,20 +706,26 @@ export function StudentBenefitsPage() {
           </ContentFadeReveal>
         )}
       </View>
-  );
-
-  if (Platform.OS === "web") {
-    return pageInner;
+    );
   }
 
   return (
-    <ScrollView
+    <FlatList
       style={styles.root}
       contentContainerStyle={styles.content}
+      data={nativeItems}
+      keyExtractor={(item) => item.key}
+      renderItem={renderNativeItem}
+      ListHeaderComponent={controlsHeader}
+      ListHeaderComponentStyle={styles.nativeListHeader}
+      ListEmptyComponent={statusContent}
+      initialNumToRender={5}
+      maxToRenderPerBatch={5}
+      windowSize={5}
+      updateCellsBatchingPeriod={40}
       keyboardShouldPersistTaps="handled"
-    >
-      {pageInner}
-    </ScrollView>
+      showsVerticalScrollIndicator={false}
+    />
   );
 }
 
@@ -559,10 +734,30 @@ const baseStyles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    paddingBottom: 64,
-    // Native ScrollView clips overflow. Side shadows need this gutter
-    // inside the scroller (vertical shadows already show in the row gaps).
-    ...(Platform.OS === "web" ? null : { paddingHorizontal: 20 }),
+    paddingBottom: Platform.OS === "android" ? MOBILE_FOOTER_CLEARANCE : 64,
+    // Native FlatList clips horizontal overflow; keep gutter wide enough for the 12px SVG side shadow.
+    ...(Platform.OS === "web" ? null : { paddingHorizontal: 16 }),
+  },
+  nativeListHeader: {
+    marginBottom: 16,
+  },
+  nativeSectionHead: {
+    marginBottom: 12,
+  },
+  nativeSectionHeadGap: {
+    marginTop: 14,
+  },
+  nativeCardRow: {
+    paddingTop: 4,
+    paddingBottom: 18,
+    overflow: "visible",
+  },
+  nativeMultiRow: {
+    flexDirection: "row",
+    marginHorizontal: -6,
+    paddingTop: 4,
+    paddingBottom: 14,
+    overflow: "visible",
   },
   page: {
     gap: 24,

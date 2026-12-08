@@ -1,6 +1,6 @@
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Animated,
   Easing,
@@ -31,6 +31,8 @@ type Props = {
   /** Position in the grid, for the entrance stagger. */
   index: number;
   onPress: (id: string) => void;
+  /** Optional known native card width so the SVG renders immediately without an onLayout flash. */
+  initialWidth?: number;
 };
 
 const MAX_STAGGER_STEPS = 8;
@@ -47,8 +49,10 @@ const PERFORATION = "rgba(197, 205, 216, 0.95)";
 const STACK_BELOW = 420;
 const MAX_STAMP_CHARS = 8;
 const IS_WEB = Platform.OS === "web";
-/** Fallback stub height when the tear runs horizontally, until measured. */
-const STUB_STACK_H = 76;
+/** Fixed stub height when the tear runs horizontally — avoids a second onLayout pass per card. */
+const STUB_STACK_H = 72;
+const TICKET_STACK_H = 228;
+const TICKET_ROW_H = 200;
 /** Stub tint, expressed as an opaque colour + alpha so SVG can draw it too. */
 const STUB_TINT = "#F5F7FA";
 const STUB_TINT_ALPHA = 0.92;
@@ -159,22 +163,17 @@ function stampFontSize(stamp: string): number {
   return 14;
 }
 
-function BenefitCardBase({ benefit, index, onPress }: Props) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
-  const styles = resolveStyles(baseStyles);
-  
+/** Web-only staggered entrance — skipped on native so virtualized FlatList scrolling stays 60fps. */
+function WebCardEntrance({
+  index,
+  style,
+  children,
+}: {
+  index: number;
+  style: object;
+  children: ReactNode;
+}) {
   const reduced = useReducedMotion();
-  const layoutWidth = useLayoutWidth();
-  const meta = categoryMeta(benefit.category);
-  const exclusive = isCampusExclusive(benefit);
-  const stack = layoutWidth < STACK_BELOW;
-  const compactShadow = layoutWidth < 640;
-  const stamp = stubStamp(benefit.title);
-  const stampSize = stampFontSize(stamp);
-  const logo = benefitCompanyLogo(benefit.companyName);
-  const [hovered, setHovered] = useState(false);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  const [stubH, setStubH] = useState(0);
   const anim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -193,11 +192,192 @@ function BenefitCardBase({ benefit, index, onPress }: Props) {
     return () => animation.stop();
   }, [anim, index, reduced]);
 
+  return (
+    <Animated.View
+      style={[
+        style,
+        {
+          opacity: anim,
+          transform: [
+            {
+              translateY: anim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [12, 0],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+function BenefitCardBase({ benefit, index, onPress, initialWidth }: Props) {
+  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const styles = resolveStyles(baseStyles);
+
+  const layoutWidth = useLayoutWidth();
+  const meta = categoryMeta(benefit.category);
+  const exclusive = isCampusExclusive(benefit);
+  const stack = layoutWidth < STACK_BELOW;
+  const compactShadow = layoutWidth < 640;
+  const stamp = stubStamp(benefit.title);
+  const stampSize = stampFontSize(stamp);
+  const logo = benefitCompanyLogo(benefit.companyName);
+  const [hovered, setHovered] = useState(false);
+  const defaultHeight = stack ? TICKET_STACK_H : TICKET_ROW_H;
+  const [size, setSize] = useState(() => ({
+    w: !IS_WEB && initialWidth ? Math.round(initialWidth) : 0,
+    h: !IS_WEB ? defaultHeight : 0,
+  }));
+  const [stubH, setStubH] = useState(STUB_STACK_H);
+
   const eligibilityLabel = exclusive
     ? benefit.applicableUniversities.join(" · ")
     : benefit.isGlobal
       ? "Any university"
       : "Lebanon students";
+
+  const cardInner = (
+    <Pressable
+      onPress={() => onPress(benefit.id)}
+      onHoverIn={IS_WEB ? () => setHovered(true) : undefined}
+      onHoverOut={IS_WEB ? () => setHovered(false) : undefined}
+      onLayout={(e) => {
+        const w = Math.round(e.nativeEvent.layout.width);
+        const h = Math.round(e.nativeEvent.layout.height);
+        if (w !== size.w || h !== size.h) setSize({ w, h });
+      }}
+      accessibilityRole="link"
+      accessibilityLabel={`${benefit.companyName} — ${benefit.title}`}
+      accessibilityHint="Opens the offer details"
+      style={({ pressed }) => [
+        styles.ticket,
+        couponSvgMask(stack, size.w, size.h, stubH) as object,
+        pressed && (IS_WEB ? styles.ticketPressed : styles.ticketPressedNative),
+        stack ? styles.ticketStack : styles.ticketRow,
+      ]}
+    >
+      {/* Native: silhouette + stub tint + dashed perforation + shadow drawn in one SVG */}
+      {!IS_WEB ? (
+        <TicketBackdrop
+          w={size.w}
+          h={size.h}
+          corner={CORNER}
+          notch={NOTCH}
+          tear={ticketTear(stack, size.w, size.h, stubH)}
+          fill={Studently.color.surface}
+          stubFill={STUB_TINT}
+          stubOpacity={STUB_TINT_ALPHA}
+          perforationColor={PERFORATION}
+        />
+      ) : null}
+
+      {/* Main body */}
+      <View style={[styles.body, stack ? styles.bodyStack : styles.bodyRow]}>
+        <View style={styles.top}>
+          <View
+            style={[
+              styles.iconWell,
+              logo ? styles.iconWellLogo : { backgroundColor: meta.tint },
+            ]}
+          >
+            {logo ? (
+              <Image
+                source={logo}
+                style={styles.logoImg}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+              />
+            ) : (
+              <Ionicons name={meta.icon} size={designSize(22)} color={meta.accent} />
+            )}
+          </View>
+          <View style={styles.topCopy}>
+            <LText
+              variant="label"
+              style={[styles.company, { color: meta.accent }]}
+              numberOfLines={1}
+            >
+              {benefit.companyName}
+            </LText>
+            <LText variant="subtitle" style={styles.title} numberOfLines={2}>
+              {benefit.title}
+            </LText>
+          </View>
+        </View>
+
+        <View style={[styles.chip, exclusive && styles.chipExclusive]}>
+          <Ionicons
+            name={exclusive ? "school-outline" : "checkmark-circle-outline"}
+            size={designSize(12)}
+            color={exclusive ? Studently.color.primary : Studently.color.inkMuted}
+          />
+          <LText
+            variant="caption"
+            style={[styles.chipText, exclusive && styles.chipTextExclusive]}
+            numberOfLines={1}
+          >
+            {eligibilityLabel}
+          </LText>
+        </View>
+      </View>
+
+      {/* Perforation rail — web CSS dash; native draws crisp SVG dashes in TicketBackdrop */}
+      {IS_WEB ? (
+        <View
+          style={stack ? styles.railHorizontal : styles.railVertical}
+          accessibilityElementsHidden
+        >
+          <View
+            style={[
+              styles.dashTrack,
+              stack ? styles.dashTrackHorizontal : styles.dashTrackVertical,
+            ]}
+          />
+        </View>
+      ) : null}
+
+      {/* Stub — tinted ticket end with stamp badge */}
+      <View
+        style={[styles.stub, stack ? styles.stubStack : styles.stubRow, hovered && styles.stubHover]}
+        onLayout={
+          IS_WEB
+            ? (e) => {
+                const h = Math.round(e.nativeEvent.layout.height);
+                if (h !== stubH) setStubH(h);
+              }
+            : undefined
+        }
+      >
+        <View style={[styles.stampBadge, hovered && styles.stampBadgeHover]}>
+          <LText
+            style={[
+              styles.stamp,
+              { fontSize: stampSize, lineHeight: stampSize + 3 },
+            ]}
+            numberOfLines={1}
+          >
+            {stamp}
+          </LText>
+        </View>
+        <View style={styles.stubCta}>
+          <LText
+            style={[styles.stubCtaLabel, hovered && styles.stubCtaLabelHover]}
+          >
+            {benefit.redemptionLocked ? "Unlock" : "Redeem"}
+          </LText>
+          <Ionicons
+            name="arrow-forward"
+            size={designSize(11)}
+            color={hovered ? Studently.color.primary : Studently.color.inkMuted}
+          />
+        </View>
+      </View>
+    </Pressable>
+  );
 
   return (
     <View
@@ -213,151 +393,13 @@ function BenefitCardBase({ benefit, index, onPress }: Props) {
       ]}
       {...(IS_WEB ? ({ className: "studently-benefit-card-shadow" } as object) : null)}
     >
-      <Animated.View
-        style={[
-          styles.animWrap,
-          {
-            opacity: anim,
-            transform: [
-              {
-                translateY: anim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [12, 0],
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        <Pressable
-          onPress={() => onPress(benefit.id)}
-          onHoverIn={() => setHovered(true)}
-          onHoverOut={() => setHovered(false)}
-          onLayout={(e) => {
-            const { width: w, height: h } = e.nativeEvent.layout;
-            if (w !== size.w || h !== size.h) setSize({ w, h });
-          }}
-          accessibilityRole="link"
-          accessibilityLabel={`${benefit.companyName} — ${benefit.title}`}
-          accessibilityHint="Opens the offer details"
-          style={({ pressed }) => [
-            styles.ticket,
-            couponSvgMask(stack, size.w, size.h, stubH) as object,
-            pressed && (IS_WEB ? styles.ticketPressed : styles.ticketPressedNative),
-            stack ? styles.ticketStack : styles.ticketRow,
-          ]}
-        >
-        {/* Native: silhouette + stub tint + shadow drawn as one SVG */}
-        {!IS_WEB ? (
-          <TicketBackdrop
-            w={size.w}
-            h={size.h}
-            corner={CORNER}
-            notch={NOTCH}
-            tear={ticketTear(stack, size.w, size.h, stubH)}
-            fill={Studently.color.surface}
-            stubFill={STUB_TINT}
-            stubOpacity={STUB_TINT_ALPHA}
-          />
-        ) : null}
-
-        {/* Main body */}
-        <View style={[styles.body, stack ? styles.bodyStack : styles.bodyRow]}>
-          <View style={styles.top}>
-            <View
-              style={[
-                styles.iconWell,
-                logo ? styles.iconWellLogo : { backgroundColor: meta.tint },
-              ]}
-            >
-              {logo ? (
-                <Image
-                  source={logo}
-                  style={styles.logoImg}
-                  resizeMode="contain"
-                  accessibilityIgnoresInvertColors
-                />
-              ) : (
-                <Ionicons name={meta.icon} size={designSize(22)} color={meta.accent} />
-              )}
-            </View>
-            <View style={styles.topCopy}>
-              <LText
-                variant="label"
-                style={[styles.company, { color: meta.accent }]}
-                numberOfLines={1}
-              >
-                {benefit.companyName}
-              </LText>
-              <LText variant="subtitle" style={styles.title} numberOfLines={2}>
-                {benefit.title}
-              </LText>
-            </View>
-          </View>
-
-          <View style={[styles.chip, exclusive && styles.chipExclusive]}>
-            <Ionicons
-              name={exclusive ? "school-outline" : "checkmark-circle-outline"}
-              size={designSize(12)}
-              color={exclusive ? Studently.color.primary : Studently.color.inkMuted}
-            />
-            <LText
-              variant="caption"
-              style={[styles.chipText, exclusive && styles.chipTextExclusive]}
-              numberOfLines={1}
-            >
-              {eligibilityLabel}
-            </LText>
-          </View>
-        </View>
-
-        {/* Perforation rail — dashed tear; punches come from the mask / SVG */}
-        <View
-          style={stack ? styles.railHorizontal : styles.railVertical}
-          accessibilityElementsHidden
-        >
-          <View
-            style={[
-              styles.dashTrack,
-              stack ? styles.dashTrackHorizontal : styles.dashTrackVertical,
-            ]}
-          />
-        </View>
-
-        {/* Stub — tinted ticket end with stamp badge */}
-        <View
-          style={[styles.stub, stack ? styles.stubStack : styles.stubRow, hovered && styles.stubHover]}
-          onLayout={(e) => {
-            const h = e.nativeEvent.layout.height;
-            if (h !== stubH) setStubH(h);
-          }}
-        >
-          <View style={[styles.stampBadge, hovered && styles.stampBadgeHover]}>
-            <LText
-              style={[
-                styles.stamp,
-                { fontSize: stampSize, lineHeight: stampSize + 3 },
-              ]}
-              numberOfLines={1}
-            >
-              {stamp}
-            </LText>
-          </View>
-          <View style={styles.stubCta}>
-            <LText
-              style={[styles.stubCtaLabel, hovered && styles.stubCtaLabelHover]}
-            >
-              {benefit.redemptionLocked ? "Unlock" : "Redeem"}
-            </LText>
-            <Ionicons
-              name="arrow-forward"
-              size={designSize(11)}
-              color={hovered ? Studently.color.primary : Studently.color.inkMuted}
-            />
-          </View>
-        </View>
-        </Pressable>
-      </Animated.View>
+      {IS_WEB ? (
+        <WebCardEntrance index={index} style={styles.animWrap}>
+          {cardInner}
+        </WebCardEntrance>
+      ) : (
+        <View style={styles.animWrap}>{cardInner}</View>
+      )}
     </View>
   );
 }
@@ -433,10 +475,11 @@ export function BenefitCardSkeleton() {
           h={size.h}
           corner={CORNER}
           notch={NOTCH}
-          tear={ticketTear(stack, size.w, size.h, 0)}
+          tear={ticketTear(stack, size.w, size.h, STUB_STACK_H)}
           fill={Studently.color.surface}
           stubFill={STUB_TINT}
           stubOpacity={STUB_TINT_ALPHA}
+          perforationColor={PERFORATION}
         />
       ) : null}
       <View style={[styles.body, stack ? styles.bodyStack : styles.bodyRow]}>
@@ -474,14 +517,16 @@ export function BenefitCardSkeleton() {
           ]}
         />
       </View>
-      <View style={stack ? styles.railHorizontal : styles.railVertical}>
-        <View
-          style={[
-            styles.dashTrack,
-            stack ? styles.dashTrackHorizontal : styles.dashTrackVertical,
-          ]}
-        />
-      </View>
+      {IS_WEB ? (
+        <View style={stack ? styles.railHorizontal : styles.railVertical}>
+          <View
+            style={[
+              styles.dashTrack,
+              stack ? styles.dashTrackHorizontal : styles.dashTrackVertical,
+            ]}
+          />
+        </View>
+      ) : null}
       <View style={[styles.stub, stack ? styles.stubStack : styles.stubRow]}>
         <View style={[styles.stampBadge, styles.skeletonStamp]} />
         <View
@@ -536,9 +581,9 @@ const baseStyles = StyleSheet.create({
     ...(IS_WEB
       ? ({
           filter:
-            "drop-shadow(0 8px 14px rgba(47, 111, 237, 0.22)) drop-shadow(0 22px 40px rgba(47, 111, 237, 0.34))",
+            "drop-shadow(0 8px 14px rgba(234, 63, 74, 0.16)) drop-shadow(0 22px 40px rgba(18, 24, 38, 0.22))",
           WebkitFilter:
-            "drop-shadow(0 8px 14px rgba(47, 111, 237, 0.22)) drop-shadow(0 22px 40px rgba(47, 111, 237, 0.34))",
+            "drop-shadow(0 8px 14px rgba(234, 63, 74, 0.16)) drop-shadow(0 22px 40px rgba(18, 24, 38, 0.22))",
         } as object)
       : null),
   },
@@ -650,7 +695,7 @@ const baseStyles = StyleSheet.create({
   },
   chipExclusive: {
     backgroundColor: Studently.color.primaryMist,
-    borderColor: "#C5D6F5",
+    borderColor: Studently.color.primarySoft,
   },
   chipText: {
     color: Studently.color.inkMuted,
@@ -709,7 +754,7 @@ const baseStyles = StyleSheet.create({
       : null),
   },
   stubHover: {
-    backgroundColor: "rgba(47, 111, 237, 0.16)",
+    backgroundColor: Studently.color.primaryMist,
   },
   stubRow: {
     width: STUB_WIDTH,
@@ -721,10 +766,11 @@ const baseStyles = StyleSheet.create({
   },
   stubStack: {
     width: "100%",
+    height: STUB_STACK_H,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 16,
+    paddingVertical: 14,
     paddingHorizontal: 20,
     gap: 12,
   },
@@ -733,9 +779,9 @@ const baseStyles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: "rgba(47, 111, 237, 0.1)",
+    backgroundColor: Studently.color.primaryMist,
     borderWidth: 1,
-    borderColor: "rgba(47, 111, 237, 0.2)",
+    borderColor: Studently.color.primarySoft,
     alignItems: "center",
     justifyContent: "center",
     ...(IS_WEB
@@ -746,8 +792,8 @@ const baseStyles = StyleSheet.create({
       : null),
   },
   stampBadgeHover: {
-    backgroundColor: "rgba(47, 111, 237, 0.22)",
-    borderColor: "rgba(47, 111, 237, 0.42)",
+    backgroundColor: Studently.color.primarySoft,
+    borderColor: Studently.color.primary,
   },
   stamp: {
     color: Studently.color.primary,

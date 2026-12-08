@@ -167,13 +167,15 @@ export function BenefitRedeemPanel({ benefit }: Props) {const { size: designSize
         </LText>
       </View>
 
-      {/* Perforation */}
-      <View
-        style={styles.rail}
-        accessibilityElementsHidden
-      >
-        <View style={styles.dash} />
-      </View>
+      {/* Perforation (drawn inside TicketBackdrop SVG on native) */}
+      {IS_WEB ? (
+        <View
+          style={styles.rail}
+          accessibilityElementsHidden
+        >
+          <View style={styles.dash} />
+        </View>
+      ) : null}
 
       <View style={styles.body}>
       <View style={styles.readyBlock}>
@@ -536,7 +538,7 @@ const baseStyles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: Studently.radius.md,
     borderWidth: 1,
-    borderColor: "#C5D6F5",
+    borderColor: Studently.color.primarySoft,
     backgroundColor: Studently.color.primaryMist,
     ...(IS_WEB
       ? ({

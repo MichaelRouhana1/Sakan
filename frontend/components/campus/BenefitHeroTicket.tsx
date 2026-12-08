@@ -1,7 +1,8 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { useState } from "react";
-import { Image, Platform, StyleSheet, View } from "react-native";
+import { Image, Platform, Pressable, StyleSheet, View } from "react-native";
 import { stubStamp } from "@/components/campus/BenefitCard";
 import { TicketBackdrop } from "@/components/campus/TicketBackdrop";
 import { LText } from "@/components/lister/Typography";
@@ -19,6 +20,8 @@ type Props = {
   /** Below this the stub drops under the body and the tear runs horizontally. */
   stack: boolean;
   compact: boolean;
+  onShare?: () => void;
+  linkCopied?: boolean;
 };
 
 const IS_WEB = Platform.OS === "web";
@@ -46,7 +49,14 @@ function stampSize(stamp: string): number {
   return 20;
 }
 
-export function BenefitHeroTicket({ benefit, stack, compact }: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+export function BenefitHeroTicket({
+  benefit,
+  stack,
+  compact,
+  onShare,
+  linkCopied = false,
+}: Props) {
+  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
   const meta = categoryMeta(benefit.category);
@@ -119,12 +129,57 @@ export function BenefitHeroTicket({ benefit, stack, compact }: Props) {const { s
               )}
             </View>
             <View style={styles.copy}>
-              <LText
-                variant="label"
-                style={[styles.company, { color: meta.accent }]}
-              >
-                {benefit.companyName}
-              </LText>
+              <View style={styles.companyRow}>
+                <LText
+                  variant="label"
+                  style={[styles.company, { color: meta.accent }]}
+                  numberOfLines={1}
+                >
+                  {benefit.companyName}
+                </LText>
+                {onShare ? (
+                  <Pressable
+                    onPress={() => {
+                      if (!IS_WEB) {
+                        void Haptics.selectionAsync().catch(() => {});
+                      }
+                      onShare();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      linkCopied
+                        ? "Link copied"
+                        : IS_WEB
+                          ? "Copy link to this offer"
+                          : "Share this offer"
+                    }
+                    hitSlop={6}
+                    style={({ pressed, hovered }) => [
+                      styles.shareBtn,
+                      linkCopied && styles.shareBtnCopied,
+                      (pressed || hovered) && styles.shareBtnActive,
+                    ]}
+                  >
+                    {({ pressed, hovered }) => (
+                      <Ionicons
+                        name={
+                          linkCopied
+                            ? "checkmark"
+                            : IS_WEB
+                              ? "link-outline"
+                              : "share-outline"
+                        }
+                        size={designSize(17)}
+                        color={
+                          linkCopied || pressed || hovered
+                            ? Studently.color.primary
+                            : Studently.color.inkMuted
+                        }
+                      />
+                    )}
+                  </Pressable>
+                ) : null}
+              </View>
               <LText
                 variant="display"
                 accessibilityRole="header"
@@ -178,18 +233,20 @@ export function BenefitHeroTicket({ benefit, stack, compact }: Props) {const { s
           </View>
         </View>
 
-        {/* Perforation */}
-        <View
-          style={stack ? styles.railHorizontal : styles.railVertical}
-          accessibilityElementsHidden
-        >
+        {/* Perforation (drawn inside TicketBackdrop SVG on native) */}
+        {IS_WEB ? (
           <View
-            style={[
-              styles.dash,
-              stack ? styles.dashHorizontal : styles.dashVertical,
-            ]}
-          />
-        </View>
+            style={stack ? styles.railHorizontal : styles.railVertical}
+            accessibilityElementsHidden
+          >
+            <View
+              style={[
+                styles.dash,
+                stack ? styles.dashHorizontal : styles.dashVertical,
+              ]}
+            />
+          </View>
+        ) : null}
 
         {/* Stub — category-tinted, carries the value and who it's for */}
         <View
@@ -318,8 +375,44 @@ const baseStyles = StyleSheet.create({
     minWidth: 0,
     gap: 6,
   },
+  companyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
   company: {
     letterSpacing: 0.8,
+    flexShrink: 1,
+  },
+  shareBtn: {
+    width: 36,
+    height: 36,
+    marginTop: -6,
+    marginBottom: -8,
+    marginRight: -4,
+    borderRadius: Studently.radius.pill,
+    backgroundColor: Studently.color.surfaceMuted,
+    borderWidth: 1,
+    borderColor: "rgba(26, 26, 26, 0.06)",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    ...(IS_WEB
+      ? ({
+          cursor: "pointer",
+          transitionProperty: "background-color, border-color",
+          transitionDuration: "160ms",
+        } as object)
+      : null),
+  },
+  shareBtnCopied: {
+    backgroundColor: Studently.color.primaryMist,
+    borderColor: Studently.color.primarySoft,
+  },
+  shareBtnActive: {
+    backgroundColor: Studently.color.primaryMist,
+    borderColor: Studently.color.primarySoft,
   },
   title: {
     fontSize: 38,
@@ -349,7 +442,7 @@ const baseStyles = StyleSheet.create({
   },
   chipExclusive: {
     backgroundColor: Studently.color.primaryMist,
-    borderColor: "#C5D6F5",
+    borderColor: Studently.color.primarySoft,
   },
   chipText: {
     color: Studently.color.inkMuted,

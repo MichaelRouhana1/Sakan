@@ -110,14 +110,9 @@ export const HOST_MOBILE_TABS: readonly MobileNavTabDef[] = [
   },
 ] as const;
 
+export const CAMPUS_MOBILE_DEFAULT_HREF = "/campus/calculator" as const;
+
 export const CAMPUS_MOBILE_TABS: readonly MobileNavTabDef[] = [
-  {
-    value: "home",
-    label: "Home",
-    href: "/campus",
-    icon: "home",
-    nativeRouteName: "index",
-  },
   {
     value: "calculator",
     label: "Calculator",
@@ -241,9 +236,9 @@ export function resolveMobileNavTarget(
     return { section: "host", activeTab: "host-profile", isHomeAlias: false };
   }
 
-  // Campus routes
+  // Campus routes (`/campus` aliases to the default Calculator tab on mobile)
   if (path === "/campus") {
-    return { section: "campus", activeTab: "home", isHomeAlias: false };
+    return { section: "campus", activeTab: "calculator", isHomeAlias: true };
   }
   if (path === "/campus/calculator" || path.startsWith("/campus/calculator/")) {
     return { section: "campus", activeTab: "calculator", isHomeAlias: false };
@@ -291,8 +286,9 @@ export function shouldNavigateOnTabPress(
   pressedValue: string,
 ): boolean {
   if (target.activeTab !== pressedValue) return true;
-  // On web homepage (`/`), `Search` is visually highlighted as the explore
-  // entry point, but tapping it navigates to `/search`.
-  if (target.isHomeAlias && pressedValue === "search") return true;
+  // On home aliases (`/` -> `search`, `/campus` -> `calculator`), tapping the
+  // highlighted default tab navigates to its concrete route instead of only
+  // scrolling to top.
+  if (target.isHomeAlias) return true;
   return false;
 }

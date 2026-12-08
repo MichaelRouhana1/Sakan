@@ -23,6 +23,7 @@ import {
 } from "@/components/network/SkeletonPulse";
 import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
 import { ACADEMIC_CATALOG, CAMPUS_CATALOG } from "@/constants/campusCatalogStats";
+import { MOBILE_FOOTER_CLEARANCE } from "@/constants/mobileNavConfig";
 import { Studently } from "@/constants/theme";
 import { WEB_NAV_HEIGHT } from "@/constants/webLayout";
 import { useCampusHousingStats } from "@/features/campus/useCampusHousingStats";
@@ -1403,7 +1404,7 @@ const baseStyles = StyleSheet.create({
   page: {
     width: "100%",
     alignSelf: "stretch",
-    paddingBottom: 48,
+    paddingBottom: Platform.OS === "android" ? MOBILE_FOOTER_CLEARANCE : 48,
   },
   content: {
     gap: 28,

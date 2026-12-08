@@ -485,97 +485,66 @@ export function BenefitDetailPage({ id }: Props) {
   return (
     <PageScroll>
       <View style={[styles.page, compact && styles.pageCompact]}>
-        {/* Breadcrumb + share */}
-        <Animated.View style={[styles.topbar, heroIn]}>
-          <View style={styles.crumbs}>
-            <Pressable
-              onPress={backToList}
-              accessibilityRole="link"
-              accessibilityLabel="Back to all benefits"
-              style={styles.crumb}
-            >
-              {({ hovered }) => (
-                <>
-                  <Ionicons name="arrow-back" size={designSize(15)} color={Studently.color.primary} />
+        {/* Breadcrumbs on desktop web (mobile/native already has back in CampusTopNav) */}
+        {IS_WEB && !compact ? (
+          <Animated.View style={[styles.topbar, heroIn]}>
+            <View style={styles.crumbs}>
+              <Pressable
+                onPress={backToList}
+                accessibilityRole="link"
+                accessibilityLabel="Back to all benefits"
+                style={styles.crumb}
+              >
+                {({ hovered }) => (
+                  <>
+                    <Ionicons name="arrow-back" size={designSize(15)} color={Studently.color.primary} />
+                    <LText
+                      variant="caption"
+                      style={[styles.crumbText, hovered && styles.crumbTextHover]}
+                    >
+                      All benefits
+                    </LText>
+                  </>
+                )}
+              </Pressable>
+              <Ionicons
+                name="chevron-forward"
+                size={designSize(13)}
+                color={Studently.color.inkFaint}
+              />
+              <Pressable
+                onPress={() =>
+                  router.push(`/campus/benefits?cat=${row.category}` as never)
+                }
+                accessibilityRole="link"
+                accessibilityLabel={`Browse ${meta.label} offers`}
+                style={styles.crumb}
+              >
+                {({ hovered }) => (
                   <LText
                     variant="caption"
                     style={[styles.crumbText, hovered && styles.crumbTextHover]}
                   >
-                    All benefits
+                    {meta.label}
                   </LText>
-                </>
-              )}
-            </Pressable>
-            <Ionicons
-              name="chevron-forward"
-              size={designSize(13)}
-              color={Studently.color.inkFaint}
-            />
-            <Pressable
-              onPress={() =>
-                router.push(`/campus/benefits?cat=${row.category}` as never)
-              }
-              accessibilityRole="link"
-              accessibilityLabel={`Browse ${meta.label} offers`}
-              style={styles.crumb}
-            >
-              {({ hovered }) => (
-                <LText
-                  variant="caption"
-                  style={[styles.crumbText, hovered && styles.crumbTextHover]}
-                >
-                  {meta.label}
-                </LText>
-              )}
-            </Pressable>
-            {!compact ? (
-              <>
-                <Ionicons
-                  name="chevron-forward"
-                  size={designSize(13)}
-                  color={Studently.color.inkFaint}
-                />
-                <LText
-                  variant="caption"
-                  tone="muted"
-                  style={styles.crumbCurrent}
-                  numberOfLines={1}
-                >
-                  {row.companyName}
-                </LText>
-              </>
-            ) : null}
-          </View>
-
-          <Pressable
-            onPress={() => void shareLink()}
-            accessibilityRole="button"
-            accessibilityLabel={IS_WEB ? "Copy link to this offer" : "Share this offer"}
-            style={styles.shareBtn}
-          >
-            {({ hovered }) => (
-              <>
-                <Ionicons
-                  name={
-                    linkCopied
-                      ? "checkmark"
-                      : IS_WEB
-                        ? "link-outline"
-                        : "share-outline"
-                  }
-                  size={designSize(15)}
-                  color={Studently.color.primary}
-                />
-                <LText
-                  variant="caption"
-                  style={[styles.shareText, hovered && styles.shareTextHover]}
-                >
-                  {linkCopied ? "Link copied" : IS_WEB ? "Copy link" : "Share"}
-                </LText>
-              </>
-            )}
-          </Pressable>
-        </Animated.View>
+                )}
+              </Pressable>
+              <Ionicons
+                name="chevron-forward"
+                size={designSize(13)}
+                color={Studently.color.inkFaint}
+              />
+              <LText
+                variant="caption"
+                tone="muted"
+                style={styles.crumbCurrent}
+                numberOfLines={1}
+              >
+                {row.companyName}
+              </LText>
+            </View>
+          </Animated.View>
+        ) : null}
 
         {/* Two columns from the ticket down: the ticket, facts and sections
             share the text column's width; the redeem panel starts level with
@@ -587,6 +556,8 @@ export function BenefitDetailPage({ id }: Props) {
                 benefit={row}
                 stack={stackTicket}
                 compact={compact}
+                onShare={() => void shareLink()}
+                linkCopied={linkCopied}
               />
             </Animated.View>
 
@@ -816,7 +787,7 @@ const baseStyles = StyleSheet.create({
   },
   noticeOk: {
     backgroundColor: Studently.color.primaryMist,
-    borderColor: "#C5D6F5",
+    borderColor: Studently.color.primarySoft,
   },
   noticeWarn: {
     backgroundColor: Studently.color.warningSoft,
@@ -934,7 +905,7 @@ const baseStyles = StyleSheet.create({
     marginTop: 1,
     backgroundColor: Studently.color.primaryMist,
     borderWidth: 1,
-    borderColor: "#C5D6F5",
+    borderColor: Studently.color.primarySoft,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,

@@ -1,19 +1,17 @@
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { CampusTopNav } from "@/components/campus/CampusTopNav";
 import { SchedulePage } from "@/components/campus/schedule/SchedulePage";
+import {
+  CAMPUS_MOBILE_DEFAULT_HREF,
+  MOBILE_FOOTER_CLEARANCE,
+} from "@/constants/mobileNavConfig";
 import { Studently } from "@/constants/theme";
 import { useSafeHardwareBack } from "@/lib/safeBack";
 
-const Screen = Platform.OS === "web" ? View : SafeAreaView;
-
 export default function CampusSchedule() {
-  useSafeHardwareBack("/campus" as never);
+  useSafeHardwareBack(CAMPUS_MOBILE_DEFAULT_HREF as never);
   return (
-    <Screen
-      style={styles.root}
-      {...(Platform.OS === "web" ? {} : { edges: ["top", "bottom"] })}
-    >
+    <View style={styles.root}>
       <CampusTopNav />
       <ScrollView
         style={styles.body}
@@ -22,7 +20,7 @@ export default function CampusSchedule() {
       >
         <SchedulePage />
       </ScrollView>
-    </Screen>
+    </View>
   );
 }
 
@@ -37,6 +35,6 @@ const styles = StyleSheet.create({
     paddingTop: 14,
   },
   bodyContent: {
-    paddingBottom: 32,
+    paddingBottom: Platform.OS === "android" ? MOBILE_FOOTER_CLEARANCE : 32,
   },
 });
