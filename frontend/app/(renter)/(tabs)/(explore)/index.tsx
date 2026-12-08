@@ -935,7 +935,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 40,
+    paddingBottom: Platform.OS === "android" ? 116 : 40,
   },
   hero: {
     paddingBottom: HERO_CURVE + 28,

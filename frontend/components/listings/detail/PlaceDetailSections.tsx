@@ -16,10 +16,11 @@ type Props = {
   listing: Listing;
   onSectionLayout?: (section: 'place') => (event: LayoutChangeEvent) => void;
   style?: StyleProp<ViewStyle>;
+  plain?: boolean;
 };
 
 /** Building context that is not covered by the effective unit sections. */
-export function PlaceListingIntro({ listing, onSectionLayout, style }: Props) {
+export function PlaceListingIntro({ listing, onSectionLayout, style, plain = false }: Props) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
@@ -29,11 +30,11 @@ export function PlaceListingIntro({ listing, onSectionLayout, style }: Props) {
   if (!extras.visible) return null;
 
   return (
-    <View testID="place-intro" style={[styles.folio, style]} onLayout={onSectionLayout?.('place')}>
-      <View nativeID="listing-place" testID="place-details" collapsable={false} style={styles.dossier}>
+    <View testID="place-intro" style={[plain ? styles.folioPlain : styles.folio, style]} onLayout={onSectionLayout?.('place')}>
+      <View nativeID="listing-place" testID="place-details" collapsable={false} style={[styles.dossier, plain && styles.dossierPlain]}>
         <View style={styles.header}>
           <View style={styles.headerCopy}>
-            <LText accessibilityRole="header" variant="title" style={styles.dossierTitle}>{labels.placeTitle}</LText>
+            <LText accessibilityRole="header" variant="title" style={[styles.dossierTitle, plain && styles.dossierTitlePlain]}>{labels.placeTitle}</LText>
             {extras.address ? <LText style={styles.address} tone="muted">{extras.address}</LText> : null}
           </View>
           <PlacePhotoGallery key={listing.id} photos={listing.sharedPhotos ?? []} title={photoTitle} />
@@ -122,6 +123,9 @@ const baseStyles = StyleSheet.create({
     backgroundColor: Studently.color.surface,
     overflow: 'hidden',
   },
+  folioPlain: {
+    backgroundColor: 'transparent',
+  },
   dossier: {
     gap: 18,
     paddingHorizontal: 20,
@@ -129,9 +133,16 @@ const baseStyles = StyleSheet.create({
     paddingBottom: 20,
     ...anchor,
   },
+  dossierPlain: {
+    gap: 14,
+    paddingHorizontal: 0,
+    paddingTop: 22,
+    paddingBottom: 22,
+  },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
   headerCopy: { flex: 1, minWidth: 0, gap: 4 },
   dossierTitle: { fontFamily: Studently.type.bodyBold, fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
+  dossierTitlePlain: { fontSize: 18, lineHeight: 24 },
   address: { fontSize: 13, lineHeight: 19 },
   overview: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 12 },
   fact: { flexBasis: '45%', flexGrow: 1, minWidth: 120, gap: 3 },

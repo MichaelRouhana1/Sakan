@@ -1,7 +1,9 @@
 import { useCallback } from "react";
 import { Platform } from "react-native";
-import { router, useSegments } from "expo-router";
+import { router, Tabs, useSegments } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
+import { AndroidLiquidGlassTabBar } from "@/components/navigation/AndroidLiquidGlassTabBar";
+import { RENTER_MOBILE_TABS } from "@/constants/mobileNavConfig";
 import { Studently } from "@/constants/theme";
 import { useMigrateLocalSaved } from "@/features/saved/useSavedListings";
 
@@ -10,6 +12,7 @@ import { useMigrateLocalSaved } from "@/features/saved/useSavedListings";
  * imports are ignored, which showed raw route names like "(explore)").
  */
 const SEARCH_PATH = "/(renter)/(tabs)/(explore)/search" as const;
+const FIND_BOT_ICON = require("../../../assets/lottie/find-place-bot-icon.png");
 
 export default function RenterTabsLayout() {
   useMigrateLocalSaved();
@@ -24,6 +27,35 @@ export default function RenterTabsLayout() {
       params: { guide: "1" },
     } as never);
   }, [segments]);
+
+  if (Platform.OS === "android") {
+    return (
+      <Tabs
+        backBehavior="initialRoute"
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: Studently.color.bg },
+        }}
+        tabBar={(props) => (
+          <AndroidLiquidGlassTabBar
+            {...props}
+            tabs={RENTER_MOBILE_TABS}
+            accentColor={Studently.color.primary}
+            detachedAction={{
+              iconSource: FIND_BOT_ICON,
+              accessibilityLabel: "Find my place",
+              onPress: openFindMyPlace,
+            }}
+          />
+        )}
+      >
+        <Tabs.Screen name="(explore)" options={{ title: "Search" }} />
+        <Tabs.Screen name="saved" options={{ title: "Saved" }} />
+        <Tabs.Screen name="profile" options={{ title: "Profile" }} />
+        <Tabs.Screen name="find" options={{ href: null }} />
+      </Tabs>
+    );
+  }
 
   return (
     <NativeTabs
@@ -65,7 +97,7 @@ export default function RenterTabsLayout() {
       >
         <NativeTabs.Trigger.Label hidden>Find my place</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          src={require("../../../assets/lottie/find-place-bot-icon.png")}
+          src={FIND_BOT_ICON}
           renderingMode="original"
         />
       </NativeTabs.Trigger>

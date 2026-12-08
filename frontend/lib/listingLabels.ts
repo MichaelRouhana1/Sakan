@@ -97,21 +97,50 @@ export function labelLeaseTerm(term: LeaseTerm): string {
   return labels[term];
 }
 
-/** Short date for listing-level `availableFrom`; null when unset. */
-export function formatAvailableFrom(raw?: string | null): string | null {
+function localDayKey(date: Date): number {
+  return (
+    date.getFullYear() * 10000 +
+    (date.getMonth() + 1) * 100 +
+    date.getDate()
+  );
+}
+
+/**
+ * Short date for listing-level `availableFrom`; returns `"Immediately"` when
+ * the date is today or earlier (or already says immediate/now), and `null` when unset.
+ */
+export function formatAvailableFrom(
+  raw?: string | null,
+  now: Date = new Date(),
+): string | null {
   if (!raw?.trim()) return null;
   const s = raw.trim();
+  const todayKey = localDayKey(now);
+
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
-    const day = s.slice(0, 10);
-    const d = new Date(`${day}T12:00:00`);
+    const [y, m, dNum] = s.slice(0, 10).split("-").map(Number);
+    const d = new Date(y, m - 1, dNum, 12, 0, 0);
     if (Number.isNaN(d.getTime())) return s;
+    if (localDayKey(d) <= todayKey) return "Immediately";
     return d.toLocaleDateString("en-GB", {
       day: "numeric",
       month: "short",
       year: "numeric",
     });
   }
-  return s.replace(/^Available\s+/i, "");
+
+  const stripped = s.replace(/^Available(?:\s+from)?\s+/i, "").trim();
+  if (!stripped || /^(now|immediately)$/i.test(stripped)) {
+    return "Immediately";
+  }
+
+  const parsedMs = Date.parse(stripped);
+  if (!Number.isNaN(parsedMs)) {
+    const parsed = new Date(parsedMs);
+    if (localDayKey(parsed) <= todayKey) return "Immediately";
+  }
+
+  return stripped;
 }
 
 export function daysUntil(iso: string | null): number | null {

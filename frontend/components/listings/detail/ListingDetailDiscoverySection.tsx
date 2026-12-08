@@ -48,28 +48,19 @@ export function ListingDetailDiscoverySection({
 
   const heading =
     activeTab === "similar" ? "Similar places" : "Recently viewed";
-  const subtitle =
-    activeTab === "similar"
-      ? "Comparable stays nearby in area, budget, and setup"
-      : "Places you checked out recently";
 
   return (
     <View
       testID="listing-discovery-section"
       style={[variant === "web" ? chrome.web : chrome.card, styles.wrap]}
     >
-      <View style={styles.head}>
-        <LText
-          variant="title"
-          accessibilityRole="header"
-          style={variant === "web" ? chrome.webHeading : chrome.cardHeading}
-        >
-          {heading}
-        </LText>
-        <LText variant="caption" tone="muted">
-          {subtitle}
-        </LText>
-      </View>
+      <LText
+        variant="title"
+        accessibilityRole="header"
+        style={variant === "web" ? chrome.webHeading : chrome.cardHeading}
+      >
+        {heading}
+      </LText>
 
       {showToggle ? (
         <RubberSegment
@@ -113,10 +104,6 @@ export function ListingDetailDiscoverySection({
 const styles = StyleSheet.create({
   wrap: {
     gap: 12,
-    overflow: "hidden",
-  },
-  head: {
-    gap: 3,
   },
   railBleed: {
     marginHorizontal: -16,

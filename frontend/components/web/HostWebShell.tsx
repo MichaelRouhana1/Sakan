@@ -8,7 +8,12 @@ import {
 } from "@/components/web/host/HostSideNav";
 import { HostTopNav } from "@/components/web/HostTopNav";
 import { DesktopDesign, Studently } from "@/constants/theme";
+import { MOBILE_FOOTER_CLEARANCE } from "@/constants/mobileNavConfig";
 import { WEB_CONTENT_PAD_X } from "@/constants/webLayout";
+import {
+  useIsMobileFooterVisible,
+  useSuppressMobileFooter,
+} from "@/features/navigation/mobileFooterStore";
 import { useBreakpoint } from "@/lib/breakpoints";
 import { setHostRailInset } from "@/components/web/hostRailInset";
 
@@ -60,6 +65,9 @@ function HostWebShellFrame({ children }: Props) {
   const desktop = !hydrated || bp === "desktop";
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
+  useSuppressMobileFooter(drawerOpen);
+  const mobileFooterVisible = useIsMobileFooterVisible();
+  const mobileFooterPad = Platform.OS === "web" && mobileFooterVisible;
 
   useEffect(() => {
     setRailCollapsed(readCollapsed());
@@ -110,7 +118,18 @@ function HostWebShellFrame({ children }: Props) {
           {desktop ? (
             <HostSideNav collapsed={railCollapsed} onToggle={toggleRail} />
           ) : null}
-          <View style={styles.main}>{children}</View>
+          <View
+            {...(Platform.OS === "web" ? ({ dataSet: { hostScrollMain: "true" } } as object) : {})}
+            style={[
+              styles.main,
+              mobileFooterPad &&
+                ({
+                  paddingBottom: `calc(${MOBILE_FOOTER_CLEARANCE}px + env(safe-area-inset-bottom, 0px))`,
+                } as unknown as object),
+            ]}
+          >
+            {children}
+          </View>
         </View>
       </View>
       {!desktop ? (

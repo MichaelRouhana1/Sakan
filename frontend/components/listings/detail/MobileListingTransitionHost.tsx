@@ -20,6 +20,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -34,7 +35,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { ListingAmberPillView } from "@/components/listings/ListingAmberPill";
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
 import { ListingMapThumbButton } from "@/components/listings/ListingMapThumbButton";
@@ -417,18 +418,42 @@ export function MobileListingTransitionHost({
   children: React.ReactNode;
 }) {
   const { width: rawWidth, height: rawHeight } = useWindowDimensions();
+  const safeFrame = useSafeAreaFrame();
+  const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null);
+  const handleStageLayout = useCallback((event: LayoutChangeEvent) => {
+    if (Platform.OS === "web") return;
+    const { width: nextW, height: nextH } = event.nativeEvent.layout;
+    if (nextW <= 0 || nextH <= 0) return;
+    setStageSize((prev) =>
+      prev && Math.abs(prev.width - nextW) < 0.5 && Math.abs(prev.height - nextH) < 0.5
+        ? prev
+        : { width: nextW, height: nextH },
+    );
+  }, []);
+  const fallbackWidth =
+    Platform.OS !== "web" && safeFrame.width > 0
+      ? safeFrame.width
+      : rawWidth > 0
+        ? rawWidth
+        : Platform.OS === "web" && typeof window !== "undefined"
+          ? window.innerWidth || 390
+          : 390;
+  const fallbackHeight =
+    Platform.OS !== "web" && safeFrame.height > 0
+      ? safeFrame.height
+      : rawHeight > 0
+        ? rawHeight
+        : Platform.OS === "web" && typeof window !== "undefined"
+          ? window.innerHeight || 844
+          : 844;
   const width =
-    rawWidth > 0
-      ? rawWidth
-      : Platform.OS === "web" && typeof window !== "undefined"
-        ? window.innerWidth || 390
-        : 390;
+    Platform.OS !== "web" && stageSize && stageSize.width > 0
+      ? stageSize.width
+      : fallbackWidth;
   const height =
-    rawHeight > 0
-      ? rawHeight
-      : Platform.OS === "web" && typeof window !== "undefined"
-        ? window.innerHeight || 844
-        : 844;
+    Platform.OS !== "web" && stageSize && stageSize.height > 0
+      ? stageSize.height
+      : fallbackHeight;
 
   const hostId = useId();
   const pathname = usePathname();
@@ -554,9 +579,13 @@ export function MobileListingTransitionHost({
   useEffect(() => {
     winW.value = width;
     winH.value = height;
+    if (phaseSV.value === PHASE_OPENING || phaseSV.value === PHASE_OPEN) {
+      toW.value = width;
+      toH.value = height;
+    }
     topInsetSV.value = insets.top;
     reducedSV.value = reducedMotion ? 1 : 0;
-  }, [width, height, insets.top, reducedMotion, winW, winH, topInsetSV, reducedSV]);
+  }, [width, height, insets.top, reducedMotion, winW, winH, toW, toH, phaseSV, topInsetSV, reducedSV]);
 
   useEffect(() => {
     if (!isMobile) return;
@@ -696,10 +725,24 @@ export function MobileListingTransitionHost({
   );
 
   const unprojectRecededRect = useCallback(
-    (r: CardRect): CardRect => {
+    (r: CardRect, expectedRestingWidth?: number): CardRect => {
       const curB = reducedSV.value > 0.5 ? 0 : effectiveBackdropProgress.value;
-      const curScale = curB > 0.001 ? 1 + (0.954 - 1) * curB : 1;
-      const curY = curB > 0.001 ? Math.max(insets.top * 0.55, 20) * curB : 0;
+      if (curB <= 0.001) return r;
+      const curScale = 1 + (0.954 - 1) * curB;
+      // On Fabric + Reanimated 4 native, `transform` on `feedContainer` is a
+      // synchronous UI-thread prop that may not be committed into the C++
+      // ShadowNode read by `measure()`. Only unproject when the measured rect
+      // actually carries the receded scale (~0.954); otherwise it is already
+      // in resting coordinates and unprojecting would shift it ~30dp upward.
+      if (
+        Platform.OS !== "web" &&
+        expectedRestingWidth != null &&
+        expectedRestingWidth > 40 &&
+        r.width / expectedRestingWidth > (1 + curScale) * 0.5
+      ) {
+        return r;
+      }
+      const curY = Math.max(insets.top * 0.55, 20) * curB;
       return {
         x: width / 2 + (r.x - width / 2) / curScale,
         y: height / 2 + (r.y - curY - height / 2) / curScale,
@@ -722,8 +765,15 @@ export function MobileListingTransitionHost({
     if (closingRef.current || closingSV.value > 0.5 || sessionRef.current?.openNonce !== current.openNonce) {
       return;
     }
-    const card = live?.cardRect ? unprojectRecededRect(live.cardRect) : null;
-    const photo = live?.photoRect ? unprojectRecededRect(live.photoRect) : card;
+    const card = live?.cardRect
+      ? unprojectRecededRect(live.cardRect, current.cardWidthPx)
+      : null;
+    const photo = live?.photoRect
+      ? unprojectRecededRect(
+          live.photoRect,
+          current.cardPhotoWidthPx ?? current.cardWidthPx,
+        )
+      : card;
     applyTargetAnchorToSharedValues(
       card,
       photo,
@@ -1116,10 +1166,13 @@ export function MobileListingTransitionHost({
       );
       const liveAnchor = anchorEntry ? await anchorEntry.measure() : null;
       const targetCard = liveAnchor?.cardRect
-        ? unprojectRecededRect(liveAnchor.cardRect)
+        ? unprojectRecededRect(liveAnchor.cardRect, current.cardWidthPx)
         : null;
       const targetPhoto = liveAnchor?.photoRect
-        ? unprojectRecededRect(liveAnchor.photoRect)
+        ? unprojectRecededRect(
+            liveAnchor.photoRect,
+            current.cardPhotoWidthPx ?? current.cardWidthPx,
+          )
         : targetCard;
 
       applyTargetAnchorToSharedValues(
@@ -1492,13 +1545,14 @@ export function MobileListingTransitionHost({
         cardPhotoWidthPx: resolvedPhotoWidth,
       });
 
-      // Fallback safety trigger so open never waits more than ~64ms even if a remote image fails
+      // Fallback safety trigger so open never hangs even if a remote image fails;
+      // allow enough decode headroom on Android so the hero bitmap paints before flight starts.
       if (openReadyFallbackTimerRef.current) {
         clearTimeout(openReadyFallbackTimerRef.current);
       }
       openReadyFallbackTimerRef.current = setTimeout(() => {
         startOpenFlight(req.nonce);
-      }, Platform.OS === "web" ? 32 : 64);
+      }, Platform.OS === "web" ? 32 : Platform.OS === "android" ? 180 : 64);
     })();
   }, [
     requests.open,
@@ -2105,13 +2159,18 @@ export function MobileListingTransitionHost({
       };
     }
     const maxShift = Math.max(topInsetSV.value * 0.55, 20);
+    // Avoid per-frame rounded outline clipping across the entire native stack on Android.
+    const topRadius =
+      Platform.OS === "android"
+        ? 0
+        : interpolate(b, [0, 0.2, 1], [0, 12, 16], Extrapolation.CLAMP);
     return {
       transform: [
         { translateY: interpolate(b, [0, 1], [0, maxShift], Extrapolation.CLAMP) },
         { scale: interpolate(b, [0, 1], [1, 0.954], Extrapolation.CLAMP) },
       ],
-      borderTopLeftRadius: interpolate(b, [0, 0.2, 1], [0, 12, 16], Extrapolation.CLAMP),
-      borderTopRightRadius: interpolate(b, [0, 0.2, 1], [0, 12, 16], Extrapolation.CLAMP),
+      borderTopLeftRadius: topRadius,
+      borderTopRightRadius: topRadius,
     };
   });
 
@@ -2364,8 +2423,14 @@ export function MobileListingTransitionHost({
     </View>
   ) : null;
 
+  const overlayFrameStyle =
+    Platform.OS !== "web" && !stageSize ? StyleSheet.absoluteFill : { width, height };
+
   return (
-    <View style={[styles.stage, session ? styles.stageActive : null]}>
+    <View
+      style={[styles.stage, session ? styles.stageActive : null]}
+      onLayout={handleStageLayout}
+    >
       <Animated.View
         style={[
           styles.feedContainer,
@@ -2394,14 +2459,14 @@ export function MobileListingTransitionHost({
           <Animated.View
             style={[
               styles.outerClip,
-              { width, height },
+              overlayFrameStyle,
               outerClipStyle,
             ]}
           >
             <Animated.View
               style={[
                 styles.innerFrame,
-                { width, height },
+                overlayFrameStyle,
                 innerUnstretchStyle,
               ]}
             >

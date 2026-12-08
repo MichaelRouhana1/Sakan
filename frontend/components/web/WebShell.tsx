@@ -6,6 +6,8 @@ import { WebFooter } from "@/components/web/WebFooter";
 import { useWebShellChrome } from "@/components/web/WebShellChrome";
 import { WebTopNav } from "@/components/web/WebTopNav";
 import { DesktopDesign } from "@/constants/theme";
+import { MOBILE_FOOTER_CLEARANCE } from "@/constants/mobileNavConfig";
+import { useIsMobileFooterVisible } from "@/features/navigation/mobileFooterStore";
 import { WEB_CONTENT_MAX, WEB_CONTENT_PAD_X } from "@/constants/webLayout";
 
 function publicDesktopPath(path: string) {
@@ -49,6 +51,8 @@ function WebShellFrame({ children, showNavSearch = false, showFooter }: Props) {
   const styles = resolveStyles(baseStyles);
   const rootRef = useRef<View>(null);
   const shouldHideFooter = showFooter === false || hideFooter;
+  const mobileFooterVisible = useIsMobileFooterVisible();
+  const mobileFooterPad = Platform.OS === "web" && !lockScroll && mobileFooterVisible;
 
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -73,7 +77,16 @@ function WebShellFrame({ children, showNavSearch = false, showFooter }: Props) {
       ]}
     >
       <WebTopNav showSearch={showNavSearch} />
-      <View style={[styles.body, lockScroll && styles.bodyLocked]}>
+      <View
+        style={[
+          styles.body,
+          lockScroll && styles.bodyLocked,
+          mobileFooterPad &&
+            ({
+              paddingBottom: `calc(${MOBILE_FOOTER_CLEARANCE}px + env(safe-area-inset-bottom, 0px))`,
+            } as unknown as object),
+        ]}
+      >
         <View
           style={[
             styles.main,

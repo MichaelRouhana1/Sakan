@@ -92,6 +92,7 @@ type Props = {
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
   fillContainer?: boolean;
+  hintBottom?: number;
   onCarouselOpenChange?: (open: boolean) => void;
   onOpenListing?: (listing: Listing) => void;
   hoveredListingId?: string | null;
@@ -660,6 +661,7 @@ export function ListingBrowseMap({
   expanded = false,
   onExpandedChange,
   fillContainer = false,
+  hintBottom,
   onCarouselOpenChange,
   onOpenListing,
   focusCampusSlug = null,
@@ -1835,7 +1837,14 @@ export function ListingBrowseMap({
 
       {!sheetOpen ? (
         <View
-          style={fillContainer ? styles.hintOverlay : styles.hintBar}
+          style={
+            fillContainer
+              ? [
+                  styles.hintOverlay,
+                  hintBottom !== undefined ? { bottom: hintBottom } : null,
+                ]
+              : styles.hintBar
+          }
           accessibilityRole="text"
           pointerEvents="none"
         >

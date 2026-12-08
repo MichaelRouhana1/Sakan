@@ -89,9 +89,13 @@ export function ListingDetailNearbyRail({ listings, onSelectListing }: Props) {
 const CARD_W = 220;
 
 const styles = StyleSheet.create({
-  wrap: { gap: 12 },
+  wrap: { gap: 12, paddingVertical: 22 },
   heading: {
     fontSize: 18,
+    lineHeight: 24,
+    letterSpacing: -0.3,
+    fontFamily: Studently.type.bodyBold,
+    color: Studently.color.ink,
     paddingHorizontal: 16,
   },
   rail: {

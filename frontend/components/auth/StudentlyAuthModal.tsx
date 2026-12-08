@@ -22,6 +22,7 @@ import { AuthModalSkeleton, ContentFadeReveal } from "@/components/network/Skele
 import { Studently } from "@/constants/theme";
 import { NETWORK_COPY, OFFLINE_MANUAL_RETRY_FEEDBACK_MS } from "@/features/network/networkConfig";
 import { useNetwork } from "@/features/network/NetworkProvider";
+import { useSuppressMobileFooter } from "@/features/navigation/mobileFooterStore";
 import { classifyRequestError } from "@/lib/networkError";
 import { studentlyShadow } from "@/lib/studentlyShadow";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
@@ -361,6 +362,7 @@ export function StudentlyAuthModal({
   const clerkEnabled = useClerkEnabled();
   const { isOffline, refreshConnectivity } = useNetwork();
   const [retryingOffline, setRetryingOffline] = useState(false);
+  useSuppressMobileFooter(visible);
 
   if (!visible) return null;
 

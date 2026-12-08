@@ -26,19 +26,26 @@ export function ListingMoneyStack({
   if (mode === "ledger") {
     return (
       <View style={styles.ledger}>
-        {rows.map((row, i) => (
-          <View
-            key={row.label}
-            style={[styles.cell, i > 0 && styles.cellRule]}
-          >
-            <LText variant="caption" style={styles.kicker}>
-              {row.label}
-            </LText>
-            <LText variant="caption" style={styles.amt}>
-              {row.value}
-            </LText>
-          </View>
-        ))}
+        {rows.map((row, i) => {
+          const isLast = i === rows.length - 1;
+          return (
+            <View
+              key={row.label}
+              style={[
+                styles.cell,
+                i > 0 && styles.cellRule,
+                !isLast && styles.cellPadRight,
+              ]}
+            >
+              <LText variant="caption" style={styles.kicker}>
+                {row.label}
+              </LText>
+              <LText variant="caption" style={styles.amt}>
+                {row.value}
+              </LText>
+            </View>
+          );
+        })}
       </View>
     );
   }
@@ -71,13 +78,14 @@ const baseStyles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 3,
-    paddingRight: 8,
+  },
+  cellPadRight: {
+    paddingRight: 10,
   },
   cellRule: {
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderLeftColor: "#C9D4E4",
-    paddingLeft: 10,
-    paddingRight: 0,
+    borderLeftWidth: 1,
+    borderLeftColor: "rgba(26, 26, 26, 0.10)",
+    paddingLeft: 12,
   },
   stack: {
     gap: 8,
@@ -91,16 +99,16 @@ const baseStyles = StyleSheet.create({
   },
   kicker: {
     fontFamily: Studently.type.bodyMedium,
-    fontSize: 10,
-    lineHeight: 13,
-    letterSpacing: 0.7,
+    fontSize: 10.5,
+    lineHeight: 14,
+    letterSpacing: 0.65,
     textTransform: "uppercase",
     color: Studently.color.inkMuted,
   },
   amt: {
     fontFamily: Studently.type.bodySemi,
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 13.5,
+    lineHeight: 18,
     color: Studently.color.ink,
     fontVariant: ["tabular-nums"],
   },

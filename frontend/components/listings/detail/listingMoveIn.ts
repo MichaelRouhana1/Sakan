@@ -21,7 +21,9 @@ export function listingMoveInRows(listing: Listing): MoveInRow[] {
     rows.push({ label: "Min stay", value: labelLeaseTerm(listing.leaseTerm) });
   }
 
-  const available = formatAvailableFrom(listing.availableFrom);
+  const available =
+    formatAvailableFrom(listing.availableFrom) ??
+    (listing.availability !== "rented" ? "Immediately" : null);
   if (available) {
     rows.push({ label: "Available", value: available });
   }

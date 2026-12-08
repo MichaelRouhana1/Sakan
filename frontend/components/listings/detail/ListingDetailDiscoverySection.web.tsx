@@ -39,10 +39,6 @@ export function ListingDetailDiscoverySection({
   const web = variant === "web";
   const heading =
     activeTab === "similar" ? "Similar places" : "Recently viewed";
-  const subtitle =
-    activeTab === "similar"
-      ? "Comparable stays nearby in area, budget, and setup"
-      : "Places you checked out recently";
 
   const status =
     activeTab === "recent" && recent.isLoading ? (
@@ -58,20 +54,15 @@ export function ListingDetailDiscoverySection({
   return (
     <View
       testID="listing-discovery-section"
-      style={[web ? chrome.web : chrome.card, styles.wrap, !web && styles.cardClip]}
+      style={[web ? chrome.web : chrome.card, styles.wrap]}
     >
-      <View style={styles.head}>
-        <LText
-          variant="title"
-          accessibilityRole="header"
-          style={web ? chrome.webHeading : chrome.cardHeading}
-        >
-          {heading}
-        </LText>
-        <LText variant="caption" tone="muted">
-          {subtitle}
-        </LText>
-      </View>
+      <LText
+        variant="title"
+        accessibilityRole="header"
+        style={web ? chrome.webHeading : chrome.cardHeading}
+      >
+        {heading}
+      </LText>
 
       <HomePropertyRail
         listings={activeListings}
@@ -100,12 +91,6 @@ export function ListingDetailDiscoverySection({
 const styles = StyleSheet.create({
   wrap: {
     gap: 12,
-  },
-  cardClip: {
-    overflow: "hidden",
-  },
-  head: {
-    gap: 3,
   },
   empty: {
     paddingVertical: 14,

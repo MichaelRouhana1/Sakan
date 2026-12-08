@@ -44,9 +44,9 @@ const typeDetails = {
   private_room: { icon: 'bed-outline', description: 'A room of your own, with shared spaces in the same place.' },
   shared_bed: { icon: 'people-outline', description: 'A bed in a room shared with other residents.' },
 } as const;
-type Props = { listing: Listing; siblings: Listing[]; loading?: boolean; error?: boolean; onRetry: () => void; onSelectListing?: (listing: Listing) => void };
+type Props = { listing: Listing; siblings: Listing[]; loading?: boolean; error?: boolean; onRetry: () => void; onSelectListing?: (listing: Listing) => void; plain?: boolean };
 
-export function OtherPlaceUnits({ listing, siblings, loading, error, onRetry, onSelectListing }: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+export function OtherPlaceUnits({ listing, siblings, loading, error, onRetry, onSelectListing, plain = false }: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
   const [type, setType] = useState('all');
@@ -58,9 +58,9 @@ export function OtherPlaceUnits({ listing, siblings, loading, error, onRetry, on
   const clear = () => { setType('all'); setAvailability('all'); setMaxRent(''); };
   const filtered = type !== 'all' || availability !== 'all' || maxRent !== '';
   return (
-    <View testID="other-place-units" onLayout={event => setSectionWidth(event.nativeEvent.layout.width)} style={styles.section}>
-      <View style={styles.heading}>
-        <LText accessibilityRole="header" variant="title" style={styles.title}>{loading || error ? 'Other units in this place' : siblingHeading(listing, siblings)}</LText>
+    <View testID="other-place-units" onLayout={event => setSectionWidth(event.nativeEvent.layout.width)} style={[styles.section, plain && styles.sectionPlain]}>
+      <View style={[styles.heading, plain && styles.headingPlain]}>
+        <LText accessibilityRole="header" variant="title" style={[styles.title, plain && styles.titlePlain]}>{loading || error ? 'Other units in this place' : siblingHeading(listing, siblings)}</LText>
         {!loading && !error && siblings.length > 0 ? (
           <LText variant="caption" tone="muted" style={styles.count} accessibilityLiveRegion="polite">Showing {shown.length} of {siblings.length}</LText>
         ) : null}
@@ -166,7 +166,7 @@ function UnitRow({ unit, compact, onSelectListing }: { unit: Listing; compact: b
         <LText variant="subtitle" numberOfLines={2} style={[styles.name, compact && styles.nameCompact]}>{unit.title || name}</LText>
         <View style={[styles.offer, compact && styles.offerCompact]}>
           <View style={[styles.status, unit.availability === 'pending' && styles.statusPending]}>
-            <LText style={[styles.statusText, compact && styles.smallText, unit.availability === 'pending' && styles.statusTextPending]}>{status}{from ? ` · From ${from}` : ''}</LText>
+            <LText style={[styles.statusText, compact && styles.smallText, unit.availability === 'pending' && styles.statusTextPending]}>{status}{from && from !== 'Immediately' ? ` · From ${from}` : ''}</LText>
           </View>
           <LText style={[styles.rent, compact && styles.smallText]}>From: <LText style={[styles.price, compact && styles.smallText]}>{formatFreshUsd(unit.monthlyRentUsd)}</LText> /{basis}/month</LText>
         </View>
@@ -195,8 +195,16 @@ const baseStyles = StyleSheet.create({
     backgroundColor: Studently.color.surface,
     overflow: 'hidden',
   },
+  sectionPlain: {
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
+    overflow: 'visible',
+  },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, paddingVertical: 18, borderBottomWidth: 1, borderBottomColor: Studently.color.bgWash },
+  headingPlain: { paddingHorizontal: 0, paddingTop: 22, paddingBottom: 14, borderBottomWidth: 0 },
   title: { flexGrow: 1, flexShrink: 1, fontFamily: Studently.type.bodyBold, fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
+  titlePlain: { fontSize: 18, lineHeight: 24 },
   count: { fontSize: 13, lineHeight: 20 },
   message: { padding: 16 },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },

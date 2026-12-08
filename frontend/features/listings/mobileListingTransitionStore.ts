@@ -90,9 +90,20 @@ export function measureNodeRect(rawNode: unknown): Promise<CardRect | null> {
 
   const nativeNode = node as {
     measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+    measure?: (
+      cb: (
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        pageX: number,
+        pageY: number,
+      ) => void,
+    ) => void;
   };
-  const measureFn = nativeNode.measureInWindow;
-  if (typeof measureFn !== "function") {
+  const useAndroidMeasure =
+    Platform.OS === "android" && typeof nativeNode.measure === "function";
+  if (!useAndroidMeasure && typeof nativeNode.measureInWindow !== "function") {
     return Promise.resolve(null);
   }
 
@@ -105,14 +116,26 @@ export function measureNodeRect(rawNode: unknown): Promise<CardRect | null> {
       }
     }, 48);
 
+    const finish = (x: number, y: number, width: number, height: number) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const rect = { x, y, width, height };
+      resolve(isValidRect(rect) ? rect : null);
+    };
+
     try {
-      measureFn.call(nativeNode, (x, y, width, height) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        const rect = { x, y, width, height };
-        resolve(isValidRect(rect) ? rect : null);
-      });
+      if (useAndroidMeasure) {
+        // On Android Fabric, measureInWindow subtracts viewportOffset (-insets.top
+        // when isEdgeToEdgeFeatureFlagOn is false, e.g. Expo Go), shifting rects
+        // ~54dp above the real card inside MobileListingTransitionHost's stage.
+        // measure() returns pageX/pageY relative to ReactSurfaceView without that offset.
+        nativeNode.measure!((_x, _y, width, height, pageX, pageY) => {
+          finish(pageX, pageY, width, height);
+        });
+      } else {
+        nativeNode.measureInWindow!(finish);
+      }
     } catch {
       if (!settled) {
         settled = true;

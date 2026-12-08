@@ -9,7 +9,7 @@ import { mobileHeroHeight } from "@/lib/listingPhotoFrames";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { WhatsAppInquirySheet } from "@/components/listings/detail/WhatsAppInquirySheet";
 import { useWhatsAppInquiry } from "@/features/listings/useWhatsAppInquiry";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Animated as RNAnimated,
@@ -64,17 +64,14 @@ import {
 } from "@/components/listings/detail/ListingDetailSectionTabs";
 import { ListingDetailUnitSpecs } from "@/components/listings/detail/ListingDetailUnitSpecs";
 import { OtherPlaceUnits } from "@/components/listings/detail/OtherPlaceUnits";
-import { ReportListingSheet } from "@/components/listings/ReportListingSheet";
 import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
 import { ListingDetailSkeleton } from "@/components/network/SkeletonPulse";
 import { Studently } from "@/constants/theme";
-import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { useListing } from "@/features/listings/useListing";
 import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { useNearbyListings } from "@/features/listings/useNearbyListings";
 import { useRecordListingView } from "@/features/listings/useRecordListingView";
 import { useRecordRecentlyViewed } from "@/features/listings/useRecentlyViewedListings";
-import { useIsReported } from "@/features/reports/useReportListing";
 import {
   useIsSaved,
   useToggleSaved,
@@ -159,7 +156,6 @@ export function ListingDetailMobile({
   const insets = useSafeAreaInsets();
   const galleryH = mobileHeroHeight(winH);
   const headerHeight = insets.top + MOBILE_DETAIL_HEADER_ROW_HEIGHT;
-  const { session } = useAuthSession();
   const {
     data: fetchedListing,
     isLoading,
@@ -184,14 +180,12 @@ export function ListingDetailMobile({
   const inquiry = useWhatsAppInquiry(listing);
   const saved = useIsSaved(listingId ?? "");
   const toggleSaved = useToggleSaved();
-  const reported = useIsReported(listingId ?? "");
   const coincident = useNearbyListings(listingId ?? "", {
     enabled: Boolean(listing?.placeId) && !deferBelowFold,
   });
   const discovery = useListingDetailDiscovery(listingId ?? "", {
     enabled: !deferBelowFold,
   });
-  const [reportOpen, setReportOpen] = useState(false);
   const [galleryMode, setGalleryMode] = useState<GalleryMode>("photos");
   const [gallerySlideIndex, setGallerySlideIndex] = useState(0);
   const [activeTab, setActiveTab] = useState<DetailSectionId | null>(null);
@@ -287,7 +281,10 @@ export function ListingDetailMobile({
     else if (!isPbsa) next.push({ id: "unit", label: "The unit" });
     if (description) next.push({ id: "description", label: "Description" });
     if (hasPlace) next.push({ id: "place", label: detailLabels(listing).placeTitle });
-    if (hasAmenities) next.push({ id: "amenities", label: "Amenities" });
+    next.push({
+      id: "amenities",
+      label: hasAmenities ? "Utilities & amenities" : "Utilities",
+    });
     if (hasRules) next.push({ id: "rules", label: "House rules" });
     if (multiUnit) next.push({ id: "nearby", label: "Other units" });
     if (hasPin) next.push({ id: "map", label: "Map" });
@@ -731,7 +728,6 @@ export function ListingDetailMobile({
   }
 
   const posterPhone = listingWhatsApp(listing);
-  const canReport = session?.role !== "poster";
 
   const scrollElement = (
     <RNAnimated.ScrollView
@@ -845,17 +841,7 @@ export function ListingDetailMobile({
         ) : null}
 
         <Reanimated.View style={detailBodyFadeStyle}>
-          <ListingDetailOverview
-            listing={listing}
-            onViewMap={
-              hasPin
-                ? () => {
-                    setGalleryMode("map");
-                    jumpTo("map");
-                  }
-                : undefined
-            }
-          />
+          <ListingDetailOverview listing={listing} />
 
           {tabs.length > 0 ? (
             <View
@@ -874,190 +860,208 @@ export function ListingDetailMobile({
             </View>
           ) : null}
 
-          {!deferBelowFold && !multiUnit ? (
-            <View style={styles.sectionPad}>
-              <SharedPhotoGallery listing={listing} />
-            </View>
-          ) : null}
-          {!deferBelowFold && hasRooms ? (
-            <View
-              collapsable={false}
-              style={styles.sectionPad}
-              onLayout={onSectionLayout("rooms")}
-            >
-              <ListingDetailRooms
-                listing={listing}
-                posterPhone={posterPhone}
-                onWhatsApp={inquiry.open}
-              />
-            </View>
-          ) : !hasRooms && !isPbsa ? (
-            <View
-              testID="listing-unit"
-              collapsable={false}
-              style={styles.sectionPad}
-              onLayout={onSectionLayout("unit")}
-            >
-              <ListingDetailUnitSpecs listing={listing} />
-            </View>
-          ) : null}
-
-          {description ? (
-            <View
-              testID="listing-about"
-              collapsable={false}
-              style={styles.sectionPad}
-              onLayout={onSectionLayout("description")}
-            >
-              <ListingDetailAbout description={description} />
-            </View>
-          ) : null}
-
-          {!deferBelowFold ? (
-            <>
-              {hasPlace ? (
-                <PlaceListingIntro
-                  key={listing.id}
-                  listing={listing}
-                  onSectionLayout={onSectionLayout}
-                  style={styles.intro}
-                />
-              ) : null}
-
-              {hasAmenities ? (
-                <View
-                  testID="listing-amenities"
-                  collapsable={false}
-                  style={styles.sectionPad}
-                  onLayout={onSectionLayout("amenities")}
-                >
-                  <ListingDetailAmenities listing={listing} />
-                </View>
-              ) : null}
-
-              {hasRules ? (
-                <View
-                  collapsable={false}
-                  style={styles.sectionPad}
-                  onLayout={onSectionLayout("rules")}
-                >
-                  <ListingDetailHouseRules
-                    houseRules={listing.houseRules}
-                    cancellationPolicy={listing.cancellationPolicy}
-                  />
-                </View>
-              ) : null}
-
-              {multiUnit ? (
-                <View
-                  nativeID="listing-other-units"
-                  collapsable={false}
-                  style={[
-                    styles.otherUnits,
-                    Platform.OS === "web"
-                      ? ({ scrollMarginTop: headerHeight + tabHRef.current + 8 } as object)
-                      : null,
-                  ]}
-                  onLayout={onSectionLayout("nearby")}
-                >
-                  <OtherPlaceUnits
-                    key={listing.id}
-                    listing={listing}
-                    siblings={nearby}
-                    loading={coincident.isLoading}
-                    error={coincident.isError}
-                    onRetry={() => {
-                      void coincident.refetch();
-                    }}
-                    onSelectListing={onSelectListing}
-                  />
-                </View>
-              ) : null}
-
-              {hasPin ? (
-                <View
-                  collapsable={false}
-                  style={styles.sectionPad}
-                  onLayout={onSectionLayout("map")}
-                >
-                  {mapSectionReady ? (
-                    <ListingDetailMapSection listing={listing} />
-                  ) : (
-                    <View style={styles.mapPlaceholder} />
-                  )}
-                </View>
-              ) : null}
-
-              {!multiUnit && nearby.length > 0 ? (
-                <View
-                  collapsable={false}
-                  style={styles.nearbyPad}
-                  onLayout={onSectionLayout("nearby")}
-                >
-                  <ListingDetailNearbyRail
-                    listings={nearby}
-                    onSelectListing={onSelectListing}
-                  />
-                </View>
-              ) : null}
-
-              {discovery.visible ? (
-                <View
-                  nativeID="listing-similar"
-                  collapsable={false}
-                  style={styles.sectionPad}
-                  onLayout={onSectionLayout("similar")}
-                >
-                  <ListingDetailDiscoverySection
-                    listingId={listing.id}
-                    variant="card"
-                    onSelectListing={onSelectListing}
-                  />
-                </View>
-              ) : null}
-
-              {canReport ? (
-                <View style={styles.reportWrap}>
-                  {reported.data ? (
+          {(() => {
+            const sections: { key: string; node: ReactNode }[] = [];
+            const hasSharedPhotos = Boolean(
+              !deferBelowFold &&
+                !multiUnit &&
+                (listing.sharedPhotos?.length ?? 0) > 0,
+            );
+            if (hasSharedPhotos) {
+              sections.push({
+                key: "shared-photos",
+                node: (
+                  <View style={styles.sectionPad}>
+                    <SharedPhotoGallery listing={listing} />
+                  </View>
+                ),
+              });
+            }
+            if (!deferBelowFold && hasRooms) {
+              sections.push({
+                key: "rooms",
+                node: (
+                  <View
+                    collapsable={false}
+                    style={styles.sectionPad}
+                    onLayout={onSectionLayout("rooms")}
+                  >
+                    <ListingDetailRooms
+                      listing={listing}
+                      posterPhone={posterPhone}
+                      onWhatsApp={inquiry.open}
+                    />
+                  </View>
+                ),
+              });
+            } else if (!hasRooms && !isPbsa) {
+              sections.push({
+                key: "unit",
+                node: (
+                  <View
+                    testID="listing-unit"
+                    collapsable={false}
+                    style={styles.sectionPad}
+                    onLayout={onSectionLayout("unit")}
+                  >
+                    <ListingDetailUnitSpecs listing={listing} />
+                  </View>
+                ),
+              });
+            }
+            if (description) {
+              sections.push({
+                key: "about",
+                node: (
+                  <View
+                    testID="listing-about"
+                    collapsable={false}
+                    style={styles.sectionPad}
+                    onLayout={onSectionLayout("description")}
+                  >
+                    <ListingDetailAbout description={description} />
+                  </View>
+                ),
+              });
+            }
+            if (!deferBelowFold) {
+              if (hasPlace) {
+                sections.push({
+                  key: "place",
+                  node: (
+                    <PlaceListingIntro
+                      key={listing.id}
+                      listing={listing}
+                      onSectionLayout={onSectionLayout}
+                      style={styles.intro}
+                      plain
+                    />
+                  ),
+                });
+              }
+              sections.push({
+                key: "amenities",
+                node: (
+                  <View
+                    testID="listing-amenities"
+                    collapsable={false}
+                    style={styles.sectionPad}
+                    onLayout={onSectionLayout("amenities")}
+                  >
+                    <ListingDetailAmenities listing={listing} />
+                  </View>
+                ),
+              });
+              if (hasRules) {
+                sections.push({
+                  key: "rules",
+                  node: (
                     <View
-                      testID="listing-detail-reported"
-                      style={styles.reportRow}
+                      collapsable={false}
+                      style={styles.sectionPad}
+                      onLayout={onSectionLayout("rules")}
                     >
-                      <Ionicons
-                        name="flag"
-                        size={15}
-                        color={Studently.color.inkMuted}
+                      <ListingDetailHouseRules
+                        houseRules={listing.houseRules}
+                        cancellationPolicy={listing.cancellationPolicy}
                       />
-                      <LText variant="caption" tone="muted">
-                        You reported this listing
-                      </LText>
                     </View>
-                  ) : (
-                    <Pressable
-                      testID="listing-detail-report"
-                      accessibilityRole="button"
-                      accessibilityLabel="Report this listing"
-                      accessibilityHint="Opens reasons to flag this listing"
-                      onPress={() => setReportOpen(true)}
-                      style={({ pressed }) => [
-                        styles.reportRow,
-                        pressed && styles.reportRowPressed,
+                  ),
+                });
+              }
+              if (multiUnit) {
+                sections.push({
+                  key: "other-units",
+                  node: (
+                    <View
+                      nativeID="listing-other-units"
+                      collapsable={false}
+                      style={[
+                        styles.otherUnits,
+                        Platform.OS === "web"
+                          ? ({ scrollMarginTop: headerHeight + tabHRef.current + 8 } as object)
+                          : null,
                       ]}
+                      onLayout={onSectionLayout("nearby")}
                     >
-                      <Ionicons
-                        name="flag-outline"
-                        size={15}
-                        color={Studently.color.inkMuted}
+                      <OtherPlaceUnits
+                        key={listing.id}
+                        listing={listing}
+                        siblings={nearby}
+                        loading={coincident.isLoading}
+                        error={coincident.isError}
+                        onRetry={() => {
+                          void coincident.refetch();
+                        }}
+                        onSelectListing={onSelectListing}
+                        plain
                       />
-                      <LText variant="caption" style={styles.reportLabel}>
-                        Report this listing
-                      </LText>
-                    </Pressable>
-                  )}
-                </View>
-              ) : null}
-            </>
-          ) : null}
+                    </View>
+                  ),
+                });
+              }
+              if (hasPin) {
+                sections.push({
+                  key: "map",
+                  node: (
+                    <View
+                      collapsable={false}
+                      style={styles.sectionPad}
+                      onLayout={onSectionLayout("map")}
+                    >
+                      {mapSectionReady ? (
+                        <ListingDetailMapSection listing={listing} />
+                      ) : (
+                        <View style={styles.mapPlaceholder} />
+                      )}
+                    </View>
+                  ),
+                });
+              }
+              if (!multiUnit && nearby.length > 0) {
+                sections.push({
+                  key: "nearby",
+                  node: (
+                    <View
+                      collapsable={false}
+                      style={styles.nearbyPad}
+                      onLayout={onSectionLayout("nearby")}
+                    >
+                      <ListingDetailNearbyRail
+                        listings={nearby}
+                        onSelectListing={onSelectListing}
+                      />
+                    </View>
+                  ),
+                });
+              }
+              if (discovery.visible) {
+                sections.push({
+                  key: "similar",
+                  node: (
+                    <View
+                      nativeID="listing-similar"
+                      collapsable={false}
+                      style={styles.sectionPad}
+                      onLayout={onSectionLayout("similar")}
+                    >
+                      <ListingDetailDiscoverySection
+                        listingId={listing.id}
+                        variant="card"
+                        onSelectListing={onSelectListing}
+                      />
+                    </View>
+                  ),
+                });
+              }
+            }
+            return sections.map((section, idx) => (
+              <Fragment key={section.key}>
+                {idx > 0 ? <View style={styles.sectionDivider} aria-hidden /> : null}
+                {section.node}
+              </Fragment>
+            ));
+          })()}
         </Reanimated.View>
       </Reanimated.View>
     </RNAnimated.ScrollView>
@@ -1112,17 +1116,6 @@ export function ListingDetailMobile({
       </Reanimated.View>
 
       <WhatsAppInquirySheet inquiry={inquiry} />
-
-      <ReportListingSheet
-        listingId={listing.id}
-        listingTitle={
-          listing.title?.trim() ||
-          listing.pbsaBuildingName?.trim() ||
-          listing.area
-        }
-        visible={reportOpen}
-        onClose={() => setReportOpen(false)}
-      />
     </View>
   );
 
@@ -1134,15 +1127,15 @@ export function ListingDetailMobile({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: Studently.color.bg },
+  flex: { flex: 1, backgroundColor: Studently.color.surface },
   flexTransparent: { backgroundColor: "transparent" },
-  sheetDetailBg: { backgroundColor: Studently.color.bg },
+  sheetDetailBg: { backgroundColor: Studently.color.surface },
   webSheetScroll: {
     overscrollBehaviorY: "none",
   } as Record<string, unknown>,
   content: {
     paddingBottom: 24,
-    backgroundColor: Studently.color.bg,
+    backgroundColor: Studently.color.surface,
   },
   contentTransparent: {
     backgroundColor: "transparent",
@@ -1180,7 +1173,7 @@ const styles = StyleSheet.create({
     backgroundColor: Studently.color.bgWash,
   },
   bodySurface: {
-    backgroundColor: Studently.color.bg,
+    backgroundColor: Studently.color.surface,
     minHeight: 420,
   },
   bodySurfaceTransparent: {
@@ -1240,43 +1233,20 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   intro: {
-    marginHorizontal: 16,
-    marginTop: 8,
+    paddingHorizontal: 16,
   },
   sectionPad: {
     paddingHorizontal: 16,
-    paddingTop: 12,
   },
   otherUnits: {
     paddingHorizontal: 16,
-    paddingTop: 12,
   },
   nearbyPad: {
-    paddingTop: 16,
-    paddingBottom: 8,
+    paddingVertical: 0,
   },
-  reportWrap: {
-    paddingHorizontal: 16,
-    paddingTop: 20,
-    paddingBottom: 8,
-    alignItems: "center",
-  },
-  reportRow: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    ...(Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null),
-  },
-  reportRowPressed: {
-    opacity: 0.65,
-  },
-  reportLabel: {
-    fontSize: 13,
-    fontFamily: Studently.type.bodyMedium,
-    color: Studently.color.inkMuted,
-    textDecorationLine: "underline",
+  sectionDivider: {
+    height: 1.5,
+    backgroundColor: "rgba(26, 26, 26, 0.13)",
+    marginHorizontal: 16,
   },
 });

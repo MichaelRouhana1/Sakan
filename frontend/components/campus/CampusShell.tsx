@@ -4,6 +4,8 @@ import { DesktopDesignProvider, useDesktopDesign } from "@/components/ui/Desktop
 import { CampusFooter } from "@/components/campus/CampusFooter";
 import { CampusTopNav } from "@/components/campus/CampusTopNav";
 import { DesktopDesign, Studently } from "@/constants/theme";
+import { MOBILE_FOOTER_CLEARANCE } from "@/constants/mobileNavConfig";
+import { useIsMobileFooterVisible } from "@/features/navigation/mobileFooterStore";
 import { WEB_CONTENT_MAX, WEB_CONTENT_PAD_X } from "@/constants/webLayout";
 import { CAMPUS_CSS } from "@/styles/campusCssText";
 
@@ -33,7 +35,9 @@ function CampusShellFrame({ children, width }: Props & { width: number }) {
   const rootRef = useRef<View>(null);
   const padX = width < 640 ? 16 : width < 900 ? 20 : designSize(WEB_CONTENT_PAD_X);
   const padTop = width < 900 ? campusShellPadTop(width) : designSize(campusShellPadTop(width));
+  const mobileFooterVisible = useIsMobileFooterVisible();
   const padBottom = width < 640 ? 32 : designSize(48);
+  const mobileFooterPad = Platform.OS === "web" && mobileFooterVisible;
 
   // SPA web (`output: "single"`) never mounts `app/+html.tsx`, so cuby/calendar
   // CSS would otherwise never load. Same fallback pattern as AdminNeuShell.
@@ -69,7 +73,15 @@ function CampusShellFrame({ children, width }: Props & { width: number }) {
       {...({ className: "studently-campus" } as object)}
     >
       <CampusTopNav />
-      <View style={styles.body}>
+      <View
+        style={[
+          styles.body,
+          mobileFooterPad &&
+            ({
+              paddingBottom: `calc(${MOBILE_FOOTER_CLEARANCE}px + env(safe-area-inset-bottom, 0px))`,
+            } as unknown as object),
+        ]}
+      >
         <View
           style={[
             styles.main,

@@ -38,6 +38,7 @@ import {
   DevCrashTrigger,
 } from "@/components/network/AppErrorBoundary";
 import { MobileListingTransitionHost } from "@/components/listings/detail/MobileListingTransitionHost";
+import { MobileGlassTabBar } from "@/components/navigation/MobileGlassTabBar";
 import { isMobileListingTransitionViewport } from "@/features/listings/mobileListingTransitionStore";
 
 export { RouteErrorBoundary as ErrorBoundary } from "@/components/network/AppErrorBoundary";
@@ -176,6 +177,7 @@ function RootLayoutNav() {
       <GlobalConnectionToast />
       <GlobalMaintenanceNotice />
       <SavedListingToast />
+      <MobileGlassTabBar />
     </SearchRecentsProvider>
   );
 }

@@ -11,6 +11,7 @@ import {
 import { Studently } from "@/constants/theme";
 import { WHATSAPP_GREEN } from "@/lib/whatsapp";
 import { formatFreshUsd } from "@/lib/format";
+import { formatAvailableFrom } from "@/lib/listingLabels";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import {
   hasUsableWhatsAppPhone,
@@ -164,7 +165,12 @@ export function ListingDetailRooms({
                 {room.availableFrom ? (
                   <View style={styles.avail}>
                     <LText variant="caption" style={styles.availText}>
-                      Available from: {room.availableFrom}
+                      {(() => {
+                        const formatted = formatAvailableFrom(room.availableFrom);
+                        return formatted === "Immediately"
+                          ? "Available immediately"
+                          : `Available from: ${formatted ?? room.availableFrom}`;
+                      })()}
                     </LText>
                   </View>
                 ) : null}

@@ -208,8 +208,8 @@ const baseStyles = StyleSheet.create({
     paddingTop: 1,
   },
   rowBorder: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Studently.color.border,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(26, 26, 26, 0.09)",
   },
   more: {
     color: Studently.color.primary,

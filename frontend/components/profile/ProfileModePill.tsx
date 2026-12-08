@@ -4,10 +4,12 @@ import { router } from "expo-router";
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HOST_LISTINGS_PATH } from "@/constants/hostRoutes";
+import { androidAboveGlassDockBottom } from "@/constants/mobileNavConfig";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { openCreateListing } from "@/features/auth/useEnsureSession";
 import { useHostingNavState } from "@/features/listings/useHostingNavState";
+import { useIsMobileFooterVisible } from "@/features/navigation/mobileFooterStore";
 import { studentlyShadow } from "@/lib/studentlyShadow";
 
 export type ProfileMode = "renter" | "host";
@@ -29,6 +31,7 @@ export function ProfileModePill({ mode, onRequireAuth, webFixed = false }: Props
   const insets = useSafeAreaInsets();
   const { isSignedIn } = useAuthSession();
   const { showSwitchToHosting } = useHostingNavState();
+  const mobileFooterVisible = useIsMobileFooterVisible();
 
   const isHostMode = mode === "host";
   const label = isHostMode
@@ -39,7 +42,13 @@ export function ProfileModePill({ mode, onRequireAuth, webFixed = false }: Props
   const icon: keyof typeof Ionicons.glyphMap =
     isHostMode || showSwitchToHosting ? "swap-horizontal" : "home-outline";
 
-  const bottom = Math.max(insets.bottom + 16, 28);
+  // On iOS, NativeTabs injects the tab bar height into `insets.bottom`.
+  // On Android, the floating Liquid Glass tab bar uses JS `<Tabs>`, so lift
+  // the pill explicitly above the dock to match iOS spacing.
+  const bottom =
+    Platform.OS === "android"
+      ? androidAboveGlassDockBottom(insets.bottom)
+      : Math.max(insets.bottom + 16, 28);
 
   const handlePress = () => {
     hapticTap();
@@ -79,7 +88,17 @@ export function ProfileModePill({ mode, onRequireAuth, webFixed = false }: Props
 
   if (webFixed && Platform.OS === "web") {
     return (
-      <View pointerEvents="box-none" style={[styles.webFixedWrap, { bottom: 24 }]}>
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.webFixedWrap,
+          mobileFooterVisible
+            ? ({
+                bottom: "calc(84px + env(safe-area-inset-bottom, 0px))",
+              } as unknown as ViewStyle)
+            : { bottom: 24 },
+        ]}
+      >
         {pill}
       </View>
     );

@@ -17,6 +17,7 @@ import { StudentlyLogo } from "@/components/common/StudentlyLogo";
 import { DownloadAppButton } from "@/components/web/DownloadAppButton";
 import { WebProfileMenu } from "@/components/web/WebProfileMenu";
 import { Studently } from "@/constants/theme";
+import { useSuppressMobileFooter } from "@/features/navigation/mobileFooterStore";
 import { safeBack } from "@/lib/safeBack";
 import {
   WEB_CONTENT_MAX,
@@ -47,6 +48,7 @@ export function CampusTopNav() {
   const { width } = useWindowDimensions();
   const compact = width < MOBILE_NAV_BREAKPOINT;
   const [drawerOpen, setDrawerOpen] = useState(false);
+  useSuppressMobileFooter(drawerOpen);
 
   const onCalculator = pathname.includes("/calculator");
   const onCalendar = pathname.includes("/calendar");

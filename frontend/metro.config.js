@@ -87,6 +87,27 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     return { filePath: thinkingOrbsWeb, type: "sourceFile" };
   }
 
+  // glisse is a DOM/web-only Liquid Glass library. Resolve directly to its
+  // compiled CJS entry on web (works in both Metro SPA and Node static SSR)
+  // and guard against accidental native bundling on iOS/Android.
+  if (moduleName === "glisse") {
+    if (platform !== "web") {
+      throw new Error(
+        'glisse is web-only and must only be imported from ".web.tsx" modules.',
+      );
+    }
+    return {
+      filePath: path.resolve(__dirname, "node_modules/glisse/dist/index.cjs"),
+      type: "sourceFile",
+    };
+  }
+  if (moduleName === "glisse/styles.css") {
+    return {
+      filePath: path.resolve(__dirname, "node_modules/glisse/dist/styles.css"),
+      type: "sourceFile",
+    };
+  }
+
   // Native SVG rendering shares the orb math without importing its DOM renderer.
   if (moduleName === "thinking-orbs/engine") {
     return {

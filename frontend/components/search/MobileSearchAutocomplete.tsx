@@ -36,7 +36,10 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import {
+  SafeAreaFrameContext,
+  SafeAreaInsetsContext,
+} from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Studently } from '@/constants/theme';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -158,6 +161,23 @@ export function MobileSearchAutocomplete({
 }: SearchAutocompleteProps) {
   const [value, setValue] = useState('');
   const dimensions = useWindowDimensions();
+  const safeFrame = useContext(SafeAreaFrameContext);
+  const [modalSize, setModalSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
+  const sheetWidth =
+    modalSize && modalSize.width > 0
+      ? modalSize.width
+      : safeFrame && safeFrame.width > 0
+        ? safeFrame.width
+        : dimensions.width;
+  const sheetHeight =
+    modalSize && modalSize.height > 0
+      ? modalSize.height
+      : safeFrame && safeFrame.height > 0
+        ? safeFrame.height
+        : dimensions.height;
   const insets = useContext(SafeAreaInsetsContext) ?? {
     top: 0,
     bottom: 0,
@@ -286,8 +306,8 @@ export function MobileSearchAutocomplete({
   const anchorH = useSharedValue(variant === 'pill' ? 62 : 44);
   const modalOriginX = useSharedValue(0);
   const modalOriginY = useSharedValue(0);
-  const targetW = useSharedValue(dimensions.width);
-  const targetH = useSharedValue(dimensions.height);
+  const targetW = useSharedValue(sheetWidth);
+  const targetH = useSharedValue(sheetHeight);
   const topInsetSV = useSharedValue(insets.top);
   const isReducedSV = useSharedValue(reduced ? 1 : 0);
   const restingBorderWidthSV = useSharedValue(restingBorderWidth);
@@ -307,8 +327,8 @@ export function MobileSearchAutocomplete({
   const closeIconScale = useSharedValue(1);
 
   useEffect(() => {
-    targetW.value = dimensions.width;
-    targetH.value = dimensions.height;
+    targetW.value = sheetWidth;
+    targetH.value = sheetHeight;
     topInsetSV.value = insets.top;
     isReducedSV.value = reduced ? 1 : 0;
     restingBorderWidthSV.value = restingBorderWidth;
@@ -320,8 +340,8 @@ export function MobileSearchAutocomplete({
     restingShadowOffsetYSV.value = restingShadowOffsetY;
     restingElevationSV.value = restingElevation;
   }, [
-    dimensions.width,
-    dimensions.height,
+    sheetWidth,
+    sheetHeight,
     insets.top,
     reduced,
     restingBorderWidth,
@@ -362,7 +382,11 @@ export function MobileSearchAutocomplete({
   const measureBarNow = useCallback(
     (cb: (rect: BarRect) => void) => {
       const node = trigger.current;
-      if (!node || typeof node.measureInWindow !== 'function') {
+      if (
+        !node ||
+        (typeof node.measureInWindow !== 'function' &&
+          typeof node.measure !== 'function')
+      ) {
         cb(fallbackBarRect());
         return;
       }
@@ -373,11 +397,18 @@ export function MobileSearchAutocomplete({
           cb(fallbackBarRect());
         }
       }, 48);
-      node.measureInWindow((x, y, width, height) => {
+      const onMeasured = (
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+      ) => {
         if (settled) return;
         settled = true;
         clearTimeout(fallbackTimer);
         if (
+          Number.isFinite(x) &&
+          Number.isFinite(y) &&
           Number.isFinite(width) &&
           Number.isFinite(height) &&
           width > 0 &&
@@ -387,9 +418,24 @@ export function MobileSearchAutocomplete({
         } else {
           cb(fallbackBarRect());
         }
-      });
+      };
+      if (Platform.OS === 'android' && typeof node.measure === 'function') {
+        // On Android Fabric, measureInWindow applies ReactSurfaceView's
+        // viewportOffset (which subtracts insets.top when
+        // isEdgeToEdgeFeatureFlagOn is false, e.g. Expo Go), whereas the
+        // edge-to-edge Modal starts at true screen (0, 0). Using measure()
+        // avoids that subtraction; adding safeFrame.x/y maps both edge-to-edge
+        // and non-edge-to-edge roots into the Modal's coordinate space.
+        const offsetX = safeFrame?.x ?? 0;
+        const offsetY = safeFrame?.y ?? 0;
+        node.measure((_x, _y, width, height, pageX, pageY) => {
+          onMeasured(pageX + offsetX, pageY + offsetY, width, height);
+        });
+        return;
+      }
+      node.measureInWindow(onMeasured);
     },
-    [fallbackBarRect],
+    [fallbackBarRect, safeFrame?.x, safeFrame?.y],
   );
 
   const syncAnchor = useCallback(
@@ -610,6 +656,25 @@ export function MobileSearchAutocomplete({
       }
     });
   }, [reduced, launcherHiddenSV, modalOriginX, modalOriginY]);
+
+  const onModalLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const { width: nextW, height: nextH } = e.nativeEvent.layout;
+      if (nextW > 0 && nextH > 0) {
+        targetW.value = nextW;
+        targetH.value = nextH;
+        setModalSize((prev) =>
+          prev &&
+          Math.abs(prev.width - nextW) < 0.5 &&
+          Math.abs(prev.height - nextH) < 0.5
+            ? prev
+            : { width: nextW, height: nextH },
+        );
+      }
+      onModalPresented();
+    },
+    [onModalPresented, targetW, targetH],
+  );
 
   // --- UI-thread Animated Props & Styles ---
   const launcherAnimStyle = useAnimatedStyle(() => ({
@@ -975,7 +1040,7 @@ export function MobileSearchAutocomplete({
   ) {
     if (!entries.length) return null;
     const half = Math.ceil(entries.length / 2);
-    const columnWidth = Math.round((dimensions.width - 32) * 0.48);
+    const columnWidth = Math.round((sheetWidth - 32) * 0.48);
     const animStyle = sectionAnimStyles[Math.min(slotIndex, 2)];
     return (
       <Animated.View
@@ -1115,7 +1180,7 @@ export function MobileSearchAutocomplete({
         <View
           ref={modalRootRef}
           collapsable={false}
-          onLayout={onModalPresented}
+          onLayout={onModalLayout}
           style={styles.backdrop}
         >
           {/* iOS: animate BlurView intensity directly (never parent opacity < 1, which disables UIVisualEffectView) */}
@@ -1163,8 +1228,8 @@ export function MobileSearchAutocomplete({
               style={[
                 styles.innerPageFrame,
                 {
-                  width: dimensions.width,
-                  height: dimensions.height,
+                  width: sheetWidth,
+                  height: sheetHeight,
                   // No paddingBottom here: the list scrolls edge-to-edge under the
                   // home indicator instead of leaving a blank white footer strip.
                   paddingTop: insets.top,

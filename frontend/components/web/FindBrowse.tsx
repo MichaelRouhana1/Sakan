@@ -2,6 +2,9 @@ import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign"
 import { useBrowseController } from "@/features/matcher/useBrowseController";
 import { MatcherSheet } from "@/components/matcher/MatcherSheet";
 import { FindMyPlaceFab } from "@/components/web/FindMyPlaceFab";
+import { subscribeOpenMatcher } from "@/features/navigation/matcherBridge";
+import { useSuppressMobileFooter } from "@/features/navigation/mobileFooterStore";
+import { MOBILE_FOOTER_CLEARANCE } from "@/constants/mobileNavConfig";
 import { MatchSummaryBar } from "@/components/matcher/MatchResults";
 import { Ionicons } from "@expo/vector-icons";
 import { Link } from "expo-router";
@@ -243,7 +246,12 @@ export function FindBrowse() {
   const featured = data?.featured ?? [];
   const listingsForDisplay = loading || showConnectionError ? [] : listings;
   const widening = data?.widening ?? { strictCount: 0, alternativeCount: 0, labels: [], shortfall: true };
-  const openMatcher = () => { setFiltersOpen(false); browse.setOpen(true); };
+  const openMatcher = useCallback(() => {
+    setFiltersOpen(false);
+    browse.setOpen(true);
+  }, [browse]);
+  useEffect(() => subscribeOpenMatcher(openMatcher), [openMatcher]);
+  useSuppressMobileFooter(browse.open || filtersOpen);
   useEffect(() => {
     if (!browse.applyRevision) return;
     setMapFocusListing(null);
@@ -1048,6 +1056,6 @@ const baseStyles = StyleSheet.create({
   },
   mapListContent: {
     gap: 16,
-    paddingBottom: 32,
+    paddingBottom: MOBILE_FOOTER_CLEARANCE,
   },
 });

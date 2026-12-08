@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NETWORK_COPY } from "@/features/network/networkConfig";
 import { useNetwork } from "@/features/network/NetworkProvider";
+import { useIsMobileFooterVisible } from "@/features/navigation/mobileFooterStore";
 import { renderAboveModals } from "@/components/network/webPortal";
 import { Studently } from "@/constants/theme";
 import { studentlyShadow } from "@/lib/studentlyShadow";
@@ -38,6 +39,7 @@ export function GlobalConnectionToast() {
     useNetwork();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const mobileFooterVisible = useIsMobileFooterVisible();
   const reduced = useReducedMotion();
   const anim = useRef(new Animated.Value(0)).current;
 
@@ -78,14 +80,16 @@ export function GlobalConnectionToast() {
   if (!mounted) return null;
 
   const isDesktopWeb = Platform.OS === "web" && width >= 768;
-  // Clear native bottom tab bar (~58px + safe area) on mobile; centered on desktop
-  // so it never overlaps the bottom-left DesktopScaleToggle or bottom-right FAB.
+  // Clear bottom tab bar on mobile web & native; centered on desktop so it
+  // never overlaps the bottom-left DesktopScaleToggle or bottom-right FAB.
   const bottomOffset =
     Platform.OS === "web"
       ? isDesktopWeb
         ? 24
-        : 20
-      : Math.max(insets.bottom + 66, 76);
+        : mobileFooterVisible
+          ? 96
+          : 20
+      : Math.max(insets.bottom + 76, 86);
 
   const handleRetryPress = () => {
     if (toast.onRetry) {

@@ -101,8 +101,9 @@ export const appleTabBarStyle = isAppleGlass
       paddingBottom: 8,
     } as const);
 
-/** Bottom inset so scroll content clears the native / glass tab bar. */
-export const appleTabScrollInset = isAppleGlass ? 96 : 80;
+/** Bottom inset so scroll content clears the floating native / glass tab bar. */
+export const appleTabScrollInset =
+  isAppleGlass || Platform.OS === "android" ? 96 : 80;
 
 const styles = StyleSheet.create({
   glass: {

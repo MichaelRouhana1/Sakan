@@ -1,6 +1,11 @@
 import { Slot } from "expo-router";
+import { HostWebShell } from "@/components/web/HostWebShell";
 
-/** Web-only layout for `(poster)/(tabs)` — credits etc.; listings live at /hosting/listing. */
+/** Web-only layout for `(poster)/(tabs)` — wraps `/host-profile` in HostWebShell. */
 export default function PosterTabsWebLayout() {
-  return <Slot />;
+  return (
+    <HostWebShell>
+      <Slot />
+    </HostWebShell>
+  );
 }

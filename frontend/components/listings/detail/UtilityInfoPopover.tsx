@@ -371,7 +371,8 @@ export function MobileUtilityDetailsPanel({
   items,
   open,
   testID,
-}: Omit<MobileDisclosureProps, "title" | "onToggle">) {
+  flush = false,
+}: Omit<MobileDisclosureProps, "title" | "onToggle"> & { flush?: boolean }) {
   const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
 
@@ -384,7 +385,7 @@ export function MobileUtilityDetailsPanel({
   return (
     <View
       testID={testID}
-      style={styles.mobilePanel}
+      style={[styles.mobilePanel, flush && styles.mobilePanelFlush]}
       {...(Platform.OS === "web" ? ({ className: "sk-util-drawer" } as object) : {})}
     >
       {items.map((item) => (
@@ -444,6 +445,11 @@ const baseStyles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: "#F6F7F8",
     gap: 8,
+  },
+  mobilePanelFlush: {
+    marginLeft: 0,
+    marginTop: 4,
+    marginBottom: 2,
   },
   mobileRow: {
     gap: 2,

@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { Studently } from "@/constants/theme";
+import { MOBILE_FOOTER_MAX_WIDTH } from "@/constants/mobileNavConfig";
 import { useIsMobileTransitionOverlayOpen } from "@/features/listings/mobileListingTransitionStore";
 import { useNetwork } from "@/features/network/NetworkProvider";
 import { studentlyShadow } from "@/lib/studentlyShadow";
@@ -245,12 +246,17 @@ export function FindMyPlaceFab({
   visibleOn: "/" | "/search";
 }) {
   const pathname = usePathname();
+  const { width } = useWindowDimensions();
   const mobileOverlayOpen = useIsMobileTransitionOverlayOpen();
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     setPortalRoot(document.body);
   }, []);
+
+  // On mobile web (`<= 767px`), the detached circular Liquid Glass button
+  // beside `MobileGlassTabBar` owns the Find-my-place affordance.
+  if (width > 0 && width <= MOBILE_FOOTER_MAX_WIDTH) return null;
 
   // Screens can stay mounted after navigation; only the active page owns
   // the bot portal, including when moving between home and search.

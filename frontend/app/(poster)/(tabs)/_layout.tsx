@@ -1,4 +1,8 @@
+import { Platform } from "react-native";
+import { Tabs } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
+import { AndroidLiquidGlassTabBar } from "@/components/navigation/AndroidLiquidGlassTabBar";
+import { HOST_MOBILE_TABS } from "@/constants/mobileNavConfig";
 import { Lister } from "@/constants/listerTheme";
 
 /**
@@ -7,6 +11,30 @@ import { Lister } from "@/constants/listerTheme";
  * Glyphs match the desktop host side nav: house, chart, wallet.
  */
 export default function PosterTabsLayout() {
+  if (Platform.OS === "android") {
+    return (
+      <Tabs
+        backBehavior="initialRoute"
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: Lister.color.bg },
+        }}
+        tabBar={(props) => (
+          <AndroidLiquidGlassTabBar
+            {...props}
+            tabs={HOST_MOBILE_TABS}
+            accentColor={Lister.color.primary}
+          />
+        )}
+      >
+        <Tabs.Screen name="index" options={{ title: "Listings" }} />
+        <Tabs.Screen name="analytics" options={{ title: "Analytics" }} />
+        <Tabs.Screen name="credits" options={{ title: "Credits" }} />
+        <Tabs.Screen name="host-profile" options={{ title: "Profile" }} />
+      </Tabs>
+    );
+  }
+
   return (
     <NativeTabs
       tintColor={Lister.color.primary}

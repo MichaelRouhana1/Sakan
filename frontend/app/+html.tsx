@@ -5,6 +5,7 @@ import { ADMIN_CSS } from "@/styles/adminCssText";
 import { CAMPUS_CSS } from "@/styles/campusCssText";
 import { desktopCssLengths } from "@/constants/desktopDesign";
 import { PROFILE_CSS } from "@/styles/profileCssText";
+import { MOBILE_GLASS_NAV_CSS } from "@/components/navigation/mobileGlassCss";
 
 const BG = "#F9FAFB";
 
@@ -210,7 +211,7 @@ export default function Root({ children }: { children: ReactNode }) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta
           name="viewport"
-          content="width=device-width, initial-scale=1, shrink-to-fit=no"
+          content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover"
         />
         <meta name="theme-color" content="#EA3F4A" />
         <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
@@ -290,6 +291,7 @@ ${STUDENTLY_HOME_CSS}
 ${CAMPUS_CSS}
 ${desktopCssLengths(PROFILE_CSS)}
 ${ADMIN_CSS}
+${MOBILE_GLASS_NAV_CSS}
 `,
           }}
         />

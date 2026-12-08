@@ -24,6 +24,8 @@ import { StudentlyLogo } from "@/components/common/StudentlyLogo";
 import { StudentlyAuthModal } from "@/components/auth/StudentlyAuthModal";
 import { CAMPUS_CATALOG } from "@/constants/campusCatalogStats";
 import { DesktopDesign, desktopGutter, scaleLength, Studently } from "@/constants/theme";
+import { MOBILE_FOOTER_CLEARANCE } from "@/constants/mobileNavConfig";
+import { useIsMobileFooterVisible } from "@/features/navigation/mobileFooterStore";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { HOST_LISTINGS_PATH } from "@/constants/hostRoutes";
 import { openCreateListing } from "@/features/auth/useEnsureSession";
@@ -532,6 +534,7 @@ function HomePageContent() {
   const styles = resolveStyles(baseStyles);
   const { width } = useWindowDimensions();
   const rootRef = useRef<View>(null);
+  const mobileFooterVisible = useIsMobileFooterVisible();
   const scrollRef = useRef<ScrollView>(null);
   const heroSearchRef = useRef<View>(null);
   const [desktopQuery, setDesktopQuery] = useState("");
@@ -726,7 +729,14 @@ function HomePageContent() {
         nativeID={isDesktop ? "studently-home-scroll" : undefined}
         ref={scrollRef}
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          IS_WEB && mobileFooterVisible
+            ? ({
+                paddingBottom: `calc(${MOBILE_FOOTER_CLEARANCE}px + env(safe-area-inset-bottom, 0px))`,
+              } as unknown as object)
+            : null,
+        ]}
         showsVerticalScrollIndicator={false}
         onScroll={(e) => { if (!isDesktop) setNavSolid(e.nativeEvent.contentOffset.y > designSize(280)); }}
         scrollEventThrottle={16}

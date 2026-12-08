@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StatusBar,
@@ -47,6 +48,7 @@ import { SearchAutocomplete } from "@/components/search/SearchAutocomplete";
 import { areaNearbyFallbackLabel, nearbyFallbackLabel, nearbyResultsLabel } from "@/components/search/searchDisplay";
 import { CampusFarSeparator } from "@/components/listings/CampusFarSeparator";
 import { Studently } from "@/constants/theme";
+import { androidAboveGlassDockBottom } from "@/constants/mobileNavConfig";
 import { useSearchListings } from "@/features/listings/useSearchListings";
 import { SearchPagination } from "@/components/listings/SearchPagination";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
@@ -115,7 +117,14 @@ function FilterSheet({
 
 export default function RenterSearchScreen() {
   const insets = useSafeAreaInsets();
-  const floatingPillBottom = Math.max(insets.bottom + 16, 28);
+  // Lift both the "Map" and "List" pills cleanly above Android's floating
+  // Liquid Glass dock so toggling Map <-> List keeps the pill in the exact
+  // same thumb position, matching iOS.
+  const floatingPillBottom =
+    Platform.OS === "android"
+      ? androidAboveGlassDockBottom(insets.bottom)
+      : Math.max(insets.bottom + 16, 28);
+  const listBottomClearance = floatingPillBottom + 72;
   const carouselScroll = useCarouselListScrollController();
   const feedScroller = useRegisterMobileFeedScroller({
     scopeKey: "native-search",
@@ -633,6 +642,9 @@ export default function RenterSearchScreen() {
               onSelectCampus={switchMapCampus}
               loading={listingsQuery.mapLoading}
               fillContainer
+              hintBottom={
+                Platform.OS === "android" ? floatingPillBottom + 56 : undefined
+              }
               onCarouselOpenChange={onCarouselOpenChange}
               onOpenListing={(listing) => { rememberPlacement({ ...listing, promotion: undefined }); openMapListing(listing.id); }}
             />
@@ -753,7 +765,7 @@ export default function RenterSearchScreen() {
       ) : connection.phase === "skeleton" ? (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 90 + insets.bottom }}
+          contentContainerStyle={{ paddingBottom: listBottomClearance }}
         >
           <MobileSearchSkeleton count={3} />
         </ScrollView>
@@ -843,7 +855,7 @@ export default function RenterSearchScreen() {
               </View>
             )
           }
-          contentContainerStyle={[styles.listContent, { paddingBottom: 90 + insets.bottom }]}
+          contentContainerStyle={[styles.listContent, { paddingBottom: listBottomClearance }]}
           contentInsetAdjustmentBehavior="never"
           automaticallyAdjustContentInsets={false}
           showsVerticalScrollIndicator={false}
