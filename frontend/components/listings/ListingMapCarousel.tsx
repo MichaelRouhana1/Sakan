@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   Dimensions,
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -49,7 +50,10 @@ export function ListingMapCarousel({
   bottomInset = 12,
 }: Props) {
   const listRef = useRef<FlatList<Listing>>(null);
+  const webTrack = useRef<HTMLElement | null>(null);
   const fromSwipe = useRef(false);
+  const programmatic = useRef(false);
+  const scrollIdle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const viewportWidth = Dimensions.get("window").width;
   const cardWidth = mapCarouselCardWidth(viewportWidth);
   const interval = cardWidth + MAP_CAROUSEL_GAP;
@@ -71,6 +75,16 @@ export function ListingMapCarousel({
       return;
     }
     if (listings.length === 0) return;
+    if (Platform.OS === "web") {
+      const node = webTrack.current ?? document.getElementById("studently-app-carousel");
+      if (!node) return;
+      programmatic.current = true;
+      node.scrollTo({ left: selectedIndex * interval, behavior: "auto" });
+      const timer = setTimeout(() => {
+        programmatic.current = false;
+      }, 80);
+      return () => clearTimeout(timer);
+    }
     listRef.current?.scrollToOffset({
       offset: selectedIndex * interval,
       animated: false,
@@ -92,6 +106,43 @@ export function ListingMapCarousel({
     [interval, listings, onIndexChange, selectedId],
   );
 
+  const onWebScroll = useCallback(() => {
+    const node = webTrack.current;
+    if (!node || programmatic.current) return;
+    const x = node.scrollLeft;
+    if (scrollIdle.current) clearTimeout(scrollIdle.current);
+    scrollIdle.current = setTimeout(() => emitIndex(x), 80);
+  }, [emitIndex]);
+
+  useLayoutEffect(() => {
+    if (Platform.OS !== "web") return;
+    const node = document.getElementById("studently-app-carousel");
+    webTrack.current = node;
+    if (!node) return;
+    node.style.display = "flex";
+    node.style.flexDirection = "row";
+    node.style.flexWrap = "nowrap";
+    node.style.width = "100%";
+    node.style.overflowX = "auto";
+    node.style.overflowY = "hidden";
+    node.style.scrollSnapType = "x mandatory";
+    node.style.touchAction = "pan-x";
+    node.style.overscrollBehaviorX = "contain";
+    node.style.scrollbarWidth = "none";
+    node.style.paddingLeft = `${sidePad}px`;
+    node.style.paddingRight = `${sidePad}px`;
+    node.style.scrollPaddingLeft = `${sidePad}px`;
+    node.style.scrollPaddingRight = `${sidePad}px`;
+    for (const child of node.children) {
+      const slide = child as HTMLElement;
+      slide.style.flex = "0 0 auto";
+      slide.style.width = `${interval}px`;
+      slide.style.scrollSnapAlign = "start";
+      slide.style.scrollSnapStop = "always";
+    }
+    node.onscroll = onWebScroll;
+  });
+
   const onMomentumEnd = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       emitIndex(e.nativeEvent.contentOffset.x);
@@ -103,16 +154,14 @@ export function ListingMapCarousel({
     (_: unknown, index: number) => ({
       length: interval,
       offset: interval * index,
-      index,
+      index: index,
     }),
     [interval],
   );
 
   const renderItem = useCallback(
     ({ item }: { item: Listing }) => (
-      <View
-        style={[styles.item, { width: interval }]}
-      >
+      <View style={[styles.item, { width: interval }]}>
         <ListingMapCarouselCard
           listing={item}
           width={cardWidth}
@@ -137,6 +186,19 @@ export function ListingMapCarousel({
         <Ionicons name="close" size={18} color={Studently.color.inkMuted} />
       </Pressable>
 
+      {Platform.OS === "web" ? (
+        <View nativeID="studently-app-carousel">
+          {listings.map((item) => (
+            <View key={item.id} style={{ width: interval }}>
+              <ListingMapCarouselCard
+                listing={item}
+                width={cardWidth}
+                onPress={() => onPressCard(item)}
+              />
+            </View>
+          ))}
+        </View>
+      ) : (
       <FlatList
         ref={listRef}
         data={listings}
@@ -155,6 +217,7 @@ export function ListingMapCarousel({
         initialScrollIndex={selectedIndex}
         windowSize={5}
       />
+      )}
     </View>
   );
 }

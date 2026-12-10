@@ -12,6 +12,21 @@
   const BOLT_SVG = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M9.4 1.5 3.6 9.1h4.1l-1.1 5.4 5.8-7.6H8.3l1.1-5.4Z"/></svg>`;
   const SCHOOL_SVG = `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 3 1 9l11 6 9-4.91V17h2V9L12 3Zm-6.82 9.48V16.5C5.18 18.43 8.24 20 12 20s6.82-1.57 6.82-3.5v-4.02L12 16.2l-6.82-3.72Z"/></svg>`;
   const CROWN_SVG = `<svg viewBox="0 0 22 16" width="100%" height="100%" fill="none" aria-hidden="true"><path d="M2.6 5.4 L7.2 8.7 L11 2.4 L14.8 8.7 L19.4 5.4 L17.6 12.6 L4.4 12.6 Z" fill="#F6BA24"/><path d="M2.6 5.4 L7.2 8.7 L6.2 12.6 L4.4 12.6 Z" fill="#FFE885"/><path d="M11 2.4 L7.2 8.7 L11 12.6 Z" fill="#FFF09C"/><path d="M11 2.4 L14.8 8.7 L11 12.6 Z" fill="#E3970C"/><path d="M19.4 5.4 L14.8 8.7 L15.8 12.6 L17.6 12.6 Z" fill="#D48204"/><path d="M2.6 5.4 L7.2 8.7 L11 2.4 L14.8 8.7 L19.4 5.4 L17.6 12.6 L4.4 12.6 Z" stroke="#9C5A00" stroke-width="0.9" stroke-linejoin="round"/><rect x="4.1" y="12.1" width="13.8" height="2.4" rx="1.1" fill="#EAA20E" stroke="#9C5A00" stroke-width="0.85"/><circle cx="2.3" cy="4.7" r="1.55" fill="#FFE885" stroke="#9C5A00" stroke-width="0.8"/><circle cx="11" cy="1.95" r="1.7" fill="#FFF2A6" stroke="#9C5A00" stroke-width="0.8"/><circle cx="19.7" cy="4.7" r="1.55" fill="#FFC938" stroke="#9C5A00" stroke-width="0.8"/></svg>`;
+  const CHEV_L_SVG = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg>`;
+  const CHEV_R_SVG = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>`;
+  const IOS_STATUS_SVGS = `
+    <svg class="sk-ios-sig" viewBox="0 0 18 12" fill="currentColor" aria-hidden="true">
+      <rect x="0.5" y="7.5" width="3" height="4" rx="0.9"/>
+      <rect x="5" y="5.5" width="3" height="6" rx="0.9"/>
+      <rect x="9.5" y="3" width="3" height="8.5" rx="0.9"/>
+      <rect x="14" y="0.5" width="3" height="11" rx="0.9"/>
+    </svg>
+    <svg class="sk-ios-wifi" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+      <path d="M1.5 4.2a9.8 9.8 0 0 1 13 0"/>
+      <path d="M4.2 7a6 6 0 0 1 7.6 0"/>
+      <circle cx="8" cy="10.2" r="1.15" fill="currentColor" stroke="none"/>
+    </svg>
+    <span class="sk-ios-batt"><span>37</span></span>`;
 
   // 4 surrounding open Studently pin cards (anchored cleanly around the 3D Beirut map)
   const SURROUNDING_CARDS = [
@@ -60,40 +75,40 @@
     { kind: 'featured', price: '$290', x: 25.5, y: 56.5, d: 0.48 }
   ];
 
-  // Phone frames (Frame 0 matches TARGET_CARD.img cleanly for a seamless zero-jump fold;
-  // frames 1..3 remain intact for the user's next customization pass)
+  // Realistic iPhone 16 Pro showcase chapters (Frame 0 uses the real native iOS screenshot
+  // of Bliss Street Studio so the map pin's room photo folds directly into the iOS hero gallery)
   const STOCKS = [
     {
-      a: 'GOLDEN', b: '200', pic: 'hamra-sunny-studio.jpg',
-      alt: 'Sunlit Bliss Street student studio in Hamra, Beirut',
-      note: 'Honey light, even at midnight.',
-      bg: 'radial-gradient(120% 90% at 18% 30%,#5b5c3c 0%,#45462d 45%,#2c2d1e 100%)',
-      ink: '#ece8dc', nav: 'dark',
-      look: 'none'
+      a: 'EVERY', b: 'DETAIL', label: 'Listing Overview',
+      pic: 'ios-bliss-detail.jpg', nativeBar: true,
+      alt: 'Studently iOS listing view for Bliss Street Studio in Hamra, 4 minutes from AUB Main Gate, $480 per month',
+      note: 'Hamra · 4 min walk to AUB Main Gate.',
+      bg: 'radial-gradient(115% 88% at 22% 24%, #25262e 0%, #15161b 48%, #0c0d10 100%)',
+      ink: '#f9fafb', nav: 'dark'
     },
     {
-      a: 'CHROME', b: '400', pic: 'snap-3.webp',
-      alt: 'Two friends hugging on a sunny street',
-      note: 'Cool, crisp and a little too sharp.',
-      bg: 'radial-gradient(120% 90% at 30% 35%,#a29f9c 0%,#8b8886 50%,#6c6a69 100%)',
-      ink: '#f3f1ec', nav: 'dark',
-      look: 'saturate(.85) hue-rotate(-12deg) contrast(1.15) brightness(1.04)'
+      a: '24/7', b: 'POWER', label: 'Utilities & Power',
+      pic: 'ios-bliss-utilities.png', nativeBar: false,
+      alt: 'Studently utilities breakdown showing 24/7 generator, state and well water, 100 Mbps fiber, and elevator included',
+      note: 'EDL, 10A generator, water, and UPS Wi-Fi included.',
+      bg: 'radial-gradient(115% 88% at 26% 28%, #4a1a20 0%, #2a1014 48%, #14080a 100%)',
+      ink: '#fdf2f3', nav: 'dark'
     },
     {
-      a: 'INSTANT', b: '600', pic: 'snap-8.webp',
-      alt: 'Friends leaning out of a car window',
-      note: 'Square, faded, honest to a fault.',
-      bg: 'radial-gradient(120% 90% at 40% 30%,#f4f3f0 0%,#e6e5e1 55%,#d3d2cd 100%)',
-      ink: '#33342a', nav: 'light',
-      look: 'saturate(.7) contrast(.86) brightness(1.12) sepia(.12)'
+      a: 'UNIT', b: 'SPECS', label: 'Unit Specs',
+      pic: 'ios-bliss-specs.png', nativeBar: false,
+      alt: 'Studently unit specifications card showing 38 square meter studio on floor 3 with $480 deposit',
+      note: '38 m² studio, floor 3, exact deposit in USD.',
+      bg: 'radial-gradient(115% 88% at 36% 24%, #f8f9fb 0%, #eaedf2 55%, #dce1e9 100%)',
+      ink: '#141519', nav: 'light'
     },
     {
-      a: 'SINGLE', b: 'USE', pic: 'party-1.webp',
-      alt: 'Two friends in bucket hats shouting in a flash selfie',
-      note: 'Grainy, glowy, zero second takes.',
-      bg: 'radial-gradient(120% 90% at 22% 30%,#707057 0%,#5f5e46 50%,#47463a 100%)',
-      ink: '#ece8dc', nav: 'dark',
-      look: 'saturate(1.35) contrast(1.22) brightness(.98)'
+      a: 'HOUSE', b: 'RULES', label: 'Amenities & Rules',
+      pic: 'ios-bliss-amenities.png', nativeBar: false,
+      alt: 'Studently amenities checklist and house rules including AC, study desk, balcony, and solar water heater',
+      note: 'AC, study desk, balcony, and clear house rules.',
+      bg: 'radial-gradient(115% 88% at 24% 28%, #2c2824 0%, #1b1916 50%, #100f0d 100%)',
+      ink: '#f6f4ef', nav: 'dark'
     }
   ];
 
@@ -348,43 +363,41 @@
             ${STOCKS.map((st, i) => `
               <p class="sr-note" data-ni="${i}" style="color:${st.ink}">${st.note}</p>`).join('')}
 
-            <p class="sr-rule" id="sr-rule" style="color:${STOCKS[0].ink}">Kedhareswer's rule: shoot first, pick your film after. One tap, no overthinking it.</p>
+            <p class="sr-rule" id="sr-rule" style="color:${STOCKS[0].ink}">Studently's rule: every real cost, utility, and walk time upfront. One tap to WhatsApp the landlord.</p>
 
-            <div class="sr-phone" id="sr-phone">
-              <div class="sr-notch"></div>
-              <div class="sr-screen">
-                <div class="sr-bar">
-                  <span class="sr-chip">▦ Roll 01</span>
-                  <span class="sr-icons"><i></i><i></i><i></i></span>
+            <div class="sr-phone sk-iphone" id="sr-phone" data-native-bar="true">
+              <span class="sk-hw-btn sk-hw-action" aria-hidden="true"></span>
+              <span class="sk-hw-btn sk-hw-vol-up" aria-hidden="true"></span>
+              <span class="sk-hw-btn sk-hw-vol-dn" aria-hidden="true"></span>
+              <span class="sk-hw-btn sk-hw-power" aria-hidden="true"></span>
+              <span class="sk-antenna sk-ant-tl" aria-hidden="true"></span>
+              <span class="sk-antenna sk-ant-tr" aria-hidden="true"></span>
+              <span class="sk-antenna sk-ant-bl" aria-hidden="true"></span>
+              <span class="sk-antenna sk-ant-br" aria-hidden="true"></span>
+              <div class="sr-screen sk-iphone-screen">
+                <div class="sk-ios-bar" id="sk-ios-bar" aria-hidden="true">
+                  <span class="sk-ios-time">5:50</span>
+                  <span class="sk-ios-icons">${IOS_STATUS_SVGS}</span>
                 </div>
-                <div class="sr-shot" id="sr-shot">
-                  <div class="sr-frames">
-                    ${STOCKS.map((st, i) => `<img src="${imgUrl(st.pic)}" alt="${i === 0 ? st.alt : ''}" draggable="false" class="${i === 0 ? 'sr-is' : ''}" style="${st.look !== 'none' ? 'filter:' + st.look : ''}">`).join('')}
-                  </div>
-                  <span class="sr-blink" id="sr-blink"></span>
-                  <span class="sr-shot-btn"></span>
-                  <div class="sr-shot-chips">
-                    <span>⚡ Auto</span>
-                    <span>1×</span>
-                    <span>◷ 36</span>
-                  </div>
+                <div class="sr-notch sk-dynamic-island" aria-hidden="true">
+                  <span class="sk-island-lens"></span>
                 </div>
-                <div class="sr-meta">
-                  <span id="sr-meta-stock">${STOCKS[0].a} ${STOCKS[0].b}</span>
-                  <span>Loaded</span>
+                <div class="sr-shot sk-hero-anchor" id="sr-shot" aria-hidden="true"></div>
+                <div class="sr-frames sk-app-frames">
+                  ${STOCKS.map((st, i) => `
+                    <div class="sk-app-slide${i === 0 ? ' sr-is' : ''}${st.nativeBar ? ' sk-slide--native' : ' sk-slide--web'}">
+                      <img src="${imgUrl(st.pic)}" alt="${i === 0 ? st.alt : ''}" draggable="false">
+                    </div>`).join('')}
                 </div>
-                <div class="sr-controls">
-                  <span class="sr-thumb"><img id="sr-thumb-img" src="${imgUrl('snap-5.webp')}" alt="" draggable="false"></span>
-                  <span class="sr-shutter"></span>
-                  <span class="sr-flip"></span>
-                </div>
+                <span class="sk-phone-glare" aria-hidden="true"></span>
+                <span class="sk-home-bar" aria-hidden="true"></span>
               </div>
             </div>
 
             <div class="sr-picker">
-              <button type="button" id="sr-prev" aria-label="Previous film">‹</button>
-              <span id="sr-picker-label"><b>Film</b> ${titleWord(STOCKS[0].a)} ${titleWord(STOCKS[0].b)}</span>
-              <button type="button" id="sr-next" aria-label="Next film">›</button>
+              <button type="button" id="sr-prev" aria-label="Previous screen">${CHEV_L_SVG}</button>
+              <span id="sr-picker-label"><b>Screen</b> ${STOCKS[0].label}</span>
+              <button type="button" id="sr-next" aria-label="Next screen">${CHEV_R_SVG}</button>
             </div>
           </div>
         </div>
@@ -396,7 +409,7 @@
         <img class="sr-lights" src="${imgUrl('lights.webp')}" alt="" draggable="false" loading="lazy">
 
         <div class="sr-eject" id="sr-eject">
-          ${polaroidHTML(STOCKS[STOCKS.length - 1].pic, { look: STOCKS[STOCKS.length - 1].look, frame: 'sr-cream', eager: true })}
+          ${polaroidHTML(TARGET_CARD.img, { frame: 'sr-cream', eager: true })}
         </div>
 
         <div class="sr-block sr-one" style="min-height:${H_EXPR}">
@@ -415,7 +428,7 @@
           <div class="sr-cluster">
             <div class="sr-pc1-slot">
               <div class="sr-pc1-static">
-                ${polaroidHTML(STOCKS[STOCKS.length - 1].pic, { look: STOCKS[STOCKS.length - 1].look, frame: 'sr-cream' })}
+                ${polaroidHTML(TARGET_CARD.img, { frame: 'sr-cream' })}
               </div>
             </div>
 
@@ -522,18 +535,16 @@
   const filmsEl = document.getElementById('sr-films');
   const phoneEl = document.getElementById('sr-phone');
   const shotEl = document.getElementById('sr-shot');
-  const blinkEl = document.getElementById('sr-blink');
-  const metaStockEl = document.getElementById('sr-meta-stock');
-  const thumbImg = document.getElementById('sr-thumb-img');
   const ruleEl = document.getElementById('sr-rule');
   const pickerLabel = document.getElementById('sr-picker-label');
+  const mapSwitchEl = root.querySelector('.sk-map-switch');
   const nightEl = document.getElementById('sr-albums');
   const ejectEl = document.getElementById('sr-eject');
 
   const filmBgs = [...root.querySelectorAll('.sr-film-bg')];
   const wordEls = [...root.querySelectorAll('.sr-words')];
   const noteEls = [...root.querySelectorAll('.sr-note')];
-  const frameImgs = [...root.querySelectorAll('.sr-frames img')];
+  const frameSlides = [...root.querySelectorAll('.sk-app-slide')];
 
   // Live Dual-Map Toggle (Generated 3D Beirut <-> Mapbox Beirut)
   const mapButtons = [...root.querySelectorAll('[data-map-opt]')];
@@ -606,26 +617,15 @@
       el.setAttribute('aria-hidden', String(i !== nextStock));
     });
     noteEls.forEach((el, i) => el.classList.toggle('sr-is', i === nextStock));
-    frameImgs.forEach((img, i) => {
-      img.classList.toggle('sr-is', i === activeIdx);
-      img.alt = i === activeIdx ? STOCKS[i].alt : '';
+    frameSlides.forEach((slide, i) => {
+      slide.classList.toggle('sr-is', i === activeIdx);
+      const img = slide.querySelector('img');
+      if (img) img.alt = i === activeIdx ? STOCKS[i].alt : '';
     });
 
+    phoneEl.dataset.nativeBar = active.nativeBar ? 'true' : 'false';
     ruleEl.style.color = active.ink;
-    metaStockEl.textContent = active.a + ' ' + active.b;
-    pickerLabel.innerHTML = '<b>Film</b> ' + titleWord(active.a) + ' ' + titleWord(active.b);
-
-    if (nextStock > 0) {
-      thumbImg.src = imgUrl(STOCKS[nextStock - 1].pic);
-      thumbImg.style.filter = STOCKS[nextStock - 1].look !== 'none' ? STOCKS[nextStock - 1].look : '';
-      blinkEl.classList.remove('sr-go');
-      void blinkEl.offsetWidth;
-      blinkEl.classList.add('sr-go');
-    } else {
-      thumbImg.src = imgUrl('snap-5.webp');
-      thumbImg.style.filter = '';
-      blinkEl.classList.remove('sr-go');
-    }
+    pickerLabel.innerHTML = '<b>Screen</b> ' + active.label;
   }
 
   function jumpStock(delta) {
@@ -739,10 +739,16 @@
     cardWrap.style.transform = `translateY(${(cOut * 40).toFixed(1)}px)`;
     cardWrap.style.visibility = dive > 0.34 ? 'hidden' : 'visible';
 
+    if (mapSwitchEl) {
+      const swAlpha = 1 - clamp01((dive - 0.05) * 2.4);
+      mapSwitchEl.style.opacity = swAlpha.toFixed(3);
+      mapSwitchEl.style.pointerEvents = swAlpha > 0.08 ? 'auto' : 'none';
+    }
+
     flashEl.style.opacity = String(Math.max(0, 1 - Math.abs(s - TL.diveTo) / 0.25) * 0.14);
 
-    // 4. Precision handoff from center pin card's room photo -> full-bleed -> phone viewfinder
-    const shotAlpha = clamp01((fold - 0.9) / 0.1);
+    // 4. Precision handoff from center pin card's room photo -> full-bleed -> iPhone 16 Pro iOS hero
+    const shotAlpha = clamp01((fold - 0.86) / 0.14);
     const bleedVisible = dive > 0.78 && shotAlpha < 1;
     bleedEl.style.visibility = bleedVisible ? 'visible' : 'hidden';
     bleedEl.style.opacity = String(clamp01((dive - 0.78) / 0.1) * (1 - shotAlpha));
@@ -767,14 +773,15 @@
     bw += (shotRect.width - bw) * smoothstep(fold * 1.3);
     bh += (shotRect.height - bh) * fold;
 
+    const rTop = (fold * H * (W <= 767 ? 0.036 : 0.046)).toFixed(1);
     bleedEl.style.left = (bx - bw / 2).toFixed(1) + 'px';
     bleedEl.style.top = (by - bh / 2).toFixed(1) + 'px';
     bleedEl.style.width = bw.toFixed(1) + 'px';
     bleedEl.style.height = bh.toFixed(1) + 'px';
     bleedEl.style.transform = 'none';
-    bleedEl.style.borderRadius = (fold * 10).toFixed(1) + 'px';
+    bleedEl.style.borderRadius = `${rTop}px ${rTop}px 0px 0px`;
 
-    phoneEl.style.opacity = String(smoothstep((fold - 0.45) / 0.55));
+    phoneEl.style.opacity = String(smoothstep((fold - 0.42) / 0.56));
     phoneEl.style.setProperty('--shot', shotAlpha.toFixed(3));
     root.style.setProperty('--fold', fold.toFixed(3));
 

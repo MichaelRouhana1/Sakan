@@ -150,8 +150,9 @@ type SheetState =
   | { kind: "carousel"; listingId: string };
 
 const MARKER_W = 88;
-const MARKER_H = 78;
-const PIN_HEAD_CENTER_Y = 48;
+/** Matches the desktop price sprite: 4px pad, 22px pill, teardrop, tip at 72. */
+const MARKER_H = 76;
+const PIN_TIP_Y = 72;
 const FEATURED_MARKER_W = 92;
 const FEATURED_MARKER_H = 86;
 const FEATURED_TIP_Y = 77;
@@ -423,7 +424,9 @@ function PriceMarker({
     count > 1
       ? `${shortPriceLabel(amount)} · ${count}`
       : shortPriceLabel(amount);
-  // Static views only for normal markers — StudentlyMapPin's Animated.View blanks on iOS MapKit markers.
+  // Static views only — StudentlyMapPin's Animated.View blanks on iOS MapKit markers.
+  // Paint order matches the desktop sprite: ink tail first, disc on top, so the
+  // point tucks under the head instead of sitting on it as a separate arrow.
   const fill = selected ? "#C23B2E" : Studently.color.primary;
   const deep = selected ? "#8E241A" : Studently.color.ink;
 
@@ -484,25 +487,26 @@ function PriceMarker({
       accessibilityElementsHidden
       collapsable={false}
     >
-      <View style={styles.markerInner} collapsable={false}>
-        <View style={styles.pricePill}>
-          <LText variant="caption" style={styles.priceText} numberOfLines={1}>
+      <View
+        style={[styles.markerBody, selected && styles.markerBodySelected]}
+        collapsable={false}
+      >
+        <View
+          style={[styles.pricePill, styles.listingPill, selected && styles.listingPillSelected]}
+        >
+          <LText
+            variant="caption"
+            style={[styles.priceText, selected && styles.priceTextSelected]}
+            numberOfLines={1}
+          >
             {label}
           </LText>
         </View>
-        <View style={styles.staticPinSlot}>
-          <View style={[styles.staticPinHead, { backgroundColor: fill }]}>
-            <View style={styles.staticPinCutout} />
-          </View>
-          <View
-            style={[
-              styles.staticPinTip,
-              {
-                borderTopColor: deep,
-              },
-            ]}
-          />
-        </View>
+        <Svg width={30} height={40} viewBox="0 0 30 40">
+          <Path d="M6 26 L24 26 L15 40 Z" fill={deep} />
+          <Circle cx={15} cy={16} r={15} fill={fill} />
+          <Circle cx={15} cy={16} r={5} fill="#FFFFFF" />
+        </Svg>
       </View>
     </View>
   );
@@ -584,10 +588,10 @@ function pinCoord(
   return next;
 }
 
-const PIN_ANCHOR = { x: 0.5, y: PIN_HEAD_CENTER_Y / MARKER_H };
+const PIN_ANCHOR = { x: 0.5, y: PIN_TIP_Y / MARKER_H };
 const PIN_CENTER_OFFSET = {
   x: 0,
-  y: MARKER_H / 2 - PIN_HEAD_CENTER_Y,
+  y: MARKER_H / 2 - PIN_TIP_Y,
 };
 const FEATURED_PIN_ANCHOR = { x: 0.5, y: FEATURED_TIP_Y / FEATURED_MARKER_H };
 const FEATURED_PIN_CENTER_OFFSET = {
@@ -1927,41 +1931,35 @@ const styles = StyleSheet.create({
     width: MARKER_W,
     height: MARKER_H,
     alignItems: "center",
-    justifyContent: "flex-end",
   },
-  markerInner: {
+  markerBody: {
+    marginTop: 7,
     alignItems: "center",
-    justifyContent: "flex-end",
-    width: MARKER_W,
+    transformOrigin: "center bottom",
   },
-  staticPinSlot: {
-    width: 44,
-    height: 52,
-    alignItems: "center",
-    justifyContent: "flex-end",
+  markerBodySelected: {
+    transform: [{ scale: 1.06 }],
   },
-  staticPinHead: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  staticPinCutout: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+  listingPill: {
+    height: 22,
+    maxWidth: MARKER_W - 8,
+    marginBottom: 3,
+    paddingHorizontal: 9,
+    paddingVertical: 0,
+    borderRadius: 8,
     backgroundColor: "#FFFFFF",
+    shadowColor: "#121826",
+    shadowOpacity: 0.22,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
   },
-  staticPinTip: {
-    width: 0,
-    height: 0,
-    marginTop: -2,
-    borderLeftWidth: 9,
-    borderRightWidth: 9,
-    borderTopWidth: 14,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
+  listingPillSelected: {
+    backgroundColor: Studently.color.ink,
+    borderColor: Studently.color.ink,
+  },
+  priceTextSelected: {
+    color: "#FFFFFF",
   },
   pricePill: {
     minHeight: 22,

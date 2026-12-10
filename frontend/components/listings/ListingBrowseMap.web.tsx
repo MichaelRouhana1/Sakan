@@ -13,6 +13,7 @@ import { appleTabScrollInset } from "@/components/ui/Glass";
 import { Studently } from "@/constants/theme";
 import {
   buildPinClusterIndex,
+  CLUSTER_MAX_ZOOM,
   clusterBubbleSize,
   padBBox,
   queryVisibleFeatures,
@@ -66,6 +67,7 @@ import {
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useBreakpoint } from "@/lib/breakpoints";
 import { DesktopMapPinPopup, MapPinListingCarousel } from "@/components/listings/MapPinListingCarousel.web";
+import { ListingMapCarousel, mapCarouselOverlayHeight } from "@/components/listings/ListingMapCarousel";
 import type { CampusMeta, Listing } from "@/types/listing";
 
 type Props = {
@@ -93,6 +95,8 @@ type Props = {
   focusListingRequest?: { id: string; nonce: number } | null;
   /** When pane is shown after keep-alive hide, trigger resize. */
   active?: boolean;
+  /** Lift the “tap a pin” hint above the mobile List pill. */
+  hintBottom?: number;
   /** Confirm switch from an unselected campus pin. */
   onSelectCampus?: (campus: CampusMeta) => void;
 };
@@ -152,6 +156,12 @@ const MAP_HEIGHT_COLLAPSED = 320;
 // Space for the desktop card, pointer, and the selected price marker above its tip.
 const DESKTOP_PREVIEW_TOP_ROOM = 410;
 const PIN_SELECT_MIN_ZOOM = 16;
+/** One level past the last zoom that still draws a cluster, so a selected place is its own pin. */
+const CAROUSEL_PIN_ZOOM = CLUSTER_MAX_ZOOM + 1;
+
+function carouselPinZoom(zoom: number): number {
+  return Math.max(zoom, CAROUSEL_PIN_ZOOM);
+}
 const PIN_SELECT_ZOOM_IN_MS = 550;
 const PIN_SELECT_PAN_MS = 350;
 const CAMPUS_ZOOM_BOOST_START_M = 400;
@@ -215,6 +225,30 @@ function hoverOutZoom(
   }
 }
 
+/**
+ * Camera center that holds the pin in the middle of the map still visible
+ * above the carousel. The shift is in degrees at the final zoom. A pixel
+ * offset on the zoomed-out pan would throw the camera kilometers off the pin.
+ */
+function centerAboveCarousel(
+  dest: [number, number],
+  zoom: number,
+  width: number,
+  height: number,
+): [number, number] {
+  const cover = mapCarouselOverlayHeight(width) + 20;
+  const visibleBottom = Math.max(height * 0.34, height - cover);
+  const pinFromTop = visibleBottom * 0.5;
+  const offsetY = pinFromTop - height / 2;
+  const world = 512 * Math.pow(2, zoom);
+  const lat = dest[1];
+  const sin = Math.sin((lat * Math.PI) / 180);
+  const mercY = 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI);
+  const nextY = mercY - offsetY / world;
+  const nextLat = (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - 2 * Math.PI * nextY));
+  return [dest[0], nextLat];
+}
+
 function flyZoomOutPanIn(
   map: MapboxMap,
   gl: MapboxGL | null,
@@ -222,13 +256,16 @@ function flyZoomOutPanIn(
   targetZoom: number,
   reduceMotion: boolean,
   intent: WebCameraIntent,
+  offset?: [number, number],
 ): void {
   if (!Number.isFinite(dest[0]) || !Number.isFinite(dest[1])) return;
+  const shift = offset ? { offset } : {};
   if (reduceMotion || !mapHasSize(map)) {
     try {
       intent.run([(eventData) => map.easeTo({
         center: dest,
         zoom: targetZoom,
+        ...shift,
         duration: reduceMotion ? 0 : 420,
       }, eventData)]);
     } catch {
@@ -241,8 +278,8 @@ function flyZoomOutPanIn(
     : Math.max(HOVER_ZOOM_OUT_MIN, map.getZoom() - HOVER_ZOOM_OUT_DELTA);
   intent.run([
     (data) => map.easeTo({ zoom: outZoom, duration: HOVER_ZOOM_OUT_MS }, data),
-    (data) => map.easeTo({ center: dest, duration: PIN_SELECT_PAN_MS }, data),
-    (data) => map.easeTo({ center: dest, zoom: targetZoom, duration: HOVER_ZOOM_IN_MS }, data),
+    (data) => map.easeTo({ center: dest, ...shift, duration: PIN_SELECT_PAN_MS }, data),
+    (data) => map.easeTo({ center: dest, zoom: targetZoom, ...shift, duration: HOVER_ZOOM_IN_MS }, data),
   ]);
 }
 
@@ -279,6 +316,7 @@ export function ListingBrowseMap({
   focusPoint = null,
   focusListingRequest = null,
   active = true,
+  hintBottom,
   onSelectCampus,
 }: Props) {
   const listings = useStableWebMapListings(incomingListings);
@@ -403,6 +441,15 @@ export function ListingBrowseMap({
   }, [active]);
 
   const mappable = useMemo(() => listings.filter(hasCoords), [listings]);
+  const appCarouselListings = useMemo(
+    () =>
+      [...mappable].sort((a, b) => {
+        const rent = a.monthlyRentUsd - b.monthlyRentUsd;
+        if (rent !== 0) return rent;
+        return a.id.localeCompare(b.id);
+      }),
+    [mappable],
+  );
   const mappableRef = useRef(mappable);
   mappableRef.current = mappable;
   const hoveredIdRef = useRef(hoveredListingId);
@@ -535,7 +582,7 @@ export function ListingBrowseMap({
       const campus = universityModeRef.current
         ? resolveNearestCampus(listing, campusesRef.current)
         : null;
-      const targetZoom = campus
+      const baseZoom = campus
         ? pinSelectZoomForCampusDistance(
             listing.distanceMeters ??
               calculateDistanceMeters(
@@ -546,16 +593,22 @@ export function ListingBrowseMap({
               ),
           )
         : PIN_SELECT_MIN_ZOOM;
-      const offsetY = mobileWebRef.current
-        ? -map.getContainer().clientHeight * 0.18
-        : 0;
+      const targetZoom = mobileWebRef.current ? carouselPinZoom(baseZoom) : baseZoom;
+      const place = toLngLat(group);
+      const center = mobileWebRef.current
+        ? centerAboveCarousel(
+            place,
+            targetZoom,
+            map.getContainer().clientWidth,
+            map.getContainer().clientHeight,
+          )
+        : place;
       intent.run([
         (data) =>
           map.easeTo(
             {
-              center: toLngLat(group),
+              center,
               zoom: targetZoom,
-              ...(offsetY ? { offset: [0, offsetY] as [number, number] } : {}),
               duration: reduceMotionRef.current ? 0 : PIN_SELECT_PAN_MS,
             },
             data,
@@ -839,16 +892,25 @@ export function ListingBrowseMap({
         }
         const el = live.getContainer();
         const w = el.clientWidth;
+        const appMap = mobileWebRef.current;
+        const cardCover = appMap && sheetKindRef.current === "preview"
+          ? mapCarouselOverlayHeight(w) + 20
+          : 0;
         // Pins behind the bottom card need an arrow above the card, too.
-        const h = mobileWeb && mobileCardInset > 0
-          ? Math.max(60, el.clientHeight - mobileCardInset - 12)
+        const h = cardCover > 0
+          ? Math.max(60, el.clientHeight - cardCover)
           : el.clientHeight;
         const fill = fillContainerRef.current;
         const chromeAvoid: AvoidRect[] = fill
-          ? [
-              { left: w - 160, top: 0, right: w, bottom: 64 },
-              { left: w - 72, top: 48, right: w, bottom: 236 },
-            ]
+          ? appMap
+            ? [
+                { left: 0, top: 0, right: 64, bottom: 72 },
+                { left: w - 64, top: 0, right: w, bottom: 72 },
+              ]
+            : [
+                { left: w - 160, top: 0, right: w, bottom: 64 },
+                { left: w - 72, top: 48, right: w, bottom: 236 },
+              ]
           : [{ left: w - 62, top: 0, right: w, bottom: 58 }];
         const beaconOpts = {
           size: OFFSCREEN_BEACON_SIZE,
@@ -1076,6 +1138,7 @@ export function ListingBrowseMap({
       const mobile = mobileWebRef.current;
       const center = toLngLat(group);
       const height = hostMap.getContainer().clientHeight;
+      const width = hostMap.getContainer().clientWidth;
       const duration = reduceMotionRef.current ? 0 : PIN_SELECT_PAN_MS;
       if (!mobile && !inUniversityMode) {
         const desktopPinY = Math.min(DESKTOP_PREVIEW_TOP_ROOM, height - 56);
@@ -1089,16 +1152,35 @@ export function ListingBrowseMap({
         }
         return;
       }
-      if (!mobile && (!campus || uniCameraRanForListingRef.current === listing.id)) return;
+      if (mobile) {
+        const zoom = carouselPinZoom(
+          inUniversityMode && campus
+            ? pinSelectZoomForCampusDistance(listing.distanceMeters ?? calculateDistanceMeters(campus.lat, campus.lng, group.lat, group.lng))
+            : PIN_SELECT_MIN_ZOOM,
+        );
+        uniCameraRanForListingRef.current = listing.id;
+        hoverCamLockUntilRef.current = Date.now() + HOVER_CAM_LOCK_MS;
+        const intent = cameraRef.current?.begin("selection");
+        if (!intent) return;
+        flyZoomOutPanIn(
+          hostMap,
+          mapboxRef.current,
+          centerAboveCarousel(center, zoom, width, height),
+          zoom,
+          reduceMotionRef.current,
+          intent,
+        );
+        return;
+      }
+      if (!campus || uniCameraRanForListingRef.current === listing.id) return;
       const currentZoom = hostMap.getZoom();
-      const targetZoom = campus ? pinSelectZoomForCampusDistance(listing.distanceMeters ?? calculateDistanceMeters(campus.lat, campus.lng, group.lat, group.lng)) : currentZoom;
+      const targetZoom = pinSelectZoomForCampusDistance(listing.distanceMeters ?? calculateDistanceMeters(campus.lat, campus.lng, group.lat, group.lng));
       const nextZoom = Math.max(currentZoom, targetZoom);
       uniCameraRanForListingRef.current = listing.id;
       hoverCamLockUntilRef.current = Date.now() + HOVER_CAM_LOCK_MS;
       cameraRef.current?.begin("selection").run([(data) => hostMap.easeTo({
         center, zoom: nextZoom,
-        ...(mobile ? { offset: [0, -height * 0.18] as [number, number] } : {}),
-        duration: !reduceMotionRef.current && !mobile && nextZoom > currentZoom ? PIN_SELECT_ZOOM_IN_MS : duration,
+        duration: !reduceMotionRef.current && nextZoom > currentZoom ? PIN_SELECT_ZOOM_IN_MS : duration,
       }, data)]);
     }
 
@@ -1381,12 +1463,12 @@ export function ListingBrowseMap({
 
   const canToggleExpand = Boolean(onExpandedChange) && !fillContainer;
   const showLoading = !mapReady && !tokenMissing;
-  const preview = previewGroup && previewListingId ? (
+  const preview = !mobileWeb && previewGroup && previewListingId ? (
     <MapPinListingCarousel
       key={previewGroup.id}
       group={previewGroup}
       listingId={previewListingId}
-      mobile={mobileWeb}
+      mobile={false}
       onSelect={selectPreviewListing}
       onClose={dismissPreview}
       onInsetChange={setMobileCardInset}
@@ -1454,13 +1536,15 @@ export function ListingBrowseMap({
         <div
           ref={hostRef}
           className={
-            fillContainer
-              ? "studently-mapbox-map studently-mapbox-map--chrome-offset"
-              : "studently-mapbox-map"
+            mobileWeb
+              ? "studently-mapbox-map studently-mapbox-map--app"
+              : fillContainer
+                ? "studently-mapbox-map studently-mapbox-map--chrome-offset"
+                : "studently-mapbox-map"
           }
           style={{ width: "100%", height: "100%" }}
         />
-        {mobileWeb ? preview : preview && previewGroup && desktopMap && mapboxRef.current ? (
+        {preview && previewGroup && desktopMap && mapboxRef.current ? (
           <DesktopMapPinPopup
             map={desktopMap}
             gl={mapboxRef.current}
@@ -1537,13 +1621,59 @@ export function ListingBrowseMap({
           />
         ) : null}
         {fillContainer && !sheetOpen ? (
-          <View style={styles.hintOverlay} accessibilityRole="text">
+          <View
+            style={[
+              styles.hintOverlay,
+              hintBottom != null ? { bottom: hintBottom } : null,
+            ]}
+            accessibilityRole="text"
+          >
             <LText variant="caption" tone="muted">
               Tap a pin or cluster for details
             </LText>
           </View>
         ) : null}
       </Animated.View>
+
+      {mobileWeb && previewListingId ? (
+        <View style={styles.sheetOverlay} pointerEvents="box-none">
+          <ListingMapCarousel
+            listings={appCarouselListings}
+            selectedId={previewListingId}
+            onIndexChange={(id) => {
+              selectPreviewListing(id);
+              const listing = mappableRef.current.find((item) => item.id === id);
+              const map = mapRef.current;
+              const intent = cameraRef.current?.begin("selection");
+              if (!map || !intent || listing?.lat == null || listing.lng == null) return;
+              const width = map.getContainer().clientWidth;
+              const height = map.getContainer().clientHeight;
+              let zoom = PIN_SELECT_MIN_ZOOM;
+              if (universityModeRef.current) {
+                const campus = resolveNearestCampus(listing, campusesRef.current);
+                if (campus) {
+                  zoom = pinSelectZoomForCampusDistance(
+                    listing.distanceMeters ??
+                      calculateDistanceMeters(campus.lat, campus.lng, listing.lat, listing.lng),
+                  );
+                }
+              }
+              zoom = carouselPinZoom(zoom);
+              flyZoomOutPanIn(
+                map,
+                mapboxRef.current,
+                centerAboveCarousel(toLngLat(listing), zoom, width, height),
+                zoom,
+                reduceMotionRef.current,
+                intent,
+              );
+            }}
+            onDismiss={() => dismissPreview()}
+            onPressCard={(listing) => onOpenListing?.(listing)}
+            bottomInset={20}
+          />
+        </View>
+      ) : null}
 
       {!fillContainer && !sheetOpen ? (
         <View style={styles.hintBar} accessibilityRole="text">
@@ -1638,9 +1768,16 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 8,
+    bottom: 72,
     alignItems: "center",
     zIndex: 400,
+  },
+  sheetOverlay: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 450,
   },
   emptyOverlay: {
     ...StyleSheet.absoluteFill,

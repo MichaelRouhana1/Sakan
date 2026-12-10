@@ -398,6 +398,7 @@ export class ListingsRepository {
       .select({
         placeId: listingResolved.placeId,
         status: listingResolved.status,
+        hidden: listingResolved.hidden,
         hiddenReason: listingResolved.hiddenReason,
         expiresAt: listingResolved.expiresAt,
       })
@@ -407,6 +408,7 @@ export class ListingsRepository {
     if (
       !origin ||
       origin.status !== "active" ||
+      origin.hidden ||
       origin.hiddenReason ||
       (origin.expiresAt && new Date(origin.expiresAt).getTime() <= Date.now())
     ) {
@@ -415,6 +417,7 @@ export class ListingsRepository {
     const rows = await db.select(listingPublicColumns).from(listingResolved).where(and(
       eq(listingResolved.placeId, origin.placeId), ne(listingResolved.id, listingId),
       eq(listingResolved.status, "active"), ne(listingResolved.availability, "rented"),
+      eq(listingResolved.hidden, false),
       sql`${listingResolved.hiddenReason} IS NULL`, sql`${listingResolved.expiresAt} > now()`,
     )).orderBy(asc(listingResolved.monthlyRentUsd), asc(listingResolved.id));
     return this.withPhotos(rows.map(row => ({ ...row, lng: parseCoord(row.lng), lat: parseCoord(row.lat) })));
@@ -611,6 +614,7 @@ export class ListingsRepository {
     const conditions = [
       eq(listingResolved.status, "active"),
       ne(listingResolved.availability, "rented"),
+      eq(listingResolved.hidden, false),
       sql`${listingResolved.hiddenReason} IS NULL`,
       sql`${listingResolved.expiresAt} > now()`,
       ...propertyDrizzleConditions(property),
@@ -715,7 +719,7 @@ export class ListingsRepository {
           LIMIT 1
         ) d
         WHERE l.status = 'active'
-          AND l.availability <> 'rented' AND l.hidden_reason IS NULL AND l.expires_at > now()
+          AND l.availability <> 'rented' AND l.hidden = false AND l.hidden_reason IS NULL AND l.expires_at > now()
           AND l.location IS NOT NULL
           ${areaFilter}
           ${propertyFilter}
@@ -848,6 +852,7 @@ export class ListingsRepository {
     const conditions = [
       eq(listingResolved.status, "active"),
       ne(listingResolved.availability, "rented"),
+      eq(listingResolved.hidden, false),
       sql`${listingResolved.hiddenReason} IS NULL`,
       sql`${listingResolved.expiresAt} > now()`,
       isNotNull(listingResolved.location),
@@ -1207,7 +1212,7 @@ export class ListingsRepository {
       })
       .from(listingResolved)
       .where(
-        and(eq(listingResolved.status, "active"), ne(listingResolved.availability, "rented"), sql`${listingResolved.hiddenReason} IS NULL`),
+        and(eq(listingResolved.status, "active"), ne(listingResolved.availability, "rented"), eq(listingResolved.hidden, false), sql`${listingResolved.hiddenReason} IS NULL`),
       )
       .groupBy(listingResolved.area)
       .orderBy(desc(sql`count(*)`), asc(listingResolved.area))
@@ -1238,7 +1243,7 @@ export class ListingsRepository {
       LEFT JOIN institutions i ON i.id = u.institution_id
       LEFT JOIN listing_resolved l
         ON l.status = 'active'
-        AND l.availability <> 'rented' AND l.hidden_reason IS NULL AND l.expires_at > now()
+        AND l.availability <> 'rented' AND l.hidden = false AND l.hidden_reason IS NULL AND l.expires_at > now()
         AND l.location IS NOT NULL
         AND u.location IS NOT NULL
         AND ST_DWithin(l.location, u.location, ${campusHousingRadiusMeters})

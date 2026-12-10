@@ -105,6 +105,16 @@ export function ensureMapboxCss(): void {
       top: 64px;
       right: 16px;
     }
+    .studently-mapbox-map--app .mapboxgl-ctrl-top-right { display: none; }
+    .studently-app-carousel {
+      display: flex; width: 100%; overflow-x: auto; overflow-y: hidden;
+      scroll-snap-type: x mandatory; touch-action: pan-x;
+      overscroll-behavior-x: contain; scrollbar-width: none;
+    }
+    .studently-app-carousel::-webkit-scrollbar { display: none; }
+    .studently-app-carousel > .studently-app-slide {
+      flex: 0 0 auto; scroll-snap-align: start; scroll-snap-stop: always;
+    }
     .studently-pitch-toggle {
       font: 700 11px/1 "DM Sans", system-ui, sans-serif !important;
       color: var(--sk-ink) !important;

@@ -130,6 +130,8 @@ export class WebMapLayerRenderer {
   private motionQuery: MediaQueryList | null = null;
   private auraCanvas: HTMLCanvasElement | null = null;
   private auraCtx: CanvasRenderingContext2D | null = null;
+  private activePinVisible: boolean | null = null;
+  private clusterFrame = 0;
 
   constructor(private map: MapboxMap, private options: WebMapLayerOptions = {}) {
     if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
@@ -144,6 +146,8 @@ export class WebMapLayerRenderer {
     map.on("style.load", this.install);
     map.on("styleimagemissing", this.onMissingImage);
     map.on("idle", this.onIdle);
+    map.on("move", this.onMove);
+    map.on("sourcedata", this.onSourceData);
     map.on("render", this.onMapRender);
     map.on("resize", this.onMapResize);
     window.addEventListener(BRAND_PALETTE_EVENT, this.repaintPins);
@@ -226,6 +230,7 @@ export class WebMapLayerRenderer {
       this.drawAuraOverlay();
     }
     this.restoreActive();
+    this.syncClusteredActive();
   }
 
   setActiveGroup(groupId: string | null): void {
@@ -235,8 +240,41 @@ export class WebMapLayerRenderer {
     }
     this.active = groupId;
     this.restoreActive();
+    this.syncClusteredActive();
     this.drawAuraOverlay();
   }
+
+  /**
+   * The highlight source is unclustered, so a selected place would otherwise
+   * paint on top of the cluster that still contains it. Hide it until the
+   * place is its own leaf, matching the native map.
+   */
+  private syncClusteredActive = (): void => {
+    if (this.disposed || this.options.cluster === false || !this.map.getLayer(WEB_ACTIVE_LAYER)) return;
+    if (this.active && (!this.map.getSource(WEB_PIN_SOURCE) || !this.map.isSourceLoaded(WEB_PIN_SOURCE))) return;
+    const visible = this.active != null && this.activeIsLeaf(this.active);
+    if (visible === this.activePinVisible) return;
+    this.activePinVisible = visible;
+    this.map.setLayoutProperty(WEB_ACTIVE_LAYER, "visibility", visible ? "visible" : "none");
+  };
+
+  private activeIsLeaf(groupId: string): boolean {
+    return this.map.querySourceFeatures(WEB_PIN_SOURCE, {
+      filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "groupId"], groupId]],
+    }).length > 0;
+  }
+
+  private onMove = (): void => {
+    if (this.clusterFrame) return;
+    this.clusterFrame = requestAnimationFrame(() => {
+      this.clusterFrame = 0;
+      this.syncClusteredActive();
+    });
+  };
+
+  private onSourceData = (event: { sourceId?: string }): void => {
+    if (event.sourceId === WEB_PIN_SOURCE) this.syncClusteredActive();
+  };
 
   pick(point: { x: number; y: number }, padding = 0): LayerHit | null {
     if (this.disposed || !this.map.getLayer(WEB_PIN_LAYER)) return null;
@@ -663,6 +701,7 @@ export class WebMapLayerRenderer {
     }
     this.keepPinsAboveBasemap();
     this.restoreActive();
+    this.syncClusteredActive();
     this.syncPulse();
     this.drawAuraOverlay();
   };
@@ -710,7 +749,10 @@ export class WebMapLayerRenderer {
     this.map.off("style.load", this.install);
     this.map.off("styleimagemissing", this.onMissingImage);
     this.map.off("idle", this.onIdle);
+    this.map.off("move", this.onMove);
+    this.map.off("sourcedata", this.onSourceData);
     this.map.off("render", this.onMapRender);
+    if (this.clusterFrame) cancelAnimationFrame(this.clusterFrame);
     this.map.off("resize", this.onMapResize);
     window.removeEventListener(BRAND_PALETTE_EVENT, this.repaintPins);
     this.auraCanvas?.remove();

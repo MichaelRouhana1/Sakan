@@ -17,6 +17,9 @@ type WebShellChromeValue = {
   /** Freeze shell to the viewport for map split (list column scrolls). */
   lockScroll: boolean;
   setLockScroll: (value: boolean) => void;
+  /** Hide the site header. Mobile web search uses the app header instead. */
+  hideNav: boolean;
+  setHideNav: (value: boolean) => void;
 };
 
 const WebShellChromeContext = createContext<WebShellChromeValue | null>(null);
@@ -25,6 +28,7 @@ export function WebShellChromeProvider({ children }: { children: ReactNode }) {
   const [fullBleed, setFullBleedState] = useState(false);
   const [hideFooter, setHideFooterState] = useState(false);
   const [lockScroll, setLockScrollState] = useState(false);
+  const [hideNav, setHideNavState] = useState(false);
 
   const setFullBleed = useCallback((value: boolean) => {
     setFullBleedState(value);
@@ -38,6 +42,10 @@ export function WebShellChromeProvider({ children }: { children: ReactNode }) {
     setLockScrollState(value);
   }, []);
 
+  const setHideNav = useCallback((value: boolean) => {
+    setHideNavState(value);
+  }, []);
+
   const value = useMemo(
     () => ({
       fullBleed,
@@ -46,14 +54,18 @@ export function WebShellChromeProvider({ children }: { children: ReactNode }) {
       setHideFooter,
       lockScroll,
       setLockScroll,
+      hideNav,
+      setHideNav,
     }),
     [
       fullBleed,
       hideFooter,
       lockScroll,
+      hideNav,
       setFullBleed,
       setHideFooter,
       setLockScroll,
+      setHideNav,
     ],
   );
 
@@ -74,6 +86,8 @@ export function useWebShellChrome(): WebShellChromeValue {
       setHideFooter: () => undefined,
       lockScroll: false,
       setLockScroll: () => undefined,
+      hideNav: false,
+      setHideNav: () => undefined,
     };
   }
   return ctx;

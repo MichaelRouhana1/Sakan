@@ -79,7 +79,7 @@ export function ListingListRatingDisplay({
  * Positioned at absolute bottom-0 left-0 right-0 z-10 over listing image.
  */
 export function ListingGridRatingBadge({ rating, reviewCount }: Props) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   if (!Number.isFinite(rating) || reviewCount <= 0) return null;
 
@@ -94,16 +94,20 @@ export function ListingGridRatingBadge({ rating, reviewCount }: Props) {
         <SVGElement
           style={{
             position: "absolute",
-            bottom: designSize(0),
-            left: designSize(0),
+            bottom: 0,
+            left: 0,
             width: "100%",
             height: "100%",
-            fill: "#FFFFFF",
+            display: "block",
+            overflow: "visible",
           }}
           viewBox="0 0 160 26"
           preserveAspectRatio="none"
         >
-          <PathElement d="M18.0139 15.6092L0 16.6792V26H160V16.6792L141.9861 15.6092C138.134 15.3803 134.4944 13.767 131.7378 11.0665L127.5 6.91468L123.9412 3.42813C121.6982 1.23073 118.6834 0 115.5434 0H44.4566C41.3166 0 38.3018 1.23073 36.0588 3.42813L32.5 6.91468L28.2622 11.0665C25.5056 13.767 21.866 15.3803 18.0139 15.6092Z" />
+          <PathElement
+            fill="#FFFFFF"
+            d="M18.0139 15.6092L0 16.6792V26H160V16.6792L141.9861 15.6092C138.134 15.3803 134.4944 13.767 131.7378 11.0665L127.5 6.91468L123.9412 3.42813C121.6982 1.23073 118.6834 0 115.5434 0H44.4566C41.3166 0 38.3018 1.23073 36.0588 3.42813L32.5 6.91468L28.2622 11.0665C25.5056 13.767 21.866 15.3803 18.0139 15.6092Z"
+          />
         </SVGElement>
         <View style={styles.webNotchContent}>
           <Text style={styles.gridNotchStar}>★</Text>
@@ -252,11 +256,12 @@ const baseStyles = StyleSheet.create({
 
   webNotchBanner: {
     position: "absolute",
-    bottom: -9,
+    bottom: -10,
     left: 0,
     width: 126,
-    height: 24,
+    height: 26,
     zIndex: 10,
+    overflow: "visible",
   },
   webNotchContent: {
     position: "absolute",

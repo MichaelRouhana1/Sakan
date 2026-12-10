@@ -46,7 +46,7 @@ export function WebShell({ children, showNavSearch = false, showFooter }: Props)
 }
 
 function WebShellFrame({ children, showNavSearch = false, showFooter }: Props) {
-  const { fullBleed, hideFooter, lockScroll } = useWebShellChrome();
+  const { fullBleed, hideFooter, lockScroll, hideNav } = useWebShellChrome();
   const { scale, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const rootRef = useRef<View>(null);
@@ -76,7 +76,7 @@ function WebShellFrame({ children, showNavSearch = false, showFooter }: Props) {
         Platform.OS === "web" ? ({ ["--sk-desktop-scale" as string]: String(scale) } as object) : null,
       ]}
     >
-      <WebTopNav showSearch={showNavSearch} />
+      {hideNav ? null : <WebTopNav showSearch={showNavSearch} />}
       <View
         style={[
           styles.body,

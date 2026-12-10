@@ -1,7 +1,7 @@
 import { FavoriteButton } from '@/components/ui/FavoriteButton';
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
 import { FeaturedMapTag } from "@/components/listings/FeaturedMapTag";
 import {
@@ -56,22 +56,24 @@ export function ListingMapCarouselCard({ listing, width, onPress }: Props) {
       style={[styles.card, { width }]}
     >
       <View style={[styles.media, { height: width * (10 / 16) }]}>
-        {cover ? (
-          <Image
-            source={{ uri: cover }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            transition={180}
-          />
-        ) : (
-          <View style={styles.mediaFallback}>
-            <Ionicons
-              name="home-outline"
-              size={28}
-              color={Studently.color.inkFaint}
+        <View style={styles.photoClip}>
+          {cover ? (
+            <Image
+              source={{ uri: cover }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={180}
             />
-          </View>
-        )}
+          ) : (
+            <View style={styles.mediaFallback}>
+              <Ionicons
+                name="home-outline"
+                size={28}
+                color={Studently.color.inkFaint}
+              />
+            </View>
+          )}
+        </View>
 
         <FavoriteButton
           saved={isSaved}
@@ -112,17 +114,28 @@ export function ListingMapCarouselCard({ listing, width, onPress }: Props) {
 
 const styles = StyleSheet.create({
   card: {
+    position: "relative",
     backgroundColor: Studently.color.surface,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: CARD_BORDER,
     overflow: "hidden",
+    ...(Platform.OS === "web"
+      ? { transform: [{ translateZ: 0 }] }
+      : null),
   },
   media: {
     position: "relative",
+    zIndex: 2,
     width: "100%",
-    overflow: "hidden",
+    overflow: "visible",
     backgroundColor: Studently.color.primaryMist,
+  },
+  photoClip: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: "hidden",
+    borderTopLeftRadius: 15,
+    borderTopRightRadius: 15,
   },
   mediaFallback: {
     ...StyleSheet.absoluteFill,
@@ -145,10 +158,13 @@ const styles = StyleSheet.create({
     ...studentlyShadow({ y: 2, blur: 6, opacity: 0.12, elevation: 2 }),
   },
   body: {
+    zIndex: 1,
+    borderBottomLeftRadius: 15,
+    borderBottomRightRadius: 15,
     height: MAP_CAROUSEL_BODY_H,
     paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 8,
     backgroundColor: "#FFFFFF",
   },
   titleRow: {
@@ -169,11 +185,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 17,
     color: Studently.color.inkMuted,
-    marginTop: 2,
+    marginTop: 1,
   },
   divider: {
-    marginTop: 10,
-    marginBottom: 8,
+    marginTop: 6,
+    marginBottom: 4,
     borderTopWidth: 1,
     borderStyle: "dashed",
     borderColor: CARD_BORDER,

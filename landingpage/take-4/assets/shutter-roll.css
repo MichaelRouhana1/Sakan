@@ -741,9 +741,382 @@ to{opacity:1;transform:none}
   .sr-card { padding: 14px 16px; font-size: 13px; line-height: 1.5; }
   .sr-card .sr-btn { margin-top: 12px; width: 100%; }
 }
+
+/* ==========================================================================
+   Realistic iPhone 16 Pro Hardware Frame + Studently App Showcase Stage
+   ========================================================================== */
+.sr-root {
+  --phone-h: calc(var(--h) * 0.72);
+  --phone-w: calc(var(--h) * 0.348);
+}
+
+.sk-map-switch {
+  transition: opacity 220ms ease;
+}
+
+/* Side Display Typography framed symmetrically around the iPhone 16 Pro */
+.sr-w {
+  font-size: min(calc(var(--u) * 10.6), calc((50vw - var(--phone-w) / 2 - var(--u) * 5.2) / 3.85));
+  text-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+}
+.sr-root[data-nav="light"] .sr-links {
+  background: rgba(20, 21, 25, 0.88);
+  border-color: rgba(20, 21, 25, 0.14);
+}
+.sr-root[data-nav="light"] .sr-w {
+  text-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+}
+.sr-wl { right: calc(50% + var(--phone-w) / 2 + var(--u) * 3.4); }
+.sr-wr { left: calc(50% + var(--phone-w) / 2 + var(--u) * 3.4); }
+
+.sr-note, .sr-rule {
+  font-family: var(--sk-font-ui);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.sr-note.sr-is, .sr-films[data-on="1"] .sr-rule { opacity: 0.9; }
+
+/* Brushed Black Titanium iPhone 16 Pro Chassis */
+.sr-phone.sk-iphone {
+  position: absolute;
+  left: 50%;
+  top: 49%;
+  height: var(--phone-h);
+  width: var(--phone-w);
+  transform: translate(-50%, -50%);
+  padding: calc(var(--phone-h) * 0.0155);
+  border-radius: calc(var(--phone-h) * 0.082);
+  background: linear-gradient(
+    145deg,
+    #484a50 0%,
+    #25272c 18%,
+    #131418 48%,
+    #202227 78%,
+    #414349 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+    inset 0 0 0 2.5px rgba(8, 9, 12, 0.94),
+    0 0 0 1px rgba(0, 0, 0, 0.6),
+    0 42px 84px -20px rgba(0, 0, 0, 0.62),
+    0 16px 32px -10px rgba(0, 0, 0, 0.36);
+  opacity: 0;
+  --shot: 0;
+}
+.sr-root[data-nav="light"] .sr-phone.sk-iphone {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    inset 0 0 0 2.5px rgba(8, 9, 12, 0.94),
+    0 0 0 1px rgba(15, 23, 42, 0.24),
+    0 36px 72px -18px rgba(15, 23, 42, 0.34),
+    0 12px 24px -8px rgba(15, 23, 42, 0.18);
+}
+
+/* Machined Titanium Side Hardware Buttons */
+.sk-hw-btn {
+  position: absolute;
+  width: 3px;
+  pointer-events: none;
+  background: linear-gradient(180deg, #52545b 0%, #26282e 50%, #3d3f46 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+.sk-hw-action {
+  left: -3px;
+  top: 15.8%;
+  height: 3.3%;
+  border-radius: 2px 0 0 2px;
+}
+.sk-hw-vol-up {
+  left: -3px;
+  top: 22.2%;
+  height: 6.4%;
+  border-radius: 2px 0 0 2px;
+}
+.sk-hw-vol-dn {
+  left: -3px;
+  top: 30.2%;
+  height: 6.4%;
+  border-radius: 2px 0 0 2px;
+}
+.sk-hw-power {
+  right: -3px;
+  top: 25.5%;
+  height: 9.8%;
+  border-radius: 0 2px 2px 0;
+}
+
+/* Subtle Antenna Band Lines */
+.sk-antenna {
+  position: absolute;
+  width: calc(var(--phone-h) * 0.0155);
+  height: 2px;
+  background: rgba(255, 255, 255, 0.13);
+  pointer-events: none;
+}
+.sk-ant-tl { left: 0; top: 9.5%; }
+.sk-ant-tr { right: 0; top: 9.5%; }
+.sk-ant-bl { left: 0; bottom: 9.5%; }
+.sk-ant-br { right: 0; bottom: 9.5%; }
+
+/* Full-Bleed Edge-to-Edge OLED Screen */
+.sr-screen.sk-iphone-screen {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  display: block;
+  border-radius: calc(var(--phone-h) * 0.066);
+  overflow: hidden;
+  background: #0a0a0c;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* Authentic Dynamic Island + Sapphire Optic Lens */
+.sr-notch.sk-dynamic-island {
+  position: absolute;
+  left: 50%;
+  top: 1.45%;
+  width: 28.5%;
+  height: 3.1%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #050507;
+  box-shadow: inset 0 0 0 0.75px rgba(255, 255, 255, 0.06);
+  z-index: 6;
+  pointer-events: none;
+}
+.sk-island-lens {
+  position: absolute;
+  right: 11%;
+  top: 50%;
+  width: 11.5%;
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #2b3b5e 0%, #0d1220 52%, #020305 100%);
+  box-shadow: inset 0 0 0 0.75px rgba(255, 255, 255, 0.12);
+}
+
+/* iOS Status Bar (shown only on web-captured chapters 1-3; hidden on native iOS chapter 0) */
+.sk-ios-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6.2%;
+  padding: 0 7.2%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 5;
+  color: #141519;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--sk-font-ui);
+  font-size: calc(var(--phone-h) * 0.019);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  opacity: 0;
+  transition: opacity 260ms ease;
+  pointer-events: none;
+}
+.sk-iphone[data-native-bar="false"] .sk-ios-bar {
+  opacity: var(--shot);
+}
+.sk-ios-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--phone-h) * 0.007);
+}
+.sk-ios-sig {
+  width: calc(var(--phone-h) * 0.021);
+  height: calc(var(--phone-h) * 0.014);
+  display: block;
+}
+.sk-ios-wifi {
+  width: calc(var(--phone-h) * 0.019);
+  height: calc(var(--phone-h) * 0.014);
+  display: block;
+}
+.sk-ios-batt {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(var(--phone-h) * 0.032);
+  height: calc(var(--phone-h) * 0.0165);
+  padding: 0 3px;
+  border-radius: 3.5px;
+  background: rgba(20, 21, 25, 0.16);
+  color: #141519;
+  font-size: calc(var(--phone-h) * 0.0125);
+  font-weight: 700;
+  line-height: 1;
+}
+.sk-ios-batt::after {
+  content: "";
+  position: absolute;
+  right: -2.2px;
+  top: 50%;
+  width: 1.6px;
+  height: 38%;
+  transform: translateY(-50%);
+  border-radius: 0 1px 1px 0;
+  background: rgba(20, 21, 25, 0.35);
+}
+
+/* Exact Hero Photo Anchor for Seamless Map-Pin-to-iPhone Fold */
+.sr-shot.sk-hero-anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 43.2%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Native iOS & Retina App Screens */
+.sr-frames.sk-app-frames {
+  position: absolute;
+  inset: 0;
+  opacity: var(--shot);
+  z-index: 3;
+  background: #ffffff;
+}
+.sk-app-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateY(10px) scale(1.015);
+  transition: opacity 420ms ease, transform 560ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  background: #ffffff;
+}
+.sk-app-slide.sr-is {
+  opacity: 1;
+  transform: none;
+}
+.sk-app-slide img {
+  position: static;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  transform: none;
+  transition: none;
+  display: block;
+}
+.sk-slide--native img {
+  object-fit: cover;
+  object-position: 50% 0%;
+}
+.sk-slide--web {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6.2%;
+  padding-bottom: 1.8%;
+  background: #ffffff;
+}
+.sk-slide--web img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 50%;
+}
+
+/* Subtle Realistic Screen Glass Reflection & Home Indicator */
+.sk-phone-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(
+    122deg,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(255, 255, 255, 0.02) 22%,
+    rgba(255, 255, 255, 0) 42%
+  );
+}
+.sk-home-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 1.15%;
+  width: 34%;
+  height: 3.5px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.34);
+  z-index: 6;
+  pointer-events: none;
+}
+
+/* Bottom Chapter Switcher Pill (high contrast on both dark & paper chapters) */
+.sr-picker {
+  font-family: var(--sk-font-ui);
+  background: rgba(20, 21, 25, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.36);
+}
+.sr-root[data-nav="light"] .sr-picker {
+  background: rgba(20, 21, 25, 0.88);
+  border-color: rgba(20, 21, 25, 0.14);
+  color: #f9fafb;
+}
+.sr-picker span {
+  color: rgba(249, 250, 251, 0.88);
+  min-width: 13.5em;
+}
+.sr-picker b {
+  color: #ffffff;
+}
+.sr-picker button {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+.sr-picker button:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+/* Clean fold alignment for #sr-bleed image into iPhone hero slot */
+.sr-bleed img {
+  object-position: 50% 50%;
+}
+
+@media (max-width: 767px) {
+  .sr-root {
+    --phone-h: calc(var(--h) * 0.56);
+    --phone-w: calc(var(--h) * 0.271);
+  }
+  .sr-phone.sk-iphone {
+    top: 49%;
+  }
+  .sr-wl, .sr-wr {
+    left: 50%;
+    right: auto;
+    font-size: 13.5vw;
+  }
+  .sr-wl {
+    top: calc(49% - var(--phone-h) / 2 - 9vw);
+    transform: translate(-50%, -140%);
+  }
+  .sr-wr {
+    top: calc(49% + var(--phone-h) / 2 + 9vw);
+    transform: translate(-50%, 40%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sr-root .sk-pin-wrap, .sr-root .sk-target-slot, .sr-root .sk-feat-ring {
     animation: none !important;
     opacity: 1 !important;
+  }
+  .sr-root .sk-app-slide {
+    transition: none !important;
+    transform: none !important;
   }
 }
