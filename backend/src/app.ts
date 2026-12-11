@@ -108,7 +108,7 @@ export function createApp() {
         callback(null, false);
       },
       methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Authorization", "Content-Type", "x-admin-key"],
+      allowedHeaders: ["Authorization", "Content-Type", "Cache-Control", "x-admin-key"],
       credentials: false,
       maxAge: 600,
     }),
