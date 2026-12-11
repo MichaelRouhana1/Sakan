@@ -33,7 +33,11 @@ import { Studently } from "@/constants/theme";
 import { MOBILE_FOOTER_CLEARANCE, MOBILE_FOOTER_MAX_WIDTH } from "@/constants/mobileNavConfig";
 import { LText } from "@/components/lister/Typography";
 import { SearchAutocomplete } from "@/components/search/SearchAutocomplete";
-import { CAMPUS_CATALOG } from "@/constants/campusCatalogStats";
+import {
+  CAMPUS_CATALOG,
+  LOCATION_COVERAGE,
+  formatFloorPlus,
+} from "@/constants/campusCatalogStats";
 import { browseSearchParams, type BrowseDestination } from "@/lib/browseSearchUrl";
 import { searchDestination } from '@/features/search/selection';
 import { useUniversities } from "@/features/universities/useUniversities";
@@ -424,7 +428,9 @@ export default function RenterNewHomeScreen() {
           
           <View style={styles.statColumn}>
             <Ionicons name="map-outline" size={24} color={Studently.color.primary} />
-            <Text style={styles.statColValue}>{CAMPUS_CATALOG.areas}</Text>
+            <Text style={styles.statColValue}>
+              {formatFloorPlus(LOCATION_COVERAGE.selectableLocations)}
+            </Text>
             <Text style={styles.statColLabel}>Areas</Text>
           </View>
           
@@ -444,7 +450,7 @@ export default function RenterNewHomeScreen() {
             <LText variant="body" tone="muted" style={styles.sectionSub}>
               Browse student housing near {CAMPUS_CATALOG.campuses} campuses
               {" "}at {CAMPUS_CATALOG.universities} universities, in{" "}
-              {CAMPUS_CATALOG.areas} areas.
+              {CAMPUS_CATALOG.campusTowns} towns.
             </LText>
           </View>
 

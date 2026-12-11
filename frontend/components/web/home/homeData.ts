@@ -6,6 +6,8 @@ import type { Ionicons } from "@expo/vector-icons";
 import {
   ACADEMIC_CATALOG,
   CAMPUS_CATALOG,
+  LOCATION_COVERAGE,
+  formatFloorPlus,
 } from "@/constants/campusCatalogStats";
 
 export const SEARCH_HINTS = ["Area", "University", "Landmark"] as const;
@@ -62,7 +64,7 @@ export type HomeTickerItem = {
 export const CAMPUS_TICKER: HomeTickerItem[] = [
   {
     id: "launch",
-    label: "COMING SOON! 4 MONTHS FOR LAUNCH",
+    label: "COMING SOON! 1 MONTH TO LAUNCH",
     icon: "rocket-outline",
     selected: true,
   },
@@ -78,7 +80,7 @@ export const CAMPUS_TICKER: HomeTickerItem[] = [
   },
   {
     id: "areas",
-    label: `${CAMPUS_CATALOG.areas} areas`,
+    label: `${formatFloorPlus(LOCATION_COVERAGE.selectableLocations)} areas`,
     icon: "map-outline",
   },
   {
@@ -153,8 +155,8 @@ export const STATS: HomeStat[] = [
   },
   {
     id: "areas",
-    value: `${CAMPUS_CATALOG.areas} areas`,
-    body: "Towns those campuses sit in — Beirut, Tripoli, Saida, Tyre, Zahlé, and the coast.",
+    value: `${formatFloorPlus(LOCATION_COVERAGE.selectableLocations)} towns & areas`,
+    body: `All ${LOCATION_COVERAGE.districts} districts — Hamra, Jounieh, Tripoli and Saida.`,
     icon: "map-outline",
   },
   {

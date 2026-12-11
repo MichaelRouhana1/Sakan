@@ -790,7 +790,7 @@ function HomePageContent() {
         <View style={[styles.section, { paddingHorizontal: padX }]}>
           <SectionHeader
             title="Popular across Lebanon"
-            subtitle={`${CAMPUS_CATALOG.campuses} campuses at ${CAMPUS_CATALOG.universities} private universities, in ${CAMPUS_CATALOG.areas} areas.`}
+            subtitle={`${CAMPUS_CATALOG.campuses} campuses at ${CAMPUS_CATALOG.universities} private universities, in ${CAMPUS_CATALOG.campusTowns} towns.`}
           />
           <View style={styles.countryTabs}>
             {HOME_DISCOVER_TABS.map((tab) => {
@@ -1106,7 +1106,7 @@ function HomePageContent() {
             <Text style={styles.bannerBody}>
               {CAMPUS_CATALOG.campuses} campuses at{" "}
               {CAMPUS_CATALOG.universities} private universities, in{" "}
-              {CAMPUS_CATALOG.areas} areas. Sort by walk to the gate.
+              {CAMPUS_CATALOG.campusTowns} towns. Sort by walk to the gate.
             </Text>
             <View style={styles.bannerBtn}>
               <Text style={styles.bannerBtnText}>Start browsing</Text>
