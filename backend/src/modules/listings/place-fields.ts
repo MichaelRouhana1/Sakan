@@ -14,21 +14,21 @@ export const sharedFields = {
 export const locationFields = {area:'area', landmark:'landmark', addressLine:'address_line', buildingName:'building_name', primaryCampusId:'primary_campus_id'} as const;
 type SharedInput = Pick<CreateListingInput, keyof typeof sharedFields>;
 export function normalizedShared(input: SharedInput) {
- const powerSources = input.powerSources?.length
+ const powerSources: NonNullable<SharedInput['powerSources']> = input.powerSources?.length
   ? input.powerSources
   : input.electricity === 'scheduled_cuts' ? ['state_power']
   : input.electricity === 'solar' ? ['solar']
   : input.electricity === 'generator_24_7' ? ['generator']
   : [];
- const powerHours = input.powerHours ?? (input.electricity === 'scheduled_cuts' ? 'scheduled_cuts' : input.electricity ? 'always' : null);
- const electricity = powerSources.length && powerHours
+ const powerHours: NonNullable<SharedInput['powerHours']> | null = input.powerHours ?? (input.electricity === 'scheduled_cuts' ? 'scheduled_cuts' : input.electricity ? 'always' : null);
+ const electricity: SharedInput['electricity'] = powerSources.length && powerHours
   ? (powerHours === 'scheduled_cuts' ? 'scheduled_cuts' : powerSources.includes('solar') && !powerSources.includes('generator') ? 'solar' : 'generator_24_7')
   : input.electricity;
  const windows = electricity === 'scheduled_cuts' ? resolveCutWindows(input) : [];
- const waterSources = input.waterSources?.length
+ const waterSources: NonNullable<SharedInput['waterSources']> = input.waterSources?.length
   ? input.waterSources
   : input.water === 'tank_delivery' ? ['tank_delivery'] : ['state_water'];
- const water = waterSources.length === 1 && waterSources[0] === 'tank_delivery' ? 'tank_delivery' : 'state_well_24_7';
+ const water: SharedInput['water'] = waterSources.length === 1 && waterSources[0] === 'tank_delivery' ? 'tank_delivery' : 'state_well_24_7';
  return {...input, electricity, powerSources, powerHours, hasSolar: powerSources.length ? powerSources.includes('solar') : input.hasSolar, water, waterSources, hotWater: input.hotWater ?? null, electricityCutWindows:windows, electricityCutsStart:windows[0]?.start ?? null,
   electricityCutsEnd:windows[0]?.end ?? null, electricityHoursOn:hoursWithPowerFromWindows(windows)};
 }
