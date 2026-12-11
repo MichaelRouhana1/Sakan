@@ -177,4 +177,23 @@ export const CURATED_URBAN_NEIGHBORHOODS = [
   { slug: "sarba", nameEn: "Sarba", nameAr: "صربا", cityId: "city:jounieh", districtPcode: "LB35", lat: 33.9756, lng: 35.6258, aliases: ["Jounieh Sarba", "صربا جونيه"] },
   { slug: "haret-sakhr", nameEn: "Haret Sakhr", nameAr: "حارة صخر", cityId: "city:jounieh", districtPcode: "LB35", lat: 33.9866, lng: 35.6431, aliases: ["Haret Sakher", "حارة صخر جونيه"] },
   { slug: "el-mina", nameEn: "El Mina", nameAr: "المينا", cityId: "city:tripoli", districtPcode: "LB56", lat: 34.4488, lng: 35.8142, aliases: ["Mina Tripoli", "Al Mina", "ميناء طرابلس"] },
+  // Matn Greater Beirut neighborhoods (coordinates verified via OpenStreetMap: node/4862871466 & way/301095735)
+  { slug: "rawda", nameEn: "Rawda", nameAr: "الروضة", cityId: null, districtPcode: "LB36", lat: 33.88027, lng: 35.55657, aliases: ["Rawda", "Rawdah", "Raouda", "Er Raouda", "Al Rawda", "الروضة"] },
+  { slug: "new-rawda", nameEn: "New Rawda", nameAr: "نيو روضة", cityId: null, districtPcode: "LB36", lat: 33.87509, lng: 35.56081, aliases: ["New Rawda", "Nouvelle Raouda", "Nouvelle Rawda", "New Rawdah", "نيو روضة"] },
 ];
+
+/**
+ * Everyday English aliases attached to existing COD-AB ADM3 localities (no new rows created).
+ * Imported with source='curated' in import-gazetteer.mjs so they survive every re-import.
+ */
+export const CODAB_LOCALITY_CURATED_ALIASES = {
+  "loc:deir-mar-roukoz": ["Mar Roukoz"],
+  "loc:baouchriyeh": ["Bouchrieh", "Bauchrieh"],
+  "loc:mansouriyet-el-matn": ["Mansourieh"],
+  "loc:aain-saadeh": ["Ain Saadeh"],
+  "loc:naqqach": ["Naccache"],
+  "loc:laylakeh": ["Laylaki"],
+  "loc:zouk-mkayel": ["Zouk Mikael"],
+  "loc:jounie-ghadir": ["Ghadir"],
+  "loc:sahel-aalma": ["Sahel Alma"],
+};

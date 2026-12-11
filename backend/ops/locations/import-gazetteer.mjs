@@ -4,6 +4,7 @@ import path from "node:path";
 import postgres from "postgres";
 import {
   CODAB_ADM3_DISPLAY_OVERRIDES,
+  CODAB_LOCALITY_CURATED_ALIASES,
   CODAB_PCODE_TO_LEGACY_AREA,
   CURATED_URBAN_NEIGHBORHOODS,
   DISTRICT_DISPLAY,
@@ -708,9 +709,10 @@ async function main() {
       }
 
       // 8. Ensure all curated legacy spelling/Arabizi aliases (Achrafieh/Ashrafieh/2ashrafieh/الأشرفية, 7amra, etc.)
-      // plus Tripoli Zahrieh spellings on canonical `loc:trablous-ez-zahrieh` even before OSM seed runs.
+      // plus everyday English aliases on existing COD-AB localities (survives re-imports).
       for (const [locationId, aliases] of Object.entries({
         ...LEGACY_CURATED_ALIASES,
+        ...CODAB_LOCALITY_CURATED_ALIASES,
         "loc:trablous-ez-zahrieh": ["Zahrieh", "El Zahrieh", "Az Zahrieh", "الزهرية", "الزاهرية"],
       })) {
         for (const alias of aliases) {
