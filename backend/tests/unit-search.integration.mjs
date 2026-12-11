@@ -203,7 +203,7 @@ try {
     assert.equal((await search({pageSize:'1'})).data[0].id,units[0].id);
     process.env.PROMOTION_PLACEMENT_ENABLED = 'true';
   });
-  await check('hidden, rented, expired, archived, unconfirmed and zero-bed units are excluded everywhere', async () => {
+  await check('hidden, rented, expired, archived and unconfirmed units are excluded while full shared rooms stay visible (0047)', async () => {
     await client`UPDATE listings SET hidden=true WHERE id=${units[1].id}`;
     await client`UPDATE listings SET availability='rented' WHERE id=${units[2].id}`;
     await client`UPDATE listings SET expires_at=now()-interval '1 hour' WHERE id=${units[3].id}`;
@@ -213,11 +213,12 @@ try {
     for (const q of [{}, {campusId:campus.id}, {lat:'33.89',lng:'35.48',radiusKm:'20'}, {matcher:JSON.stringify({version:1,wifi:{value:true,importance:'prefer'}})}]) {
       const r = await search({...q,view:'map'});
       const found = new Set([...ids(r.data),...ids(r.featured)]);
-      units.slice(1,8).forEach(l => assert.ok(!found.has(l.id)));
+      units.slice(1,7).forEach(l => assert.ok(!found.has(l.id)));
+      assert.ok(found.has(units[7].id), 'full shared room (beds_available=0) stays visible after migration 0047');
     }
     assert.deepEqual(await listingsService.listNearby(units[0].id),[]);
     const suggestions = await searchService.suggest('Hamra');
-    assert.ok(suggestions.results.filter(l=>l.type==='place').every(l => !units.slice(5,8).some(u=>u.place_id===l.id)));
+    assert.ok(suggestions.results.filter(l=>l.type==='place').every(l => !units.slice(5,7).some(u=>u.place_id===l.id)));
   });
   await check('HTTP validates pagination/matcher and returns server metadata', async () => {
     const { default:express } = await import('express');

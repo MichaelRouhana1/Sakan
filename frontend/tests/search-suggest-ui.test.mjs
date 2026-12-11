@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import path from 'node:path';
 import { build } from '../../backend/node_modules/esbuild/lib/main.js';
 import { chromium,expect } from '@playwright/test';
+import { REANIMATED_STUB_SOURCE } from './reanimated-test-stub.mjs';
 
 test('suggest caller debounces, gates, guards in-flight results and selects typed destinations',{timeout:60000},async()=>{
   const frontend=path.resolve(import.meta.dirname,'..');
@@ -19,8 +20,8 @@ test('suggest caller debounces, gates, guards in-flight results and selects type
     resolveExtensions:['.web.tsx','.web.ts','.web.js','.tsx','.ts','.jsx','.js','.json'],
     define:{'process.env.NODE_ENV':'"test"',__DEV__:'false'},alias:{'react-native':'react-native-web'},
     plugins:[{name:'boundaries',setup(b){
-      b.onResolve({filter:/^(@\/lib\/api|@expo\/vector-icons)$/},args=>({path:args.path,namespace:'stub'}));
-      b.onLoad({filter:/.*/,namespace:'stub'},args=>({resolveDir:frontend,loader:'tsx',contents:args.path.includes('api')?
+      b.onResolve({filter:/^(@\/lib\/api|@expo\/vector-icons|react-native-reanimated)$/},args=>({path:args.path,namespace:'stub'}));
+      b.onLoad({filter:/.*/,namespace:'stub'},args=>({resolveDir:frontend,loader:'tsx',contents:args.path==='react-native-reanimated'?REANIMATED_STUB_SOURCE:args.path.includes('api')?
         // Deliberately ignore AbortSignal: the response guard must also protect older transports.
         `export const API_BASE_URL='http://127.0.0.1:3006';export const api={get:async(url,{params})=>({data:await(await fetch(url+'?'+new URLSearchParams(params))).json()})};`:
         `import React from 'react';export const Ionicons=()=>null;`}));

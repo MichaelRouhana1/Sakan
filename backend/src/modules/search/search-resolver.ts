@@ -288,6 +288,7 @@ export class SearchResolver {
     inputs: string[],
     container?: ResolvedLocation | string,
   ): Promise<{ canonicalAreas: string[]; locations: ResolvedLocation[] }> {
+    if (!inputs.length) return { canonicalAreas: [], locations: [] };
     const containerLoc =
       typeof container === 'string'
         ? ((await this.resolveById(container)) ?? undefined)
@@ -307,7 +308,9 @@ export class SearchResolver {
           l.lat, l.lng,
           ARRAY[l.canonical_area] AS "canonicalAreas"
         FROM search_locations l
+        LEFT JOIN search_locations parent ON parent.id = l.parent_city_id
         WHERE l.active AND l.selectable AND l.canonical_area IS NOT NULL
+          AND (l.kind <> 'area' OR l.parent_city_id IS NULL OR parent.active)
           AND lower(l.canonical_area) IN (${sql.join(inputs.map(i => sql`${i.trim().toLowerCase()}`), sql`,`)})
       `,
     );

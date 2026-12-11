@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { exposeCurrentRuntimeView } from './current-runtime-view.mjs';
+import { applyRemainingMigrations } from './search-runtime.mjs';
 import { seedSearchCatalog } from '../dist/db/seeds/seed-search-catalog.js';
 import { searchLocationSeeds, searchAreaSeeds, campusNamesAr, institutionNamesAr } from '../dist/db/seeds/search-catalog.js';
 import { institutionSeeds } from '../dist/db/seeds/universities.js';
@@ -45,12 +46,11 @@ async function bootstrap() {
       await client`INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES (${entry.tag},${entry.when})`;
     }
     await exposeCurrentRuntimeView(client);
+    await applyRemainingMigrations(client);
     const migration=await readFile(new URL('../drizzle/0041_search_catalog.sql',import.meta.url),'utf8');
-    for(const part of migration.split('--> statement-breakpoint')) await client.unsafe(part);
-    const imagesMigration=await readFile(new URL('../drizzle/0043_search_location_images.sql',import.meta.url),'utf8');
-    for(const part of imagesMigration.split('--> statement-breakpoint'))await client.unsafe(part);
     const osmMigration=await readFile(new URL('../drizzle/0044_search_osm_streets.sql',import.meta.url),'utf8');
-    for(const part of osmMigration.split('--> statement-breakpoint'))await client.unsafe(part);
+    const gazetteerMigration=await readFile(new URL('../drizzle/0048_lebanon_locations_gazetteer.sql',import.meta.url),'utf8');
+    const mergeHoodsMigration=await readFile(new URL('../drizzle/0049_merge_duplicate_osm_hoods.sql',import.meta.url),'utf8');
     for(const inst of institutionSeeds) {
       const [parent]=await client`INSERT INTO institutions(name,short_name,slug) VALUES (${inst.name},${inst.shortName},${inst.slug}) RETURNING id`;
       for(const campus of inst.campuses) await client`INSERT INTO universities(institution_id,name,slug,city,is_main,location)
@@ -61,10 +61,10 @@ async function bootstrap() {
       VALUES (${owner.id},'Hamra','Bliss House','solar','state_well_24_7') RETURNING id`;
     const executor=drizzle(client), resolver=new SearchResolver(executor);
     const seeded=await executor.transaction(tx=>seedSearchCatalog(tx));
-    return {owner,place,executor,resolver,seeded,migration,osmMigration};
+    return {owner,place,executor,resolver,seeded,migration,osmMigration,gazetteerMigration,mergeHoodsMigration};
   } catch(error) { await cleanup(); throw error; }
 }
-const {owner,place,executor,resolver,seeded,migration,osmMigration}=await bootstrap();
+const {owner,place,executor,resolver,seeded,migration,osmMigration,gazetteerMigration,mergeHoodsMigration}=await bootstrap();
 
 test('all existing areas, institutions and campuses have curated bilingual records',async()=>{
   assert.deepEqual(new Set(searchLocationSeeds.filter(r=>r.kind==='area').map(r=>r.canonicalArea)),new Set(LEBANON_AREAS));
@@ -222,7 +222,11 @@ test('inactive locations and cities do not resolve, and input is bounded/paramet
 test('additive migration can be reapplied without changing rows or curated aliases',async()=>{
   const snapshot=async()=>JSON.stringify(await client`SELECT id,target_key,alias,normalized,source FROM search_aliases ORDER BY id`);
   const before=await snapshot();
-  for(const body of [migration,osmMigration]) for(const part of body.split('--> statement-breakpoint')) await client.unsafe(part);
+  // 0049 attaches a WHEN (NEW.kind='hood') trigger that blocks 0048's ALTER COLUMN kind TYPE; drop it before reapplying 0041->0044->0048->0049.
+  await client.unsafe('DROP TRIGGER IF EXISTS search_locations_osm_hood_redirect_trg ON search_locations');
+  for(const body of [migration,osmMigration,gazetteerMigration,mergeHoodsMigration]) for(const part of body.split('--> statement-breakpoint')) await client.unsafe(part);
+  const [trg]=await client`SELECT 1 FROM pg_trigger WHERE tgname='search_locations_osm_hood_redirect_trg' AND NOT tgisinternal`;
+  assert.ok(trg);
   assert.equal(await snapshot(),before);
   assert.deepEqual((await resolver.resolveAreaFilters(['7amra'])).canonicalAreas,['Hamra']);
 });

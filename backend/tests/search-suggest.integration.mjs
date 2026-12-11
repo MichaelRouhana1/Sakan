@@ -10,6 +10,7 @@ import { exposeCurrentRuntimeView } from './current-runtime-view.mjs';
 import { exposeSearchRuntime } from './search-runtime.mjs';
 import { institutionSeeds } from '../dist/db/seeds/universities.js';
 import { seedSearchCatalog } from '../dist/db/seeds/seed-search-catalog.js';
+import { CURATED_URBAN_NEIGHBORHOODS, CODAB_LOCALITY_CURATED_ALIASES } from '../ops/locations/curated-neighborhoods.mjs';
 
 const target=new URL(process.env.DATABASE_URL);
 if(!['localhost','127.0.0.1','[::1]'].includes(target.hostname)) throw new Error('Loopback required');
@@ -52,14 +53,15 @@ try {
   await client`INSERT INTO listings(poster_id,place_id,unit_type,gender_rule,space_type,property_type,status,availability,monthly_rent_usd,title,expires_at)
     SELECT poster_id,place_id,unit_type,gender_rule,space_type,property_type,status,availability,monthly_rent_usd,'Second unit',expires_at FROM listings WHERE id=${hamra.unitId}`;
   const unavailable=[];
-  for(const reason of ['rented','expired','archived','hidden','place-hidden','unconfirmed','zero-bed']) {
+  // Migration 0047 keeps full shared rooms (beds_available=0) visible; unconfirmed shared rooms remain hidden.
+  for(const reason of ['rented','expired','archived','hidden','place-hidden','unconfirmed']) {
     const p=await fixture('Hamra','Private '+reason);
     if(reason==='rented') await client`UPDATE listings SET availability='rented' WHERE id=${p.unitId}`;
     if(reason==='expired') await client`UPDATE listings SET expires_at=now()-interval '1 day' WHERE id=${p.unitId}`;
     if(reason==='archived') await client`UPDATE listings SET status='archived' WHERE id=${p.unitId}`;
     if(reason==='hidden') await client`UPDATE listings SET hidden=true WHERE id=${p.unitId}`;
     if(reason==='place-hidden') await client`UPDATE places SET hidden=true WHERE id=${p.id}`;
-    if(['unconfirmed','zero-bed'].includes(reason)) await client`UPDATE listings SET unit_type='shared_bed',space_type='shared_room',beds=2,beds_total=2,beds_available=${reason==='zero-bed'?0:null},inventory_needs_confirmation=${reason==='unconfirmed'} WHERE id=${p.unitId}`;
+    if(reason==='unconfirmed') await client`UPDATE listings SET unit_type='shared_bed',space_type='shared_room',beds=2,beds_total=2,beds_available=null,inventory_needs_confirmation=true WHERE id=${p.unitId}`;
     unavailable.push(p);
   }
   const {searchService}=await import('../dist/modules/search/search.service.js');
@@ -256,6 +258,55 @@ try {
     assert.equal((await http('DELETE')).status,204);
     assert.deepEqual(await searchRecentsService.list(owner.id),[]);
     assert.equal((await searchRecentsService.list(other.id)).length,1);
+  });
+  await check('curated Matn neighborhoods and aliases rank Rawda, New Rawda and Mar Roukoz #1',async()=>{
+    await client`INSERT INTO search_locations(id,kind,slug,name_en,name_ar,district_en,district_ar,governorate_en,governorate_ar,pcode,source,selectable)
+      VALUES ('gov:mount-lebanon','governorate','mount-lebanon','Mount Lebanon','جبل لبنان','Mount Lebanon','جبل لبنان','Mount Lebanon','جبل لبنان','LB5','cod_ab',false)
+      ON CONFLICT(id) DO NOTHING`;
+    await client`INSERT INTO search_locations(id,kind,slug,name_en,name_ar,district_en,district_ar,governorate_en,governorate_ar,parent_id,governorate_id,pcode,source,selectable)
+      VALUES ('dist:matn','district','matn','Matn','المتن','Matn','المتن','Mount Lebanon','جبل لبنان','gov:mount-lebanon','gov:mount-lebanon','LB36','cod_ab',false)
+      ON CONFLICT(id) DO NOTHING`;
+    await client`INSERT INTO search_locations(id,kind,slug,name_en,name_ar,district_en,district_ar,governorate_en,governorate_ar,parent_id,district_id,governorate_id,canonical_area,lat,lng,center,radius_m,source,selectable)
+      VALUES
+        ('loc:deir-mar-roukoz','locality','deir-mar-roukoz','Deir mar Roukoz','دير مار روكز','Matn','المتن','Mount Lebanon','جبل لبنان','dist:matn','dist:matn','gov:mount-lebanon','Deir mar Roukoz',33.8686,35.5653,ST_SetSRID(ST_MakePoint(35.5653,33.8686),4326)::geography,800,'cod_ab',true),
+        ('loc:raouda-aadoua','locality','raouda-aadoua','Raouda-Aadoua','الروضة - عدوة','Akkar','عكار','Akkar','عكار',NULL,NULL,NULL,'Raouda-Aadoua',34.51,36.02,ST_SetSRID(ST_MakePoint(36.02,34.51),4326)::geography,800,'cod_ab',true)
+      ON CONFLICT(id) DO NOTHING`;
+    const rawdaDefs = CURATED_URBAN_NEIGHBORHOODS.filter(n => n.slug === 'rawda' || n.slug === 'new-rawda');
+    assert.deepEqual(rawdaDefs.map(n => n.slug).sort(), ['new-rawda', 'rawda']);
+    for (const nbhd of rawdaDefs) {
+      const id = `nbhd:${nbhd.slug}`;
+      const radiusM = nbhd.cityId === 'city:beirut' ? 400 : 800;
+      assert.equal(nbhd.districtPcode, 'LB36');
+      assert.equal(radiusM, 800);
+      await client`INSERT INTO search_locations(id,kind,slug,name_en,name_ar,district_en,district_ar,governorate_en,governorate_ar,parent_id,district_id,governorate_id,canonical_area,lat,lng,center,radius_m,source,selectable)
+        VALUES (${id},'neighborhood',${nbhd.slug},${nbhd.nameEn},${nbhd.nameAr},'Matn','المتن','Mount Lebanon','جبل لبنان','dist:matn','dist:matn','gov:mount-lebanon',${nbhd.nameEn},${nbhd.lat},${nbhd.lng},ST_SetSRID(ST_MakePoint(${nbhd.lng},${nbhd.lat}),4326)::geography,${radiusM},'manual',true)
+        ON CONFLICT(id) DO NOTHING`;
+      for (const alias of nbhd.aliases ?? []) {
+        const lang = /[\u0600-\u06ff]/.test(alias) ? 'ar' : 'en';
+        await client`INSERT INTO search_aliases(location_id,alias,normalized,language,source)
+          VALUES (${id},${alias},'',${lang},'curated') ON CONFLICT DO NOTHING`;
+      }
+    }
+    const marRoukozAliases = CODAB_LOCALITY_CURATED_ALIASES['loc:deir-mar-roukoz'] ?? [];
+    assert.ok(marRoukozAliases.includes('Mar Roukoz'), 'CODAB_LOCALITY_CURATED_ALIASES must map loc:deir-mar-roukoz -> Mar Roukoz');
+    for (const alias of marRoukozAliases) {
+      const lang = /[\u0600-\u06ff]/.test(alias) ? 'ar' : 'en';
+      await client`INSERT INTO search_aliases(location_id,alias,normalized,language,source)
+        VALUES ('loc:deir-mar-roukoz',${alias},'',${lang},'curated') ON CONFLICT DO NOTHING`;
+    }
+    const expectations = [
+      ['Rawda', 'nbhd:rawda', 'neighborhood'],
+      ['Raouda', 'nbhd:rawda', 'neighborhood'],
+      ['الروضة', 'nbhd:rawda', 'neighborhood'],
+      ['New Rawda', 'nbhd:new-rawda', 'neighborhood'],
+      ['Mar Roukoz', 'loc:deir-mar-roukoz', 'locality'],
+    ];
+    for (const [q, expectedId, expectedType] of expectations) {
+      const res = await suggest(q);
+      assert.ok(res.results.length > 0, `expected suggestions for "${q}"`);
+      assert.equal(res.results[0].id, expectedId, `expected #1 for "${q}" to be ${expectedId}, got ${res.results[0].id}`);
+      assert.equal(res.results[0].type, expectedType, `expected type for "${q}" to be ${expectedType}`);
+    }
   });
   console.log('Suggest scenarios passed: '+passed);
 } catch(error) {console.error(error);process.exitCode=1;}

@@ -11,16 +11,23 @@ export async function seedSearchCatalog(executor: SearchExecutor) {
   ]);
   if (missingTranslations.length) throw new Error(`Missing curated translations: ${missingTranslations.join(', ')}`);
   for (const l of searchLocationSeeds) {
+    const isSelectable = l.kind === 'area';
     await executor.execute(sql`
-      INSERT INTO search_locations(id,kind,slug,name_en,name_ar,district_en,district_ar,parent_city_id,canonical_area,lat,lng,radius_m)
-      VALUES (${l.id},${l.kind},${l.slug},${l.nameEn},${l.nameAr},${l.districtEn},${l.districtAr},${l.parentCityId},${l.canonicalArea},${l.lat},${l.lng},${l.radiusM})
+      INSERT INTO search_locations(id,kind,slug,name_en,name_ar,district_en,district_ar,parent_city_id,canonical_area,lat,lng,radius_m,selectable,center)
+      VALUES (${l.id},${l.kind},${l.slug},${l.nameEn},${l.nameAr},${l.districtEn},${l.districtAr},${l.parentCityId},${l.canonicalArea},${l.lat},${l.lng},${l.radiusM},${isSelectable},
+        CASE WHEN ${l.lat}::double precision IS NOT NULL AND ${l.lng}::double precision IS NOT NULL
+          THEN ST_SetSRID(ST_MakePoint(${l.lng}::double precision, ${l.lat}::double precision), 4326)::geography END)
       ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,name_en=excluded.name_en,name_ar=excluded.name_ar,
         district_en=excluded.district_en,district_ar=excluded.district_ar,parent_city_id=excluded.parent_city_id,
-        canonical_area=excluded.canonical_area,lat=excluded.lat,lng=excluded.lng,radius_m=excluded.radius_m
+        canonical_area=excluded.canonical_area,lat=excluded.lat,lng=excluded.lng,radius_m=excluded.radius_m,
+        selectable=search_locations.selectable OR excluded.selectable,
+        center=COALESCE(search_locations.center, excluded.center)
       WHERE (search_locations.slug,search_locations.name_en,search_locations.name_ar,search_locations.district_en,search_locations.district_ar,
         search_locations.parent_city_id,search_locations.canonical_area,search_locations.lat,search_locations.lng,search_locations.radius_m)
         IS DISTINCT FROM (excluded.slug,excluded.name_en,excluded.name_ar,excluded.district_en,excluded.district_ar,
         excluded.parent_city_id,excluded.canonical_area,excluded.lat,excluded.lng,excluded.radius_m)
+        OR (excluded.selectable AND NOT search_locations.selectable)
+        OR (search_locations.center IS NULL AND excluded.center IS NOT NULL)
     `);
     for (const alias of new Set(l.aliases)) {
       await executor.execute(sql`INSERT INTO search_aliases(location_id,alias,normalized,language,source)
