@@ -2,6 +2,7 @@
 const fs = require("fs");
 const path = require("path");
 const gracefulFs = require("graceful-fs");
+const { FileStore } = require("metro-cache");
 const { getDefaultConfig } = require("expo/metro-config");
 
 // Windows hits EMFILE when Metro's cache store opens thousands of `.mp`
@@ -17,10 +18,15 @@ const windowsExport = process.platform === "win32" && process.argv.includes("exp
 config.maxWorkers = windowsExport ? 0 : process.platform === "win32" ? 2 : Math.min(4, config.maxWorkers || 4);
 
 if (process.platform === "win32") {
-  // Metro's default FileStore lives in %TEMP%/metro-cache and opens
-  // thousands of `.mp` files in parallel. Windows then throws EMFILE.
-  // In-memory only: first bundle is slower, but the bundler stops crashing.
-  config.cacheStores = [];
+  // Keep the transform cache on disk. An empty cacheStores list makes every
+  // code change retransform the whole graph, and the phone drops the request
+  // before that finishes. graceful-fs above queues the file opens so Windows
+  // does not throw EMFILE.
+  config.cacheStores = [
+    new FileStore({
+      root: path.join(__dirname, ".metro-cache"),
+    }),
+  ];
   if (config.watcher?.unstable_autoSaveCache) {
     config.watcher.unstable_autoSaveCache.enabled = false;
   }

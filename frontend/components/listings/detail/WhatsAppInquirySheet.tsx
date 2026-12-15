@@ -1,14 +1,17 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useRef } from "react";
+import * as Haptics from "expo-haptics";
+import { useEffect, useRef, useState } from "react";
 import {
-  AccessibilityInfo, ActivityIndicator, findNodeHandle, KeyboardAvoidingView,
+  AccessibilityInfo, ActivityIndicator, Animated, Easing, findNodeHandle, Keyboard, KeyboardAvoidingView,
   Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput,
   useWindowDimensions, View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LText } from "@/components/lister/Typography";
 import { DraftRestoreBanner } from "@/components/forms/DraftRestoreBanner";
+import { DatePicker } from "@/components/listings/create/DatePicker";
+import { todayIsoDate } from "@/components/listings/create/dateValue";
 import { WhatsAppMessagePreview } from "@/components/listings/detail/WhatsAppMessagePreview";
 import { Studently } from "@/constants/theme";
 import { useNetwork } from "@/features/network/NetworkProvider";
@@ -18,8 +21,11 @@ import type { WhatsAppInquiryController } from "@/features/listings/useWhatsAppI
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import type { WhatsAppInquiryAnswers } from "@/lib/whatsapp";
 
+/** Same height for every question so the date step does not grow the sheet. */
+const QUESTION_SHEET_HEIGHT = 360;
+
 const FIELDS: { key: keyof WhatsAppInquiryAnswers; label: string; placeholder: string }[] = [
-  { key: "moveInDate", label: "Move-in date", placeholder: "e.g. mid-November" },
+  { key: "moveInDate", label: "Move-in date", placeholder: "Select move-in date" },
   { key: "household", label: "Who’s moving in (count / students or work)", placeholder: "e.g. 2 students" },
   { key: "rentAcceptance", label: "OK with listed rent + what’s included?", placeholder: "e.g. Yes, or ask about utilities" },
 ];
@@ -34,8 +40,15 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
   const reducedMotion = useReducedMotion();
   const heading = useRef<View>(null);
   const dialogRef = useRef<View>(null);
+  const slide = useRef(new Animated.Value(0)).current;
+  const shownRef = useRef(false);
+  const [presented, setPresented] = useState(false);
   const desktop = Platform.OS === "web" && width >= 900;
+  const [step, setStep] = useState(0);
+  const field = FIELDS[step];
+  const title = field ? "Introduce yourself" : "Message preview";
   const {
+    listing,
     visible,
     close,
     answers,
@@ -49,6 +62,7 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
     continueDraft,
     startOverDraft,
   } = inquiry;
+  const primaryDisabled = isOpening || (!field && isOffline);
 
   useEffect(() => {
     if (Platform.OS !== "web" || !visible) return;
@@ -57,7 +71,7 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
     const containTab = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
       const dialog = dialogRef.current as unknown as HTMLElement | null;
-      if (!dialog) return;
+      if (!dialog || dialog.querySelector('[aria-expanded="true"]')) return;
       const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
         'button, input, textarea, select, a[href], [tabindex]',
       )).filter((node) => node.tabIndex >= 0 && !node.hasAttribute("disabled") &&
@@ -73,38 +87,115 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
     return () => document.removeEventListener("keydown", containTab, true);
   }, [visible]);
 
-  const focusHeading = () => {
+  function focusHeading() {
     if (Platform.OS === "web") {
       (heading.current as unknown as HTMLElement | null)?.focus();
     } else {
       const node = findNodeHandle(heading.current);
       if (node) AccessibilityInfo.setAccessibilityFocus(node);
     }
-  };
+  }
+
+  useEffect(() => {
+    if (!visible) setStep(0);
+    else focusHeading();
+  }, [visible, step]);
+
+  useEffect(() => {
+    if (visible) {
+      shownRef.current = true;
+      slide.setValue(reducedMotion ? 1 : 0);
+      setPresented(true);
+      if (reducedMotion) return;
+      const arrive = Animated.timing(slide, {
+        toValue: 1,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      });
+      const frame = requestAnimationFrame(() => arrive.start());
+      return () => cancelAnimationFrame(frame);
+    }
+    if (!shownRef.current) return;
+    slide.stopAnimation();
+    if (reducedMotion) {
+      slide.setValue(0);
+      shownRef.current = false;
+      setPresented(false);
+      return;
+    }
+    Animated.timing(slide, {
+      toValue: 0,
+      duration: 220,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (!finished) return;
+      shownRef.current = false;
+      setPresented(false);
+    });
+  }, [visible, reducedMotion, slide]);
+
+  function goTo(next: number) {
+    Keyboard.dismiss();
+    setStep(next);
+  }
+
+  const travel = slide.interpolate({
+    inputRange: [0, 1],
+    outputRange: [height, 0],
+  });
 
   return (
-    <Modal visible={visible} transparent animationType={reducedMotion ? "none" : "fade"} onRequestClose={close} onShow={focusHeading} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={[styles.overlay, desktop && styles.desktopOverlay]}>
-        <Pressable testID="whatsapp-inquiry-backdrop" onPress={close} accessible={false} focusable={false} style={styles.backdrop} />
+    <Modal visible={presented} transparent animationType="none" onRequestClose={close} onShow={focusHeading} statusBarTranslucent>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={[styles.overlay, desktop && !!field && styles.desktopOverlay]}>
+        <Animated.View pointerEvents="none" style={[styles.backdrop, { opacity: slide }]} />
+        <Pressable testID="whatsapp-inquiry-backdrop" onPress={close} accessible={false} focusable={false} style={styles.backdropHit} />
+        <Animated.View
+          style={[
+            styles.sheetLift,
+            { transform: [{ translateY: travel }] },
+            field
+              ? [
+                  styles.questionSheet,
+                  desktop && styles.desktopSheet,
+                  {
+                    height: designSize(QUESTION_SHEET_HEIGHT),
+                    maxHeight: height - Math.max(insets.top, 16) - (desktop ? 32 : 0),
+                  },
+                ]
+              : [styles.fullPage, { paddingTop: insets.top }],
+          ]}
+        >
         <View
           ref={dialogRef}
           testID="whatsapp-inquiry-dialog"
           accessibilityViewIsModal
           role="dialog"
-          accessibilityLabel="Introduce yourself"
-          style={[styles.sheet, desktop && styles.desktopSheet, { maxHeight: height - Math.max(insets.top, 16) - (desktop ? 32 : 0), paddingBottom: Math.max(insets.bottom, 12) }]}
+          accessibilityLabel={title}
+          style={[
+            styles.sheet,
+            field ? styles.questionClip : styles.fullPageClip,
+            { paddingBottom: Math.max(insets.bottom, 12) },
+          ]}
         >
-          {!desktop && <View accessible={false} style={styles.handle} />}
-          <View style={styles.header}>
-            <View ref={heading} accessible accessibilityRole="header" accessibilityLabel="Introduce yourself. Add a few details for the host. Everything is optional." tabIndex={-1} style={styles.heading}>
-              <LText variant="title">Introduce yourself</LText>
-              <LText tone="muted" style={styles.subtitle}>Add a few details for the host. Everything is optional.</LText>
+          {!desktop && field && <View accessible={false} style={styles.handle} />}
+          <View style={[styles.header, !field && styles.previewHeader]}>
+            {step > 0 && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Previous question" disabled={isOpening} onPress={() => goTo(step - 1)} style={styles.close}>
+                <Ionicons name="chevron-back" size={designSize(22)} color={Studently.color.ink} />
+              </Pressable>
+            )}
+            <View ref={heading} accessible accessibilityRole="header" accessibilityLabel={field ? `${title}. Question ${step + 1} of ${FIELDS.length}. ${field.label}. Optional.` : "WhatsApp message preview"} tabIndex={-1} style={styles.heading}>
+              <LText variant="title" style={!field && styles.previewTitle}>{title}</LText>
+              {field && <LText tone="muted" style={styles.subtitle}>Question {step + 1} of {FIELDS.length}</LText>}
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close inquiry" onPress={close} style={styles.close}>
               <Ionicons name="close" size={designSize(22)} color={Studently.color.ink} />
             </Pressable>
           </View>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          {field ? (
+          <ScrollView key={step} style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             {pendingDraft ? (
               <DraftRestoreBanner
                 subtitle={`We saved your draft note (${formatDraftAge(pendingDraft.savedAt)}).`}
@@ -113,27 +204,48 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
               />
             ) : null}
             {underOffer && <LText style={styles.note}>This listing is under offer. You can still contact the host.</LText>}
-            {FIELDS.map(({ key, label, placeholder }) => (
-              <View key={key} style={styles.field}>
-                <LText nativeID={`inquiry-${key}-label`} style={styles.label}>{label} <LText variant="caption" tone="muted">(optional)</LText></LText>
-                <TextInput
-                  testID={`whatsapp-inquiry-${key}`}
-                  accessibilityLabel={label}
-                  accessibilityLabelledBy={`inquiry-${key}-label`}
-                  value={answers[key] ?? ""}
-                  onChangeText={(value) => setAnswer(key, value)}
-                  placeholder={placeholder}
-                  placeholderTextColor={Studently.color.inkMuted}
-                  editable={!isOpening}
-                  style={styles.input}
-                />
-              </View>
-            ))}
-            <View style={styles.preview}>
-              <LText variant="label" tone="muted">Message preview</LText>
-              <WhatsAppMessagePreview message={message} />
+            <View style={styles.field}>
+                <View style={styles.labelRow}>
+                  <LText nativeID={`inquiry-${field.key}-label`} style={styles.label}>{field.label} <LText variant="caption" tone="muted">(optional)</LText></LText>
+                  {field.key === "moveInDate" && !!answers.moveInDate && (
+                    <Pressable accessibilityRole="button" accessibilityLabel="Clear move-in date" hitSlop={10} onPress={() => setAnswer("moveInDate", "")}>
+                      <LText style={styles.clear}>Clear</LText>
+                    </Pressable>
+                  )}
+                </View>
+                {field.key === "moveInDate" ? (
+                  <DatePicker
+                    testID="whatsapp-inquiry-moveInDate"
+                    accessibilityLabel={field.label}
+                    value={answers.moveInDate ?? ""}
+                    minDate={todayIsoDate()}
+                    placeholder={answers.moveInDate || field.placeholder}
+                    onChange={(date) => setAnswer("moveInDate", date)}
+                    disabled={isOpening}
+                    fieldStyle={styles.dateField}
+                  />
+                ) : (
+                  <TextInput
+                    testID={`whatsapp-inquiry-${field.key}`}
+                    accessibilityLabel={field.label}
+                    accessibilityLabelledBy={`inquiry-${field.key}-label`}
+                    value={answers[field.key] ?? ""}
+                    onChangeText={(value) => setAnswer(field.key, value)}
+                    placeholder={field.placeholder}
+                    returnKeyType="next"
+                    onSubmitEditing={() => goTo(step + 1)}
+                    placeholderTextColor={Studently.color.inkMuted}
+                    editable={!isOpening}
+                    style={styles.input}
+                  />
+                )}
             </View>
           </ScrollView>
+          ) : listing ? (
+            <View style={styles.previewFrame}>
+              <WhatsAppMessagePreview message={message} listing={listing} />
+            </View>
+          ) : null}
           <View style={styles.actions}>
             {isOffline ? (
               <LText accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.offlineHint}>
@@ -142,16 +254,43 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
             ) : error ? (
               <LText accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</LText>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel={isOffline ? "Open WhatsApp, unavailable while offline" : "Open WhatsApp"} accessibilityState={{ disabled: isOpening || isOffline, busy: isOpening }} disabled={isOpening || isOffline} onPress={() => void submit()} style={({ hovered, pressed }) => [styles.primary, !isOffline && (hovered || pressed) && styles.primaryHover, (isOpening || isOffline) && styles.disabled]}>
-              {isOpening ? <ActivityIndicator color={Studently.color.ink} /> : <Ionicons name="logo-whatsapp" size={designSize(20)} color={WHATSAPP_GREEN} />}
-              <LText variant="subtitle" style={styles.primaryText}>{isOpening ? "Opening…" : "Open WhatsApp"}</LText>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Skip — message anyway" accessibilityHint="Opens WhatsApp without the answers you entered" accessibilityState={{ disabled: isOpening || isOffline }} disabled={isOpening || isOffline} onPress={() => void submit(true)} style={[styles.skip, isOffline && styles.disabled]}>
-              <LText style={styles.skipText}>Skip — message anyway</LText>
-            </Pressable>
-            <LText variant="caption" tone="muted" style={styles.skipHint}>Skip leaves out your answers. You can edit the message in WhatsApp.</LText>
+            <View style={styles.actionRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Skip — message anyway"
+                accessibilityHint="Opens WhatsApp without the answers you entered"
+                accessibilityState={{ disabled: isOpening || isOffline }}
+                disabled={isOpening || isOffline}
+                onPress={() => void submit(true)}
+                style={({ pressed }) => [styles.button, styles.skip, pressed && styles.skipPressed, (isOpening || isOffline) && styles.disabled]}
+              >
+                <LText style={styles.skipText}>Skip</LText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={field ? "Next" : isOffline ? "Open WhatsApp, unavailable while offline" : "Open WhatsApp"}
+                accessibilityState={{ disabled: primaryDisabled, busy: isOpening }}
+                disabled={primaryDisabled}
+                onPress={() => {
+                  if (!field) {
+                    void submit();
+                    return;
+                  }
+                  if (Platform.OS !== "web") {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+                  }
+                  goTo(step + 1);
+                }}
+                style={({ pressed }) => [styles.button, styles.primary, pressed && styles.primaryPressed, primaryDisabled && styles.disabled]}
+              >
+                {isOpening ? <ActivityIndicator color={Studently.color.surface} /> : !field && <Ionicons name="logo-whatsapp" size={designSize(20)} color={WHATSAPP_GREEN} />}
+                <LText style={styles.primaryText}>{isOpening ? "Opening…" : field ? "Next" : "Open WhatsApp"}</LText>
+                {field && !isOpening && <Ionicons name="arrow-forward" size={designSize(18)} color={Studently.color.surface} />}
+              </Pressable>
+            </View>
           </View>
         </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -161,28 +300,53 @@ const baseStyles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: "flex-end" },
   desktopOverlay: { justifyContent: "center", alignItems: "center", padding: 24 },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: Studently.color.overlay },
-  sheet: { width: "100%", flexShrink: 1, backgroundColor: Studently.color.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: "hidden" },
+  backdropHit: { ...StyleSheet.absoluteFill },
+  sheetLift: {
+    width: "100%",
+    flexShrink: 1,
+    backgroundColor: Studently.color.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    shadowColor: "#1A1A1A",
+    shadowOffset: { width: 0, height: -12 },
+    shadowOpacity: 0.22,
+    shadowRadius: 28,
+    elevation: 24,
+    ...(Platform.OS === "web" ? { boxShadow: "0 -12px 40px rgba(26, 26, 26, 0.22)" } : {}),
+  },
+  sheet: { width: "100%", flexShrink: 1, backgroundColor: Studently.color.surface, overflow: "hidden" },
+  questionClip: { flex: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  fullPageClip: { flex: 1 },
+  questionSheet: { flexShrink: 0 },
   desktopSheet: { maxWidth: 580, borderRadius: 24, borderWidth: 1, borderColor: Studently.color.border },
   handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: Studently.color.border, alignSelf: "center", marginTop: 10 },
   header: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16 },
-  heading: { flex: 1, minWidth: 0 },
+  heading: { flex: 1, minWidth: 0, alignSelf: "center" },
   subtitle: { marginTop: 6, fontSize: 14, lineHeight: 20 },
   close: { width: 44, height: 44, justifyContent: "center", alignItems: "center", borderRadius: 22, backgroundColor: Studently.color.surfaceMuted },
   scroll: { flexShrink: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 20, gap: 16 },
   field: { gap: 7 },
-  label: { fontFamily: Studently.type.bodyMedium, fontSize: 14, lineHeight: 21 },
+  labelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  label: { flexShrink: 1, fontFamily: Studently.type.bodyMedium, fontSize: 14, lineHeight: 21 },
+  clear: { fontSize: 14, color: Studently.color.primary, fontFamily: Studently.type.bodySemi },
   input: { minHeight: 48, borderWidth: 1, borderColor: Studently.color.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: Studently.color.surface, color: Studently.color.ink, fontFamily: Studently.type.body, fontSize: 16 },
+  dateField: { marginTop: 0, minHeight: 48, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12 },
   note: { backgroundColor: Studently.color.warningSoft, color: Studently.color.warning, borderRadius: 10, padding: 12, fontSize: 14 },
-  preview: { gap: 9, marginTop: 4 },
+  fullPage: { flex: 1, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+  previewHeader: { alignItems: "center", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
+  previewTitle: { textAlign: "center", fontSize: 19, lineHeight: 25 },
+  previewFrame: { flex: 1 },
   error: { color: Studently.color.danger, backgroundColor: Studently.color.dangerSoft, padding: 12, borderRadius: 10, marginBottom: 10 },
   offlineHint: { color: Studently.color.inkMuted, backgroundColor: Studently.color.surfaceMuted, padding: 10, borderRadius: 10, marginBottom: 10, fontSize: 13 },
   actions: { borderTopWidth: 1, borderTopColor: Studently.color.border, paddingHorizontal: 20, paddingTop: 14 },
-  primary: { minHeight: 50, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: Studently.color.ink, backgroundColor: Studently.color.surface, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 9, ...(Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null) },
-  primaryHover: { backgroundColor: Studently.color.surfaceMuted, borderColor: Studently.color.ink },
-  primaryText: { color: Studently.color.ink },
+  actionRow: { flexDirection: "row", gap: 12, width: "100%", maxWidth: 540, alignSelf: "center" },
+  button: { minHeight: 50, paddingHorizontal: 8, paddingVertical: 12, borderRadius: 12, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 },
+  primary: { flex: 2, backgroundColor: Studently.color.ink },
+  primaryPressed: { opacity: 0.84 },
+  primaryText: { flexShrink: 1, color: Studently.color.surface, textAlign: "center", fontFamily: Studently.type.bodySemi, fontSize: 16 },
   disabled: { opacity: 0.65 },
-  skip: { minHeight: 44, justifyContent: "center", alignItems: "center", paddingVertical: 10 },
-  skipText: { color: Studently.color.primary, fontFamily: Studently.type.bodySemi },
-  skipHint: { textAlign: "center", paddingBottom: 6 },
+  skip: { flex: 1, borderWidth: 1, borderColor: Studently.color.border },
+  skipPressed: { backgroundColor: Studently.color.surfaceMuted },
+  skipText: { color: Studently.color.ink, fontFamily: Studently.type.bodySemi, fontSize: 16 },
 });

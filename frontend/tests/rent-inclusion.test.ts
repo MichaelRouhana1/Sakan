@@ -2,18 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { nextParkingIncludedInRent } from "../features/listings/create/parkingIncluded.ts";
 import {
-  formatWhatsAppInclusionLines,
   rentInclusionLines,
   resolveListingInternet,
   resolveListingUtilityBilling,
 } from "../lib/rentInclusion.ts";
 import { buildWhatsAppListingMessage } from "../lib/whatsapp.ts";
-
-const listing = {
-  propertyType: "studio",
-  area: "Hamra",
-  monthlyRentUsd: 650,
-};
 
 const included = {
   generatorIncluded: true,
@@ -62,40 +55,11 @@ test("detail lines say included when true and ask or separate when false", () =>
   assert.equal(unset.find((line) => line.key === "wifi")?.detail, "Ask about Wi\u2011Fi");
 });
 
-test("whatsapp prefill includes the same billing lines", () => {
-  const on = buildWhatsAppListingMessage({
-    ...listing,
-    inclusionLines: formatWhatsAppInclusionLines(included),
-  });
-  assert.match(on, /generator fee: included/);
-  assert.match(on, /water bill: included/);
-  assert.match(on, /wifi: included/);
-  assert.match(on, /cooking gas: included/);
-  assert.match(on, /building fees: included/);
-  assert.match(on, /parking: included/);
-  assert.match(on, /move-in date:/);
-
-  const off = buildWhatsAppListingMessage({
-    ...listing,
-    inclusionLines: formatWhatsAppInclusionLines(separate),
-  });
-  assert.match(off, /generator fee: billed separately/);
-  assert.match(off, /water bill: billed separately/);
-  assert.match(off, /wifi: ask/);
-  assert.match(off, /cooking gas: billed separately/);
-  assert.match(off, /building fees: billed separately/);
-  assert.match(off, /parking: extra/);
-  assert.equal(/parking: included/.test(off), false);
-
-  const hidden = buildWhatsAppListingMessage({
-    ...listing,
-    inclusionLines: formatWhatsAppInclusionLines({
-      ...separate,
-      amenities: [],
-      parkingIncludedInRent: true,
-    }),
-  });
-  assert.equal(/parking:/.test(hidden), false);
+test("billing details stay out of the WhatsApp message", () => {
+  for (const fees of [included, separate]) {
+    const message = buildWhatsAppListingMessage({ ...fees, listingTitle: "Bliss Street Studio", listingId: "bliss" });
+    assert.doesNotMatch(message, /generator|water bill|wifi|cooking gas|building fees|parking/i);
+  }
 });
 
 test("parking amenity defaults included in rent only when it turns on", () => {

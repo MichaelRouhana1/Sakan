@@ -770,7 +770,7 @@ to{opacity:1;transform:none}
   letter-spacing: -0.01em;
 }
 .sr-note.sr-is, .sr-films[data-on="1"] .sr-rule { opacity: 0.9; }
-.sr-note[data-ni="1"] { max-width: 27%; }
+.sr-note[data-ni="1"], .sr-note[data-ni="2"] { max-width: 27%; }
 
 /* Brushed Black Titanium iPhone 16 Pro Chassis */
 .sr-phone.sk-iphone {
@@ -1013,6 +1013,9 @@ to{opacity:1;transform:none}
   object-fit: cover;
   object-position: 50% 0%;
 }
+/* Balance the small vertical crop between Android's two system bars. */
+.sk-slide--native:nth-child(3) img { object-position: center; }
+.sk-iphone-screen:has(.sk-slide--native:nth-child(3).sr-is) .sk-home-bar { visibility: hidden; }
 .sk-slide--web {
   display: flex;
   flex-direction: column;
@@ -1081,6 +1084,27 @@ to{opacity:1;transform:none}
 .sr-picker button:hover {
   background: rgba(255, 255, 255, 0.26);
 }
+.sr-picker-center {
+  display: grid;
+  justify-items: center;
+  padding-top: 4px;
+}
+.sr-steps { display: flex; }
+.sr-steps button, .sr-steps button:hover {
+  width: 24px;
+  height: 18px;
+  padding: 0;
+  background: none;
+}
+.sr-steps button::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  background: #ffffff66;
+  border-radius: 5px;
+}
+.sr-steps button[aria-current="step"]::after { width: 14px; background: white; }
+.sr-steps button:hover::after { background: white; }
 
 .sr-films[data-on="0"] .sr-words[data-wi="0"] .sr-w {
   filter: none;
@@ -1113,20 +1137,29 @@ to{opacity:1;transform:none}
   transform: translateX(-50%);
 }
 
-/* Scrub only the FIND IT → CHECK IT switch. The same print stays above both slides. */
-.sr-root[data-check-flight] .sr-print-crop img { transform-origin: 50% 0; }
-.sr-root[data-check-flight] :is(.sk-slide--native, .sr-film-bg, .sr-note) {
+/* Each phone hand-off moves the next native screen under the same print. */
+.sr-root[data-phone-flight] .sr-print-crop img { transform-origin: 50% 0; }
+.sr-root[data-phone-flight="reserve"][data-sliding] .sk-home-bar {
+  visibility: visible;
+  clip-path: inset(0 clamp(0%, calc((var(--slide-progress) - .33) * 294%), 100%) 0 0);
+}
+.sr-root[data-phone-flight] :is(.sk-slide--native, .sr-film-bg, .sr-note) {
   transition: none;
 }
-.sr-root[data-check-flight="travel"] .sk-slide--native {
+.sr-root[data-phone-flight="check"][data-sliding] :is(.sk-slide--native, .sr-film-bg):first-child,
+.sr-root[data-phone-flight="reserve"][data-sliding] :is(.sk-slide--native, .sr-film-bg):nth-child(2) {
   opacity: 1;
   transform: none;
 }
-.sr-root[data-check-flight="travel"] .sk-slide--native:nth-child(2) {
-  transform: translateX(calc(100% - var(--check-progress) * 100%));
+.sr-root[data-phone-flight="check"][data-sliding] .sk-slide--native:nth-child(2),
+.sr-root[data-phone-flight="reserve"][data-sliding] .sk-slide--native:nth-child(3) {
+  opacity: 1;
+  transform: translateX(calc(100% - var(--slide-progress) * 100%));
 }
-.sr-root[data-check-flight="travel"] .sr-film-bg:first-child { opacity: 1; }
-.sr-root[data-check-flight="travel"] .sr-film-bg:nth-child(2) { opacity: var(--check-progress); }
+.sr-root[data-phone-flight="check"][data-sliding] .sr-film-bg:nth-child(2),
+.sr-root[data-phone-flight="reserve"][data-sliding] .sr-film-bg:nth-child(3) {
+  opacity: var(--slide-progress);
+}
 
 @media (max-width: 767px) {
   .sr-root {

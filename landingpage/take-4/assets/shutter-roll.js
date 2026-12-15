@@ -95,20 +95,12 @@
       ink: '#f9fafb', nav: 'dark'
     },
     {
-      a: 'UNIT', b: 'SPECS', label: 'Unit Specs',
-      pic: 'ios-bliss-specs.png', nativeBar: false,
-      alt: 'Studently unit specifications card showing 38 square meter studio on floor 3 with $480 deposit',
-      note: '38 m² studio, floor 3, exact deposit in USD.',
+      a: 'RESERVE', b: 'IT', label: 'RESERVE IT',
+      pic: '../mock-screens/reserve-it-1179x2556.png', nativeBar: true,
+      alt: 'WhatsApp message preview for Bliss Street Studio in Hamra, $480 per month',
+      note: 'Reserve it straight with the landlord on WhatsApp, no agent and no booking fee.',
       bg: 'radial-gradient(115% 88% at 36% 24%, #f8f9fb 0%, #eaedf2 55%, #dce1e9 100%)',
       ink: '#141519', nav: 'light'
-    },
-    {
-      a: 'HOUSE', b: 'RULES', label: 'Amenities & Rules',
-      pic: 'ios-bliss-amenities.png', nativeBar: false,
-      alt: 'Studently amenities checklist and house rules including AC, study desk, balcony, and solar water heater',
-      note: 'AC, study desk, balcony, and clear house rules.',
-      bg: 'radial-gradient(115% 88% at 24% 28%, #2c2824 0%, #1b1916 50%, #100f0d 100%)',
-      ink: '#f6f4ef', nav: 'dark'
     }
   ];
 
@@ -125,18 +117,17 @@
     '011101000110001011110000101110'
   ];
 
+  const toMap = { from: 0, lifted: 0.5, over: 1.85, landed: 3.6 };
+  const toDetail = { from: 4, lifted: 4.35, over: 4.85, landed: 5.3 };
+  const toReserve = { from: 5.7, lifted: 6.05, over: 6.55, landed: 7 };
+  const stops = [toMap.landed + 0.35, toDetail.landed + 0.08, toReserve.landed + 0.2];
   const TL = {
-    screens: 10.4,
+    screens: toReserve.landed + 2.5,
     heroFrom: 0.15,
     phoneAt: 0.95,
-    mapAt: 3.6,
-    stockLen: 1,
-    stocks: 4,
-    ejectFrom: 8.4,
-    ejectTo: 9.4
+    ejectFrom: toReserve.landed + 0.5,
+    ejectTo: toReserve.landed + 1.5
   };
-  const toMap = { from: 0, lifted: 0.5, over: 1.85, landed: TL.mapAt };
-  const toDetail = { from: 4, lifted: 4.35, over: 4.85, landed: 5.3 };
 
   const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
   const smoothstep = v => {
@@ -147,18 +138,17 @@
   function evalTimeline(s, rawS) {
     const hero = smoothstep((s - TL.heroFrom) / (TL.phoneAt - TL.heroFrom));
     // The print follows the reel directly, independent of the other layers' smoothing.
-    const flight = rawS > toDetail.from ? toDetail : toMap;
+    const flight = rawS > toReserve.from ? toReserve : rawS > toDetail.from ? toDetail : toMap;
     const lift = clamp01((rawS - flight.from) / (flight.lifted - flight.from));
     const travel = clamp01((rawS - flight.lifted) / (flight.over - flight.lifted));
     const landing = clamp01((rawS - flight.over) / (flight.landed - flight.over));
     const drop = smoothstep(landing / 0.9);
     const blend = smoothstep((landing - 0.9) / 0.1);
-    const idx = Math.floor((s - TL.mapAt) / TL.stockLen);
-    const detail = flight === toDetail && rawS < toDetail.landed;
-    let stock = s < TL.phoneAt ? -1 : Math.max(0, Math.min(TL.stocks - 1, idx));
-    if (detail || stock === 0 || stock === 1) stock = rawS < TL.mapAt + TL.stockLen ? 0 : 1;
+    const stock = flight === toReserve ? (travel < 0.5 ? 1 : 2)
+      : flight === toDetail ? (rawS < 4.6 ? 0 : 1)
+      : s < TL.phoneAt ? -1 : 0;
     const eject = clamp01((s - TL.ejectFrom) / (TL.ejectTo - TL.ejectFrom));
-    return { hero, lift, travel, drop, blend, detail, stock, eject };
+    return { hero, lift, travel, drop, blend, flight, stock, eject };
   }
 
   function makeTornPolygon(seed) {
@@ -403,7 +393,10 @@
 
             <div class="sr-picker">
               <button type="button" id="sr-prev" aria-label="Previous screen">${CHEV_L_SVG}</button>
-              <span id="sr-picker-label"><b>Screen</b> ${STOCKS[0].label}</span>
+              <div class="sr-picker-center">
+                <span id="sr-picker-label"><b>Screen</b> ${STOCKS[0].label}</span>
+                <div class="sr-steps">${STOCKS.map(st => `<button type="button" aria-label="Go to ${st.label}"></button>`).join('')}</div>
+              </div>
               <button type="button" id="sr-next" aria-label="Next screen">${CHEV_R_SVG}</button>
             </div>
           </div>
@@ -540,6 +533,7 @@
   const shotEl = document.getElementById('sr-shot');
   const ruleEl = document.getElementById('sr-rule');
   const pickerLabel = document.getElementById('sr-picker-label');
+  const steps = [...root.querySelectorAll('.sr-steps button')];
   const mapSwitchEl = root.querySelector('.sk-map-switch');
   const nightEl = document.getElementById('sr-albums');
   const pc1Slot = nightEl.querySelector('.sr-pc1-slot');
@@ -564,7 +558,7 @@
   function scrollToPhoneStage(ev) {
     ev.preventDefault();
     const h = stage.clientHeight;
-    const top = window.scrollY + reel.getBoundingClientRect().top + (TL.mapAt + 0.35) * h;
+    const top = window.scrollY + reel.getBoundingClientRect().top + stops[0] * h;
     window.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' });
   }
   document.getElementById('sk-hero-cta').addEventListener('click', scrollToPhoneStage);
@@ -630,17 +624,19 @@
     phoneEl.dataset.nativeBar = active.nativeBar ? 'true' : 'false';
     ruleEl.style.color = active.ink;
     pickerLabel.innerHTML = '<b>Screen</b> ' + active.label;
+    steps.forEach((step, i) => step.setAttribute('aria-current', i === activeIdx ? 'step' : 'false'));
   }
 
-  function jumpStock(delta) {
-    const targetIdx = Math.max(0, Math.min(STOCKS.length - 1, Math.max(0, currentStock) + delta));
+  function jumpStock(index) {
+    const targetIdx = Math.max(0, Math.min(STOCKS.length - 1, index));
     const h = stage.clientHeight;
-    const stop = targetIdx === 1 ? toDetail.landed + 0.08 : TL.mapAt + targetIdx * TL.stockLen + 0.35;
+    const stop = stops[targetIdx];
     const top = window.scrollY + reel.getBoundingClientRect().top + stop * h;
     window.scrollTo({ top, behavior: 'smooth' });
   }
-  document.getElementById('sr-prev').addEventListener('click', () => jumpStock(-1));
-  document.getElementById('sr-next').addEventListener('click', () => jumpStock(1));
+  document.getElementById('sr-prev').addEventListener('click', () => jumpStock(currentStock - 1));
+  document.getElementById('sr-next').addEventListener('click', () => jumpStock(currentStock + 1));
+  steps.forEach((step, i) => step.addEventListener('click', () => jumpStock(i)));
 
   // Core scroll + pointer choreography loop
   let rafId = 0;
@@ -660,9 +656,10 @@
     const corners = scale => `${top / scale}px ${top / scale}px 0 0`;
 
     findPaper.style.clipPath = `inset(0 round ${corners(sx)} / ${corners(sy)})`;
-    // CHECK IT crops the lower edge of a taller, top-aligned bedroom image.
-    const zoom = lerp(1, target.cropScale ?? 1, drop);
-    findPhoto.style.transform = `translateX(-50%) scale(${zoom * sy / sx},${zoom})`;
+    // The detail gallery crops from the top, the WhatsApp photo from the center.
+    const zoom = through(source.cropScale ?? 1, 1, target.cropScale ?? 1);
+    const offset = through(source.offset ?? 0, 0, target.offset ?? 0);
+    findPhoto.style.transform = `translate(-50%,${offset}%) scale(${zoom * sy / sx},${zoom})`;
     findShadow.style.transform = `scale(${through(0.55, 1, 0.74)})`;
     return ` scale(${sx},${sy})`;
   }
@@ -694,9 +691,9 @@
     el.style.transform = `translate(${(x - width / 2).toFixed(1)}px,${y.toFixed(1)}px) rotate(${angle.toFixed(2)}deg)${scale}`;
   }
 
-  // Both native screenshots use top-centered cover. The map photo is the shared
-  // destination of the first flight and starting point of the second.
-  function measurePrint(detail) {
+  // Each slide uses cover. Each destination is reused as
+  // the source of the next flight, in coordinates relative to the sticky stage.
+  function measurePrint(flight) {
     const screen = screenEl.getBoundingClientRect();
     const origin = stage.getBoundingClientRect();
     const center = screen.left - origin.left + screen.width / 2;
@@ -711,22 +708,37 @@
     const paperHeight = parseFloat(paper.height);
     // On narrow screens CHECK sits above the phone, leaving less room to overshoot.
     const stacked = origin.width < 768;
-    const size = detail ? screen.width * (stacked ? 0.9 : 0.96) : base;
-    const side = Math.min(size * (detail ? 0.15 : 0.3), Math.max(0, (origin.width - size * 1.16) / 2));
+    const size = flight === toMap ? base : flight === toReserve ? screen.width * 1.12
+      : screen.width * (stacked ? 0.9 : 0.96);
+    const side = Math.min(size * (flight === toMap ? 0.3 : 0.15), Math.max(0, (origin.width - size * 1.16) / 2));
     const geometry = { base, paperHeight, size, side };
-    if (detail) {
+    if (flight !== toMap) {
       // ios-bliss-detail.jpg is 472×1024. The white sheet covers the last
       // 28 pixels of the 450px gallery, so the visible photo ends at y=422.
       const unit = Math.max(screen.width / 472, screen.height / 1024);
-      const target = {
+      const detailPhoto = {
         x: center, y: top + 211 * unit, width: screen.width, height: 422 * unit,
         radius: parseFloat(getComputedStyle(screenEl).borderTopLeftRadius),
         cropScale: 450 / 422
       };
+      if (flight === toReserve) {
+        // reserve-it-1179x2556.png: [74,1105) × [410,925), 8 dp top corners.
+        const cropScale = (1031 / 515) / (1376 / 768);
+        const imageTop = top + (screen.height - 2556 * px) / 2;
+        const target = {
+          x: center, y: imageTop + 667.5 * px, width: 1031 * px, height: 515 * px,
+          radius: 23 * px, cropScale, offset: (1 - cropScale) * 50
+        };
+        return {
+          ...geometry, source: detailPhoto, target,
+          high: top + screen.height * 0.38,
+          end: { x: center, y: top + screen.height * 0.32 }
+        };
+      }
       return {
-        ...geometry, source: mapPhoto, target,
+        ...geometry, source: mapPhoto, target: detailPhoto,
         high: top + screen.height * 0.46,
-        end: { x: center, y: target.y - target.height * (stacked ? 0.035 : 0.2) }
+        end: { x: center, y: detailPhoto.y - detailPhoto.height * (stacked ? 0.035 : 0.2) }
       };
     }
     const media = heroMedia.getBoundingClientRect();
@@ -761,8 +773,8 @@
       : smoothS + (rawS - smoothS) * 0.16;
     if (Math.abs(rawS - smoothS) < 4e-4) smoothS = rawS;
 
-    const { hero, lift, travel, drop, blend, detail, stock, eject } = evalTimeline(smoothS, rawS);
-    const intro = lift > 0 && blend < 1 ? measurePrint(detail) : null;
+    const { hero, lift, travel, drop, blend, flight, stock, eject } = evalTimeline(smoothS, rawS);
+    const intro = lift > 0 && blend < 1 ? measurePrint(flight) : null;
 
     // Subtle depth parallax on map pins while resting on the map
     smX += (ptrX - smX) * 0.08;
@@ -783,13 +795,14 @@
     if (cardWrap.inert !== (exit === 1)) cardWrap.inert = mapSwitchEl.inert = exit === 1;
     phoneEl.style.opacity = String(smoothstep((hero - 0.35) / 0.65));
 
-    if (detail) {
-      // Restore each resting slide while transitions are still disabled.
-      root.dataset.checkFlight = travel > 0 && travel < 1 ? 'travel' : 'photo';
-      root.style.setProperty('--check-progress', travel);
-    } else if (root.hasAttribute('data-check-flight')) {
-      delete root.dataset.checkFlight;
-      root.style.removeProperty('--check-progress');
+    if (intro && flight !== toMap) {
+      root.dataset.phoneFlight = flight === toDetail ? 'check' : 'reserve';
+      root.toggleAttribute('data-sliding', travel > 0 && travel < 1);
+      root.style.setProperty('--slide-progress', travel);
+    } else if (root.hasAttribute('data-phone-flight')) {
+      delete root.dataset.phoneFlight;
+      root.removeAttribute('data-sliding');
+      root.style.removeProperty('--slide-progress');
     }
     if (stock !== prevStock) {
       prevStock = stock;

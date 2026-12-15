@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatWizardDate } from "@/components/listings/create/dateValue";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { useFormDraft } from "@/features/forms/useFormDraft";
 import { NETWORK_COPY } from "@/features/network/networkConfig";
 import { useNetwork } from "@/features/network/NetworkProvider";
-import { labelListingType } from "@/lib/listingLabels";
 import { openWhatsAppUrl } from "@/lib/openWhatsAppUrl";
 import { handoffWhatsApp } from "@/lib/whatsappHandoff";
-import { formatWhatsAppInclusionLines } from "@/lib/rentInclusion";
 import {
   buildWhatsAppListingMessage,
   buildWhatsAppListingUrl,
@@ -76,27 +75,17 @@ export function useWhatsAppInquiry(listing?: Listing) {
     setActiveListingId(listing.id);
   };
 
-  const params = {
-    propertyType: listing ? labelListingType(listing.listingType) : "",
-    area: listing?.area ?? "",
-    monthlyRentUsd: listing?.monthlyRentUsd,
-    availability: listing?.availability,
-    answers,
-    inclusionLines: listing
-      ? formatWhatsAppInclusionLines({
-          generatorIncluded: listing.generatorIncluded,
-          waterBillIncluded: listing.waterBillIncluded,
-          wifiIncluded: listing.wifiIncluded,
-          cookingGasIncluded: listing.cookingGasIncluded,
-          buildingFeesIncluded: listing.buildingFeesIncluded,
-          parkingIncludedInRent: listing.parkingIncludedInRent,
-          amenities: listing.amenities,
-        })
-      : undefined,
-  };
+  const params = listing ? {
+    listingId: listing.id,
+    listingTitle: listing.title?.trim() || listing.pbsaBuildingName?.trim() || listing.area,
+    answers: {
+      ...answers,
+      moveInDate: formatWizardDate(answers.moveInDate ?? "") || answers.moveInDate,
+    },
+  } : null;
 
   const submit = async (skip = false) => {
-    if (!listing || !canContact || !visible) { close(); return; }
+    if (!listing || !params || !canContact || !visible) { close(); return; }
     if (isOffline) {
       setError(NETWORK_COPY.toastOffline);
       reportOfflineFailure({
@@ -113,7 +102,7 @@ export function useWhatsAppInquiry(listing?: Listing) {
     const url = buildWhatsAppListingUrl({
       ...params,
       phone: listing.whatsappNumber!,
-      answers: skip ? undefined : answers,
+      answers: skip ? undefined : params.answers,
     });
     try {
       await handoffWhatsApp(url, listing.id, openWhatsAppUrl, recordListingContactTap);
@@ -129,12 +118,13 @@ export function useWhatsAppInquiry(listing?: Listing) {
   };
 
   return {
+    listing,
     open, close, visible, answers, isOpening, error, submit,
     pendingDraft: localDraft.pendingDraft,
     continueDraft: localDraft.continueDraft,
     startOverDraft: localDraft.startOver,
     underOffer: listing?.availability === "pending",
-    message: buildWhatsAppListingMessage(params),
+    message: params ? buildWhatsAppListingMessage(params) : "",
     setAnswer: (field: keyof WhatsAppInquiryAnswers, value: string) => {
       setAnswers((current) => ({ ...current, [field]: value }));
     },

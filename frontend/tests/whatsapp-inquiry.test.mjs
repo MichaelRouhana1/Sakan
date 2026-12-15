@@ -4,20 +4,22 @@ import { buildWhatsAppListingMessage, buildWhatsAppListingUrl } from "../lib/wha
 import { handoffWhatsApp } from "../lib/whatsappHandoff.ts";
 import { openWhatsAppUrl } from "../lib/openWhatsAppUrl.web.ts";
 
-const base = { propertyType: "studio", area: "Hamra", monthlyRentUsd: 650 };
-const intro = "hi — interested in your studio in Hamra on studently ($650/mo).";
-const empty = `${intro}\nmove-in date:\nwho's moving in (count / students or work):\nok with listed rent + what's included?:`;
+const base = { listingTitle: "Bliss Street Studio", listingId: "bliss" };
+const intro = "Hi! I'm interested in the Bliss Street Studio.";
+const ending = "\n\nIs it still available?\nhttps://studently.app/listing/bliss";
+const empty = intro + ending;
 
-test("empty answers preserve the existing template; partial answers trim only their edges", () => {
+test("blank answers disappear and dates can stand alone", () => {
   assert.equal(buildWhatsAppListingMessage(base), empty);
   assert.equal(buildWhatsAppListingMessage({ ...base, answers: {} }), empty);
   assert.equal(buildWhatsAppListingMessage({ ...base, answers: { moveInDate: " \t ", household: "\n", rentAcceptance: " " } }), empty);
-  assert.equal(buildWhatsAppListingMessage({ ...base, answers: { moveInDate: "  mid-November  " } }), empty.replace("move-in date:", "move-in date: mid-November"));
+  assert.equal(buildWhatsAppListingMessage({ ...base, answers: { moveInDate: " 15 Dec 2026 " } }),
+    intro + " I'd like to move in on 15 Dec 2026." + ending);
 });
 
-test("all answered text, Unicode, line breaks and URL characters survive encoding exactly", () => {
-  const answers = { moveInDate: "mid-November", household: "2 students — ليلى & Zoë\npart-time work", rentAcceptance: "Yes + what's included? Wi-Fi / power #1 = 100%" };
-  const expected = `${intro}\nmove-in date: ${answers.moveInDate}\nwho's moving in (count / students or work): ${answers.household}\nok with listed rent + what's included?: ${answers.rentAcceptance}`;
+test("all answers survive WhatsApp URL encoding with simple punctuation", () => {
+  const answers = { moveInDate: "15 Dec 2026", household: "2 students — ليلى & Zoë.", rentAcceptance: "That’s fine!\nDoes it include Wi-Fi + power #1 = 100%?" };
+  const expected = intro + " I'd like to move in on 15 Dec 2026. It would be 2 students - ليلى & Zoë. That's fine!\nDoes it include Wi-Fi + power #1 = 100%?" + ending;
   const preview = buildWhatsAppListingMessage({ ...base, answers });
   assert.equal(preview, expected);
   const url = new URL(buildWhatsAppListingUrl({ ...base, answers, phone: "+961 (71) 123-456" }));
@@ -26,13 +28,9 @@ test("all answered text, Unicode, line breaks and URL characters survive encodin
   assert.equal(url.searchParams.size, 1);
 });
 
-test("pending introduction and existing fallback/price formatting are retained", () => {
-  assert.match(buildWhatsAppListingMessage({ ...base, availability: "pending", answers: { household: "2 workers" } }), /under offer[\s\S]*who's moving in \(count \/ students or work\): 2 workers/);
-  assert.match(buildWhatsAppListingMessage({ ...base, monthlyRentUsd: 1234.6 }), /\(\$1,235\/mo\)/);
-  for (const rent of [null, undefined, NaN, Infinity]) {
-    assert.doesNotMatch(buildWhatsAppListingMessage({ ...base, monthlyRentUsd: rent }), /\$|\/mo/);
-  }
-  assert.match(buildWhatsAppListingMessage({ propertyType: " ", area: " " }), /your place in this area/);
+test("rent answer stands on its own without a label", () => {
+  assert.equal(buildWhatsAppListingMessage({ ...base, answers: { rentAcceptance: " Is water included? " } }),
+    intro + " Is water included?" + ending);
 });
 
 test("handoff runs immediately and records only after the platform accepts it", async () => {

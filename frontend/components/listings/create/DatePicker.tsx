@@ -11,6 +11,8 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type StyleProp,
+  type ViewStyle,
   type View as ViewType,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,6 +48,8 @@ type Props = {
   invalid?: boolean;
   disabled?: boolean;
   testID?: string;
+  /** Overrides the closed field chrome. Used so the inquiry date matches the text questions. */
+  fieldStyle?: StyleProp<ViewStyle>;
 };
 
 type Anchor = { x: number; y: number; width: number; height: number };
@@ -60,6 +64,7 @@ export function DatePicker({
   invalid,
   disabled,
   testID = "wizard-date",
+  fieldStyle,
 }: Props) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
@@ -296,7 +301,7 @@ export function DatePicker({
         disabled={disabled}
         onPress={openPicker}
         testID={testID}
-        style={[wizardInputStyle(invalid, designSize), styles.field, disabled && styles.fieldDisabled]}
+        style={[wizardInputStyle(invalid, designSize), styles.field, fieldStyle, disabled && styles.fieldDisabled]}
       >
         <Text style={[styles.fieldText, !shown && styles.placeholder]}>{shown || placeholder}</Text>
         <Ionicons name="calendar-outline" size={designSize(20)} color={Lister.color.inkMuted} />
