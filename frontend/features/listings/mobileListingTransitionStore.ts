@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { Platform, type FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type View } from "react-native";
-import { makeMutable, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { DETAIL_MOBILE_BREAKPOINT } from "@/lib/listingPhotoFrames";
 import { queryClient } from "@/lib/queryClient";
 import { listingKeys } from "@/features/listings/keys";
@@ -21,6 +20,7 @@ export type CardRect = {
 export type CardAnchor = {
   cardRect: CardRect;
   photoRect: CardRect;
+  photoUri?: string;
 };
 
 export type RegisteredCardAnchor = {
@@ -247,61 +247,13 @@ export function centerCardInWebScroller(
 
 // ── Singleton Store ──────────────────────────────────────────────────
 
-export type HiddenCardTarget = {
-  scopeKey: string;
-  listingId: string;
-  instanceId?: string;
-} | null;
-
 const cardAnchors = new Map<string, RegisteredCardAnchor>();
 const feedScrollers = new Map<string, RegisteredFeedScroller>();
 const transitionQueue = createMobileListingTransitionQueue<Listing>();
-let activeScopeAndListing: HiddenCardTarget = null;
-let hiddenCardSVSingleton: SharedValue<HiddenCardTarget> | null = null;
-let hiddenCardOpacitySVSingleton: SharedValue<number> | null = null;
-
-const hiddenListeners = new Set<() => void>();
 const overlayListeners = new Set<() => void>();
-
-function emitHiddenChange() {
-  for (const fn of hiddenListeners) fn();
-}
 
 function emitOverlayChange() {
   for (const fn of overlayListeners) fn();
-}
-
-/**
- * SharedValue driving native feed card opacity directly on the UI thread
- * so card hide/unhide lands on the exact same VSync frame as the overlay.
- */
-export function getHiddenTransitionCardSV(): SharedValue<HiddenCardTarget> | null {
-  if (Platform.OS === "web") return null;
-  if (!hiddenCardSVSingleton) {
-    try {
-      hiddenCardSVSingleton = makeMutable<HiddenCardTarget>(null);
-    } catch {
-      return null;
-    }
-  }
-  return hiddenCardSVSingleton;
-}
-
-/**
- * SharedValue controlling the hidden feed card's opacity (0 while open/opening,
- * smoothly ramping 0 -> 1 over the final ~15% of close) so card badges & overlays
- * dissolve in instead of hard-popping on the unmount frame.
- */
-export function getHiddenTransitionCardOpacitySV(): SharedValue<number> | null {
-  if (Platform.OS === "web") return null;
-  if (!hiddenCardOpacitySVSingleton) {
-    try {
-      hiddenCardOpacitySVSingleton = makeMutable<number>(0);
-    } catch {
-      return null;
-    }
-  }
-  return hiddenCardOpacitySVSingleton;
 }
 
 export function registerMobileTransitionHost(hostId: string): () => void {
@@ -360,67 +312,6 @@ export function registerFeedScroller(scroller: RegisteredFeedScroller): () => vo
 
 export function getFeedScroller(scopeKey: string): RegisteredFeedScroller | null {
   return feedScrollers.get(scopeKey) ?? null;
-}
-
-export function setHiddenTransitionCard(next: HiddenCardTarget) {
-  const sv = getHiddenTransitionCardSV();
-  const opacitySV = getHiddenTransitionCardOpacitySV();
-  if (opacitySV) {
-    opacitySV.value = next ? 0 : 1;
-  }
-  if (sv) {
-    sv.value = next;
-  }
-  const prev = activeScopeAndListing;
-  if (
-    prev?.listingId === next?.listingId &&
-    prev?.scopeKey === next?.scopeKey &&
-    prev?.instanceId === next?.instanceId
-  ) {
-    return;
-  }
-  activeScopeAndListing = next;
-  if (Platform.OS === "web" || !sv) {
-    emitHiddenChange();
-  }
-}
-
-export function useIsCardHiddenForTransition(
-  listingId: string,
-  scopeKey: string,
-  instanceId: string,
-  skipSubscription = false,
-): boolean {
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      if (skipSubscription) return () => {};
-      hiddenListeners.add(onStoreChange);
-      return () => {
-        hiddenListeners.delete(onStoreChange);
-      };
-    },
-    [skipSubscription],
-  );
-
-  const getSnapshot = useCallback(() => {
-    if (skipSubscription) return false;
-    if (!activeScopeAndListing) return false;
-    if (activeScopeAndListing.listingId !== listingId) return false;
-    if (activeScopeAndListing.instanceId) {
-      if (activeScopeAndListing.instanceId === instanceId) return true;
-      // If FlatList recycled and remounted this row with a new instanceId in the same scope:
-      if (
-        !cardAnchors.has(activeScopeAndListing.instanceId) &&
-        activeScopeAndListing.scopeKey === scopeKey
-      ) {
-        return true;
-      }
-      return false;
-    }
-    return activeScopeAndListing.scopeKey === scopeKey;
-  }, [skipSubscription, listingId, scopeKey, instanceId]);
-
-  return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }
 
 let transitionOverlayOpen = false;
@@ -518,8 +409,7 @@ export function useMobileTransitionHostRequests() {
 }
 
 /**
- * Registers a card's root + photo views with the mobile transition store
- * and returns `{ instanceId, isHidden, openWithTransition }`.
+ * Keep the real card under the expanding photo, including its badges and text.
  */
 export function useMobileCardTransitionAnchor({
   listing,
@@ -536,32 +426,10 @@ export function useMobileCardTransitionAnchor({
 }) {
   const rawId = useId();
   const instanceId = `mcard-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const hiddenSV = getHiddenTransitionCardSV();
-  const hiddenOpacitySV = getHiddenTransitionCardOpacitySV();
-  const isHidden = useIsCardHiddenForTransition(
-    listing.id,
-    scopeKey,
-    instanceId,
-    Boolean(hiddenSV),
-  );
-
-  const cardTransitionStyle = useAnimatedStyle(() => {
-    if (!enabled || !hiddenSV || !hiddenOpacitySV) {
-      return { opacity: 1 };
-    }
-    const hidden = hiddenSV.value;
-    if (!hidden || hidden.listingId !== listing.id || hidden.scopeKey !== scopeKey) {
-      return { opacity: 1 };
-    }
-    if (
-      hidden.instanceId &&
-      hidden.instanceId !== instanceId &&
-      scopeKey === "native-home"
-    ) {
-      return { opacity: 1 };
-    }
-    return { opacity: hiddenOpacitySV.value };
-  }, [enabled, listing.id, scopeKey, instanceId]);
+  const photoUri = useRef<string | undefined>(undefined);
+  const onPhotoChange = useCallback((uri?: string) => {
+    photoUri.current = uri;
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
@@ -580,6 +448,7 @@ export function useMobileCardTransitionAnchor({
         return {
           cardRect: resolvedCard,
           photoRect: resolvedPhoto,
+          photoUri: photoUri.current,
         };
       },
       centerInFeed: (cardRect, opts) => {
@@ -600,8 +469,7 @@ export function useMobileCardTransitionAnchor({
 
   return {
     instanceId,
-    isHidden,
-    cardTransitionStyle,
+    onPhotoChange,
     openWithTransition,
   };
 }

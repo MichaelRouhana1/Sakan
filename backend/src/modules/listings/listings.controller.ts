@@ -363,8 +363,7 @@ export class ListingsController {
       }
 
       const filenames = await verifyAndFinalizeUploadedPhotos(files);
-      const host = req.get("host") ?? undefined;
-      const urls = filenames.map((name) => publicUrlForUpload(name, host));
+      const urls = filenames.map((name) => publicUrlForUpload(name));
 
       res.status(201).json({
         data: {

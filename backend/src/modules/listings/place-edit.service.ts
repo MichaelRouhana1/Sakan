@@ -9,6 +9,7 @@ import { sharedPhotoSchema, ownerPlace } from './unit-publish.service.js';
 import { locationFields, sharedSqlValues } from './place-fields.js';
 import { settlePlaceInventory } from './inventory.service.js';
 import { locationCatalogService } from '../search/location-catalog.service.js';
+import { storedUploadPath } from '../../lib/stored-upload-path.js';
 
 export const editPlaceSchema=z.object({details:sharedDetailsSchema,photos:z.array(sharedPhotoSchema).max(15),expectedUpdatedAt:z.string().datetime()});
 export async function editPlace(ownerId:string,id:string,input:z.infer<typeof editPlaceSchema>){
@@ -33,7 +34,7 @@ export async function editPlace(ownerId:string,id:string,input:z.infer<typeof ed
    (SELECT ${sql.join(columns.map(c=>sql.identifier(c)),sql`, `)} FROM jsonb_populate_record(NULL::places,${JSON.stringify(values)}::jsonb)),
    location=ST_GeogFromText(${details.locationWkt}),updated_at=now() WHERE id=${id}::uuid`);
   await tx.delete(placePhotos).where(eq(placePhotos.placeId,id));
-  if(input.photos.length)await tx.insert(placePhotos).values(input.photos.map((p,i)=>({placeId:id,url:p.url,caption:p.caption,sortOrder:i})));
+  if(input.photos.length)await tx.insert(placePhotos).values(input.photos.map((p,i)=>({placeId:id,url:storedUploadPath(p.url),caption:p.caption,sortOrder:i})));
   await settlePlaceInventory(tx,id);
  });
  return ownerPlace(ownerId,id);

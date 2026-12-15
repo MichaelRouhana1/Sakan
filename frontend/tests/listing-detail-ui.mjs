@@ -15,7 +15,7 @@ await mkdir(output, { recursive: true });
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-  let target = path.resolve(root, '.' + pathname);
+  let target = pathname === '/' ? path.join(root, 'index.html') : path.resolve(root, '.' + pathname);
   if (!target.startsWith(root + path.sep)) { res.writeHead(403); res.end(); return; }
   if (/^\/listing\/[^/]+$/.test(pathname)) target = path.join(root, spa ? 'index.html' : 'listing/[id].html');
   else if (!path.extname(target)) target += pathname.endsWith('/') ? 'index.html' : '.html';
@@ -97,12 +97,67 @@ try {
   });
   await page.route('**/api/**', async route => {
     const pathname = new URL(route.request().url()).pathname;
+    if (pathname === '/api/listings') return route.fulfill({ json: { data: Object.values(fixtures) } });
     const match = pathname.match(/^\/api\/listings\/([^/]+)(\/nearby)?$/);
     if (!match) return route.fulfill({ json: { data: [] } });
     const id = match[1], key = id.replace(/-[ab]$/, '');
     if (match[2]) return route.fulfill(failSiblings ? { status: 500, json: { error: { message: 'Fixture failure' } } } : { json: { data: (siblings[key] ?? []).filter(row => row.id !== id) } });
     return route.fulfill({ json: { data: fixtures[id] ?? siblings[key]?.find(row => row.id === id) } });
   });
+  // Sample the actual sheet each frame. Keep the feed card in place and check
+  // both ends of the handoff, including an interrupted opening.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const mode of ['back', 'reverse', 'swipe', 'reduce']) {
+    await page.emulateMedia({ reducedMotion: mode === 'reduce' ? 'reduce' : 'no-preference' });
+    await page.goto(base);
+    const card = page.getByTestId('home-listing-single');
+    await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await page.evaluate(() => document.fonts.ready);
+    const cardWidth = (await card.boundingBox()).width;
+    await page.evaluate(({ reverse, cardWidth }) => {
+      window.sheetWidths = [];
+      const sample = () => {
+        const sheet = document.querySelector('[data-testid="mobile-listing-transition-sheet"]');
+        if (sheet) {
+          const width = sheet.getBoundingClientRect().width;
+          window.sheetWidths.push(width);
+          if (reverse && width > cardWidth + 12) {
+            reverse = false;
+            history.back();
+          }
+        }
+        if (sheet || !window.sheetWidths.length) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    }, { reverse: mode === 'reverse', cardWidth });
+    await card.getByRole('link').click();
+    const sheet = page.getByTestId('mobile-listing-transition-sheet');
+    await page.waitForFunction(() => window.sheetWidths.length > 0);
+    if (mode !== 'reverse') {
+      await page.waitForFunction(() => window.sheetWidths.at(-1) >= innerWidth - 0.1);
+      if (mode === 'swipe') {
+        await page.mouse.move(140, 400);
+        await page.mouse.down();
+        await page.mouse.move(140, 415);
+        await page.mouse.move(140, 590, { steps: 10 });
+        await page.mouse.up();
+      } else {
+        await page.getByTestId('listing-header-back').click();
+      }
+    }
+    await expect(sheet).toHaveCount(0);
+    const widths = await page.evaluate(() => window.sheetWidths);
+    await expect(page).toHaveURL(base + '/');
+    await expect(card).toBeInViewport();
+    if (mode === 'reduce') {
+      assert.ok(widths.every(w => Math.abs(w - 390) < 1));
+    } else {
+      assert.ok(Math.abs(widths.at(-1) - cardWidth) < 5, 'returns to the original card');
+      assert.ok(widths.some(w => w > cardWidth + 5 && w < 389), 'moves through intermediate sizes');
+      if (mode === 'reverse') assert.ok(Math.max(...widths) < 390, 'reverses before fullscreen');
+    }
+    checks.push('mobile card transition ' + mode);
+  }
   for (const width of [1440, 1024, 768, 375]) {
     await page.setViewportSize({ width, height: width === 375 ? 844 : 1000 });
     for (const key of ['single', 'rooms', 'building', 'beds']) {

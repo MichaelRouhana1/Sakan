@@ -29,6 +29,7 @@ type Props = {
   /** Always show chevrons on Web. Mobile hides arrows and uses native finger swiping. */
   alwaysShowArrows?: boolean;
   onPressCard?: () => void;
+  onPhotoChange?: (uri?: string) => void;
   /** Floor height for list/side cards. Grid uses 16/10 from measured width. */
   minHeight?: number;
   /** Stretch to the parent column (list cards whose body can grow). */
@@ -47,6 +48,7 @@ export function ListingCardCarousel({
   style,
   alwaysShowArrows = false,
   onPressCard,
+  onPhotoChange,
   minHeight = 0,
   fill = false,
   presentation,
@@ -71,6 +73,10 @@ export function ListingCardCarousel({
   const startY = useRef(0);
   const { lockListScroll, unlockListScroll } = useCarouselListScroll();
   indexRef.current = index;
+  const visiblePhoto = photos[index];
+  useEffect(() => {
+    onPhotoChange?.(visiblePhoto);
+  }, [onPhotoChange, visiblePhoto]);
 
   const setParentLocked = (next: boolean) => {
     if (lockedRef.current === next) return;

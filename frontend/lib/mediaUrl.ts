@@ -1,10 +1,10 @@
 import { API_BASE_URL } from "@/lib/api";
 
 /**
- * Make listing / upload media URLs reachable on a physical device.
- * Seeds and older rows often store `http://localhost:3001/uploads/...` or a
- * stale LAN IP — rewrite those onto the live API origin while leaving
- * third-party https URLs alone.
+ * Make listing / upload media URLs reachable on the current API host.
+ * Relative `/uploads/` and `/assets/` paths are prefixed with that host.
+ * Legacy absolute URLs are rewritten the same way when their path starts with
+ * `/uploads/`, whatever host was baked in. Other https URLs stay as they are.
  */
 export function resolveMediaUrl(
   url: string | null | undefined,

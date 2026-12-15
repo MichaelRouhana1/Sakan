@@ -1,4 +1,4 @@
-/* Studently Take 4 — 3D Beirut Map + Authentic Pin Cards + Zoom-into-Phone Dive
+/* Studently Take 4 — 3D Beirut Map + Authentic Pin Cards + Phone Showcase
    Scroll choreography built on the reverse-engineered Shutter Roll engine
    (REA ev_5064c03eee1e6b2bc7ccef30f006bf7a9b674b9ec944e48e59dade0f96570722)
    with Studently's real map pin & popup card anatomy from frontend/lib/studentlyMapbox.web.ts. */
@@ -56,7 +56,7 @@
     }
   ];
 
-  // Center zoom-target pin card (its room photo dives straight into the phone screen)
+  // The center map pin and both phone prints share the same bedroom photo.
   const TARGET_CARD = {
     id: 'bliss',
     img: 'hamra-sunny-studio.jpg',
@@ -75,24 +75,24 @@
     { kind: 'featured', price: '$290', x: 25.5, y: 56.5, d: 0.48 }
   ];
 
-  // Realistic iPhone 16 Pro showcase chapters (Frame 0 uses the real native iOS screenshot
-  // of Bliss Street Studio so the map pin's room photo folds directly into the iOS hero gallery)
+  // Realistic iPhone 16 Pro showcase chapters (Frame 0 is the native map screenshot,
+  // which already includes its own status bar, so nativeBar stays true)
   const STOCKS = [
     {
-      a: 'EVERY', b: 'DETAIL', label: 'Listing Overview',
-      pic: 'ios-bliss-detail.jpg', nativeBar: true,
-      alt: 'Studently iOS listing view for Bliss Street Studio in Hamra, 4 minutes from AUB Main Gate, $480 per month',
-      note: 'Hamra · 4 min walk to AUB Main Gate.',
-      bg: 'radial-gradient(115% 88% at 22% 24%, #25262e 0%, #15161b 48%, #0c0d10 100%)',
-      ink: '#f9fafb', nav: 'dark'
+      a: 'FIND', b: 'IT', label: 'FIND IT',
+      pic: '../mock-screens/find-it.png', nativeBar: true,
+      alt: 'Studently map showing a featured studio 320 m from AUB',
+      note: 'Every dorm near your uni, with the walk to campus.',
+      bg: 'radial-gradient(115% 88% at 24% 22%, #f7f1e6 0%, #ede3d2 52%, #e0d2b8 100%)',
+      ink: '#24180b', nav: 'light'
     },
     {
-      a: '24/7', b: 'POWER', label: 'Utilities & Power',
-      pic: 'ios-bliss-utilities.png', nativeBar: false,
-      alt: 'Studently utilities breakdown showing 24/7 generator, state and well water, 100 Mbps fiber, and elevator included',
-      note: 'EDL, 10A generator, water, and UPS Wi-Fi included.',
-      bg: 'radial-gradient(115% 88% at 26% 28%, #4a1a20 0%, #2a1014 48%, #14080a 100%)',
-      ink: '#fdf2f3', nav: 'dark'
+      a: 'CHECK', b: 'IT', label: 'CHECK IT',
+      pic: 'ios-bliss-detail.jpg', nativeBar: true,
+      alt: 'Studently iOS listing view for Bliss Street Studio in Hamra, 4 minutes from AUB Main Gate, $480 per month',
+      note: 'EDL hours, generator amps and UPS Wi-Fi on every listing, before you visit.',
+      bg: 'radial-gradient(115% 88% at 22% 24%, #25262e 0%, #15161b 48%, #0c0d10 100%)',
+      ink: '#f9fafb', nav: 'dark'
     },
     {
       a: 'UNIT', b: 'SPECS', label: 'Unit Specs',
@@ -127,15 +127,16 @@
 
   const TL = {
     screens: 10.4,
-    diveFrom: 0.15,
-    diveTo: 2.2,
-    photoTo: 2.6,
-    foldTo: 3.6,
+    heroFrom: 0.15,
+    phoneAt: 0.95,
+    mapAt: 3.6,
     stockLen: 1,
     stocks: 4,
     ejectFrom: 8.4,
     ejectTo: 9.4
   };
+  const toMap = { from: 0, lifted: 0.5, over: 1.85, landed: TL.mapAt };
+  const toDetail = { from: 4, lifted: 4.35, over: 4.85, landed: 5.3 };
 
   const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
   const smoothstep = v => {
@@ -143,18 +144,21 @@
     return t * t * (3 - 2 * t);
   };
 
-  function evalTimeline(s) {
-    const dive = smoothstep(clamp01((s - TL.diveFrom) / (TL.diveTo - TL.diveFrom)));
-    const fold = smoothstep((s - TL.photoTo) / (TL.foldTo - TL.photoTo));
-    const idx = Math.floor((s - TL.foldTo) / TL.stockLen);
-    const stock = idx < 0 ? -1 : Math.min(TL.stocks - 1, idx);
+  function evalTimeline(s, rawS) {
+    const hero = smoothstep((s - TL.heroFrom) / (TL.phoneAt - TL.heroFrom));
+    // The print follows the reel directly, independent of the other layers' smoothing.
+    const flight = rawS > toDetail.from ? toDetail : toMap;
+    const lift = clamp01((rawS - flight.from) / (flight.lifted - flight.from));
+    const travel = clamp01((rawS - flight.lifted) / (flight.over - flight.lifted));
+    const landing = clamp01((rawS - flight.over) / (flight.landed - flight.over));
+    const drop = smoothstep(landing / 0.9);
+    const blend = smoothstep((landing - 0.9) / 0.1);
+    const idx = Math.floor((s - TL.mapAt) / TL.stockLen);
+    const detail = flight === toDetail && rawS < toDetail.landed;
+    let stock = s < TL.phoneAt ? -1 : Math.max(0, Math.min(TL.stocks - 1, idx));
+    if (detail || stock === 0 || stock === 1) stock = rawS < TL.mapAt + TL.stockLen ? 0 : 1;
     const eject = clamp01((s - TL.ejectFrom) / (TL.ejectTo - TL.ejectFrom));
-    return { dive, fold, stock, eject };
-  }
-
-  function expZoom(t, maxScale) {
-    const e = 1 - Math.pow(1 - t, 1.6);
-    return Math.exp(Math.log(maxScale) * e);
+    return { hero, lift, travel, drop, blend, detail, stock, eject };
   }
 
   function makeTornPolygon(seed) {
@@ -197,7 +201,12 @@
 
   function polaroidHTML(file, { frame = '', eager = false, look = '' } = {}) {
     const fStyle = look && look !== 'none' ? ` style="filter:${look}"` : '';
-    return `<div class="sr-print"><div class="sr-print-in ${frame}"><img src="${imgUrl(file)}" alt="" draggable="false" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${fStyle}></div></div>`;
+    // The FIND IT frame receives the actual center-pin image when it lifts.
+    const shadow = file ? '' : '<span class="sr-print-shadow"></span>';
+    const content = file
+      ? `<img src="${imgUrl(file)}" alt="" draggable="false" loading="${eager ? 'eager' : 'lazy'}" decoding="async"${fStyle}>`
+      : '<div class="sr-print-crop"></div>';
+    return `<div class="sr-print">${shadow}<div class="sr-print-in ${frame}">${content}</div></div>`;
   }
 
   function studentlyPinCardHTML(card, { isTarget = false } = {}) {
@@ -215,7 +224,7 @@
       <div class="sk-pin-unit${isTarget ? ' sk-pin-unit--target' : ''}">
         <div class="sk-card${card.featured ? ' sk-card--featured' : ''}">
           <div class="sk-card__clip">
-            <div class="sk-card__media"${isTarget ? ' id="sk-target-media"' : ''}>
+            <div class="sk-card__media">
               <img src="${imgUrl(card.img)}" alt="${card.title}" draggable="false" loading="${isTarget ? 'eager' : 'lazy'}" decoding="async">
               ${card.featured ? `<span class="sk-card__badge">Featured</span>` : ''}
             </div>
@@ -308,8 +317,8 @@
             ${STOCKS.map((st, i) => `<div class="sr-film-bg${i === 0 ? ' sr-is' : ''}" style="background:${st.bg}"></div>`).join('')}
           </div>
 
-          <div class="sr-table" style="opacity:calc(1 - var(--fold, 0) * 4)">
-            <div class="sr-layer" id="sr-layer-main">
+          <div class="sr-table">
+            <div class="sr-layer">
               <img class="sr-felt sr-felt--generated" src="${imgUrl('beirut-3d-generated.jpg')}" alt="3D daylight architectural map of Beirut looking out to the Mediterranean Sea" draggable="false">
               <img class="sr-felt sr-felt--mapbox" src="${imgUrl('beirut-3d-mapbox.jpg')}" alt="Mapbox 3D daylight map of Beirut skyline and neighborhoods" draggable="false">
               ${SURROUNDING_CARDS.map((card, i) => `
@@ -322,7 +331,7 @@
                 </div>`).join('')}
             </div>
 
-            <div class="sk-map-scrim" id="sk-map-scrim" aria-hidden="true"></div>
+            <div class="sk-map-scrim" aria-hidden="true"></div>
 
             <div class="sr-layer sr-near" id="sr-layer-near">
               <div class="sk-target-slot" id="sk-target-slot" style="left:${TARGET_CARD.x}%;top:${TARGET_CARD.y}%;width:clamp(186px,calc(var(--u) * ${TARGET_CARD.w}),244px)">
@@ -345,12 +354,6 @@
               <p>Studently maps rooms, dorm beds, studios and flats near every Lebanese university. Check walking time, EDL hours, generator amps and Wi-Fi UPS on every pin, then message the landlord directly on WhatsApp.</p>
               <a class="sr-btn" href="#sr-films" id="sk-hero-cta">Explore Beirut map</a>
             </div>
-          </div>
-
-          <div class="sr-flash" id="sr-flash"></div>
-
-          <div class="sr-bleed" id="sr-bleed">
-            <img src="${imgUrl(TARGET_CARD.img)}" alt="" draggable="false">
           </div>
 
           <div class="sr-films" id="sr-films" data-on="0">
@@ -392,6 +395,10 @@
                 <span class="sk-phone-glare" aria-hidden="true"></span>
                 <span class="sk-home-bar" aria-hidden="true"></span>
               </div>
+            </div>
+
+            <div class="sr-find-print" aria-hidden="true">
+              ${polaroidHTML(null, { frame: 'sr-cream' })}
             </div>
 
             <div class="sr-picker">
@@ -518,20 +525,16 @@
   const root = mount.querySelector('.sr-root');
   const reel = document.getElementById('sr-top');
   const stage = root.querySelector('.sr-stage');
-  const layerMain = document.getElementById('sr-layer-main');
-  const scrimEl = document.getElementById('sk-map-scrim');
-  const targetSlot = document.getElementById('sk-target-slot');
-  const targetEl = document.getElementById('sr-target');
-  const targetCardEl = targetEl.querySelector('.sk-card');
-  const targetClipEl = targetEl.querySelector('.sk-card__clip');
-  const targetBodyEl = targetEl.querySelector('.sk-card__body');
-  const targetCaretEl = targetEl.querySelector('.sk-card__caret');
-  const targetMarkerEl = targetEl.querySelector('.sk-teardrop, .sk-feat-marker');
-  const targetMediaEl = document.getElementById('sk-target-media');
+  const tableEl = root.querySelector('.sr-table');
   const heroCopy = document.getElementById('sr-hero-copy');
   const cardWrap = document.getElementById('sr-card-wrap');
-  const flashEl = document.getElementById('sr-flash');
-  const bleedEl = document.getElementById('sr-bleed');
+  const findPrint = root.querySelector('.sr-find-print');
+  const findPaper = findPrint.querySelector('.sr-print-in');
+  const findShadow = findPrint.querySelector('.sr-print-shadow');
+  const findCrop = findPrint.querySelector('.sr-print-crop');
+  const heroMedia = document.querySelector('#sr-target .sk-card__media');
+  const findPhoto = heroMedia.querySelector('img');
+  const screenEl = root.querySelector('.sk-iphone-screen');
   const filmsEl = document.getElementById('sr-films');
   const phoneEl = document.getElementById('sr-phone');
   const shotEl = document.getElementById('sr-shot');
@@ -539,6 +542,7 @@
   const pickerLabel = document.getElementById('sr-picker-label');
   const mapSwitchEl = root.querySelector('.sk-map-switch');
   const nightEl = document.getElementById('sr-albums');
+  const pc1Slot = nightEl.querySelector('.sr-pc1-slot');
   const ejectEl = document.getElementById('sr-eject');
 
   const filmBgs = [...root.querySelectorAll('.sr-film-bg')];
@@ -560,7 +564,7 @@
   function scrollToPhoneStage(ev) {
     ev.preventDefault();
     const h = stage.clientHeight;
-    const top = window.scrollY + reel.getBoundingClientRect().top + (TL.foldTo + 0.35) * h;
+    const top = window.scrollY + reel.getBoundingClientRect().top + (TL.mapAt + 0.35) * h;
     window.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' });
   }
   document.getElementById('sk-hero-cta').addEventListener('click', scrollToPhoneStage);
@@ -631,7 +635,8 @@
   function jumpStock(delta) {
     const targetIdx = Math.max(0, Math.min(STOCKS.length - 1, Math.max(0, currentStock) + delta));
     const h = stage.clientHeight;
-    const top = window.scrollY + reel.getBoundingClientRect().top + (TL.foldTo + targetIdx * TL.stockLen + 0.35) * h;
+    const stop = targetIdx === 1 ? toDetail.landed + 0.08 : TL.mapAt + targetIdx * TL.stockLen + 0.35;
+    const top = window.scrollY + reel.getBoundingClientRect().top + stop * h;
     window.scrollTo({ top, behavior: 'smooth' });
   }
   document.getElementById('sr-prev').addEventListener('click', () => jumpStock(-1));
@@ -644,21 +649,99 @@
   let prevStock = -2;
   let smoothS = NaN;
 
-  // Measure resting ratio of .sk-card__media inside #sk-target-slot so zoom pivot locks onto the photo center
-  let mediaMetrics = { centerOffsetY: -44, baseW: 230, baseH: 144 };
-  function measureTargetMedia() {
-    const slotW = targetSlot.offsetWidth || 230;
-    const slotH = targetSlot.offsetHeight || 260;
-    const mW = targetMediaEl.offsetWidth || slotW;
-    const mH = targetMediaEl.offsetHeight || mW * 0.625;
-    // Media sits at top of the unit; slot's own center is slotH / 2
-    mediaMetrics = {
-      centerOffsetY: (mH / 2) - (slotH / 2),
-      baseW: mW,
-      baseH: mH
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  // The frame tracks only the photo. The screenshot supplies the listing details.
+  function shapePrint({ source, base, paperHeight, size, target }, lift, drop) {
+    const through = (start, middle, end) => lerp(lerp(start, middle, lift), end, drop);
+    const sx = through(source.width, size, target.width) / base;
+    const sy = through(source.height, size, target.height) / paperHeight;
+    const top = through(source.radius, 0, target.radius);
+    const corners = scale => `${top / scale}px ${top / scale}px 0 0`;
+
+    findPaper.style.clipPath = `inset(0 round ${corners(sx)} / ${corners(sy)})`;
+    // CHECK IT crops the lower edge of a taller, top-aligned bedroom image.
+    const zoom = lerp(1, target.cropScale ?? 1, drop);
+    findPhoto.style.transform = `translateX(-50%) scale(${zoom * sy / sx},${zoom})`;
+    findShadow.style.transform = `scale(${through(0.55, 1, 0.74)})`;
+    return ` scale(${sx},${sy})`;
+  }
+
+  function flyPolaroid(el, progress, geometry, travel = 0, drop = 0) {
+    const { origin, end, source, target, shot } = geometry;
+    let x, y, width, angle;
+    let scale = '';
+
+    if (target) {
+      const { base, paperHeight, side, high } = geometry;
+      width = base;
+      x = lerp(source.x + side * progress, end.x, travel);
+      y = lerp(lerp(source.y, high, progress), end.y, travel);
+      x = lerp(x, target.x, drop);
+      y = lerp(y, target.y, drop) - paperHeight / 2;
+      angle = -5 * progress * (1 - drop);
+      scale = shapePrint(geometry, progress, drop);
+    } else {
+      const t = smoothstep(progress);
+      width = lerp(shot.width * 0.92, end.width, t);
+      x = lerp(shot.left + shot.width / 2, end.x, t) - origin.left;
+      y = lerp(shot.top + shot.height * 0.55, end.y, t) - origin.top - width * 0.62;
+      angle = -5 * t + 4 * Math.sin(Math.PI * t);
+      el.style.opacity = String(clamp01(progress * 6));
+      el.style.width = width.toFixed(1) + 'px';
+    }
+
+    el.style.transform = `translate(${(x - width / 2).toFixed(1)}px,${y.toFixed(1)}px) rotate(${angle.toFixed(2)}deg)${scale}`;
+  }
+
+  // Both native screenshots use top-centered cover. The map photo is the shared
+  // destination of the first flight and starting point of the second.
+  function measurePrint(detail) {
+    const screen = screenEl.getBoundingClientRect();
+    const origin = stage.getBoundingClientRect();
+    const center = screen.left - origin.left + screen.width / 2;
+    const top = screen.top - origin.top;
+    const px = Math.max(screen.width / 1179, screen.height / 2556);
+    const mapPhoto = {
+      x: center - 0.5 * px, y: top + 1851.5 * px,
+      width: 984 * px, height: 615 * px, radius: 42 * px
+    };
+    const paper = getComputedStyle(findPaper);
+    const base = parseFloat(paper.width);
+    const paperHeight = parseFloat(paper.height);
+    // On narrow screens CHECK sits above the phone, leaving less room to overshoot.
+    const stacked = origin.width < 768;
+    const size = detail ? screen.width * (stacked ? 0.9 : 0.96) : base;
+    const side = Math.min(size * (detail ? 0.15 : 0.3), Math.max(0, (origin.width - size * 1.16) / 2));
+    const geometry = { base, paperHeight, size, side };
+    if (detail) {
+      // ios-bliss-detail.jpg is 472×1024. The white sheet covers the last
+      // 28 pixels of the 450px gallery, so the visible photo ends at y=422.
+      const unit = Math.max(screen.width / 472, screen.height / 1024);
+      const target = {
+        x: center, y: top + 211 * unit, width: screen.width, height: 422 * unit,
+        radius: parseFloat(getComputedStyle(screenEl).borderTopLeftRadius),
+        cropScale: 450 / 422
+      };
+      return {
+        ...geometry, source: mapPhoto, target,
+        high: top + screen.height * 0.46,
+        end: { x: center, y: target.y - target.height * (stacked ? 0.035 : 0.2) }
+      };
+    }
+    const media = heroMedia.getBoundingClientRect();
+    return {
+      ...geometry, target: mapPhoto,
+      high: Math.max(paperHeight / 2 + 64, origin.height * 0.25),
+      end: { x: center, y: top + screen.height * 0.49 - base * 0.62 + paperHeight / 2 },
+      source: {
+        x: media.left - origin.left + media.width / 2,
+        y: media.top - origin.top + media.height / 2,
+        width: media.width, height: media.height,
+        radius: parseFloat(getComputedStyle(heroMedia.parentElement).borderTopLeftRadius)
+      }
     };
   }
-  measureTargetMedia();
 
   const revealEls = [...root.querySelectorAll('[data-reveal]')];
   const depthEls = [...root.querySelectorAll('[data-depth]')];
@@ -678,136 +761,60 @@
       : smoothS + (rawS - smoothS) * 0.16;
     if (Math.abs(rawS - smoothS) < 4e-4) smoothS = rawS;
 
-    const s = smoothS;
-    const { dive, fold, stock, eject } = evalTimeline(s);
+    const { hero, lift, travel, drop, blend, detail, stock, eject } = evalTimeline(smoothS, rawS);
+    const intro = lift > 0 && blend < 1 ? measurePrint(detail) : null;
 
     // Subtle depth parallax on map pins while resting on the map
     smX += (ptrX - smX) * 0.08;
     smY += (ptrY - smY) * 0.08;
     if (!reducedMotion) {
       for (const el of depthEls) {
-        const d = Number(el.dataset.depth) * (1 - dive);
+        const d = Number(el.dataset.depth) * (1 - hero);
         el.style.translate = (smX * d * 18).toFixed(2) + 'px ' + (smY * d * 12).toFixed(2) + 'px';
       }
     }
 
-    // Zoom pivot locked to the center pin card's room photo center
-    const targetY = W <= 720 ? 39.5 : TARGET_CARD.y;
-    const tx = (TARGET_CARD.x / 100) * W;
-    const ty = (targetY / 100) * H + mediaMetrics.centerOffsetY;
-    const maxScale = Math.max(1.4, (H * 1.18) / Math.max(80, mediaMetrics.baseH), (W * 1.08) / Math.max(120, mediaMetrics.baseW));
-    const scale = expZoom(dive, maxScale);
+    // Fade the hero directly into the stationary phone.
+    tableEl.style.opacity = String(1 - hero);
+    const exit = clamp01(hero * 1.6);
+    heroCopy.style.opacity = cardWrap.style.opacity = mapSwitchEl.style.opacity = String(1 - exit);
+    heroCopy.style.transform = `translateY(${exit * 40}px)`;
+    cardWrap.style.transform = heroCopy.style.transform;
+    if (cardWrap.inert !== (exit === 1)) cardWrap.inert = mapSwitchEl.inert = exit === 1;
+    phoneEl.style.opacity = String(smoothstep((hero - 0.35) / 0.65));
 
-    // Move photo center smoothly from (tx, ty) to screen center (W/2, H/2)
-    const cx = tx + (W / 2 - tx) * dive;
-    const cy = ty + (H / 2 - ty) * dive;
-
-    // 1. Exponential zoom on 3D Beirut map + surrounding pin cards
-    layerMain.style.transform =
-      `translate(${cx.toFixed(1)}px,${cy.toFixed(1)}px) scale(${scale.toFixed(4)}) translate(${(-tx).toFixed(1)}px,${(-ty).toFixed(1)}px)`;
-    layerMain.style.filter = dive > 0.02 ? `blur(${(Math.min(1, dive * 1.55) * 3.4).toFixed(2)}px)` : 'none';
-    scrimEl.style.opacity = String(1 - clamp01(dive * 2.2));
-
-    // 2. Center pin card tracks (cx, cy) cleanly and scales around its photo center
-    targetSlot.style.left = cx.toFixed(1) + 'px';
-    targetSlot.style.top = (cy - mediaMetrics.centerOffsetY).toFixed(1) + 'px';
-    targetEl.style.transformOrigin = `50% ${(targetSlot.offsetHeight / 2 + mediaMetrics.centerOffsetY).toFixed(1)}px`;
-    targetEl.style.transform = `scale(${scale.toFixed(4)})`;
-
-    // Fade away the white card shell, clip background, body, caret, shadow & teardrop pin cleanly during the dive
-    const chromeFade = 1 - clamp01((dive - 0.1) / 0.26);
-    targetBodyEl.style.opacity = chromeFade.toFixed(3);
-    targetCaretEl.style.opacity = chromeFade.toFixed(3);
-    if (targetMarkerEl) targetMarkerEl.style.opacity = chromeFade.toFixed(3);
-    targetCardEl.style.backgroundColor = chromeFade > 0.02 ? `rgba(255,255,255,${chromeFade.toFixed(3)})` : 'transparent';
-    targetClipEl.style.backgroundColor = chromeFade > 0.02 ? `rgba(255,255,255,${chromeFade.toFixed(3)})` : 'transparent';
-    targetClipEl.style.borderRadius = `${(13 * chromeFade).toFixed(1)}px`;
-    targetCardEl.style.borderColor = chromeFade > 0.02 ? `rgba(217,221,227,${(0.92 * chromeFade).toFixed(3)})` : 'transparent';
-    targetCardEl.style.boxShadow = chromeFade > 0.02
-      ? `0 18px 34px -10px rgba(15,23,42,${(0.24 * chromeFade).toFixed(3)})`
-      : 'none';
-    targetSlot.style.visibility = dive > 0.92 ? 'hidden' : 'visible';
-
-    // 3. Hero headline & glass intro card exit
-    const hOut = clamp01(dive * 2.4);
-    heroCopy.style.transform = `translate(${(-hOut * 22).toFixed(2)}vw,${(hOut * 26).toFixed(2)}vh) scale(${(1 + hOut * 0.55).toFixed(3)})`;
-    heroCopy.style.opacity = String(1 - clamp01(dive * 2.8));
-    heroCopy.style.filter = hOut > 0.01 ? `blur(${(hOut * 10).toFixed(1)}px)` : 'none';
-
-    const cOut = clamp01(dive * 3);
-    cardWrap.style.opacity = String(1 - cOut);
-    cardWrap.style.transform = `translateY(${(cOut * 40).toFixed(1)}px)`;
-    cardWrap.style.visibility = dive > 0.34 ? 'hidden' : 'visible';
-
-    if (mapSwitchEl) {
-      const swAlpha = 1 - clamp01((dive - 0.05) * 2.4);
-      mapSwitchEl.style.opacity = swAlpha.toFixed(3);
-      mapSwitchEl.style.pointerEvents = swAlpha > 0.08 ? 'auto' : 'none';
+    if (detail) {
+      // Restore each resting slide while transitions are still disabled.
+      root.dataset.checkFlight = travel > 0 && travel < 1 ? 'travel' : 'photo';
+      root.style.setProperty('--check-progress', travel);
+    } else if (root.hasAttribute('data-check-flight')) {
+      delete root.dataset.checkFlight;
+      root.style.removeProperty('--check-progress');
     }
-
-    flashEl.style.opacity = String(Math.max(0, 1 - Math.abs(s - TL.diveTo) / 0.25) * 0.14);
-
-    // 4. Precision handoff from center pin card's room photo -> full-bleed -> iPhone 16 Pro iOS hero
-    const shotAlpha = clamp01((fold - 0.86) / 0.14);
-    const bleedVisible = dive > 0.78 && shotAlpha < 1;
-    bleedEl.style.visibility = bleedVisible ? 'visible' : 'hidden';
-    bleedEl.style.opacity = String(clamp01((dive - 0.78) / 0.1) * (1 - shotAlpha));
-
-    const curW = mediaMetrics.baseW * scale;
-    const curH = mediaMetrics.baseH * scale;
-    const photoP = smoothstep((s - TL.diveTo) / (TL.photoTo - TL.diveTo));
-
-    const shotRect = shotEl.getBoundingClientRect();
-    const stageRect = stage.getBoundingClientRect();
-
-    let bx = cx + (W / 2 - cx) * photoP;
-    let by = cy + (H / 2 - cy) * photoP;
-    let bw = curW + (W - curW) * photoP;
-    let bh = curH + (H - curH) * photoP;
-
-    const targetBx = shotRect.left - stageRect.left + shotRect.width / 2;
-    const targetBy = shotRect.top - stageRect.top + shotRect.height / 2;
-
-    bx += (targetBx - bx) * fold;
-    by += (targetBy - by) * fold;
-    bw += (shotRect.width - bw) * smoothstep(fold * 1.3);
-    bh += (shotRect.height - bh) * fold;
-
-    const rTop = (fold * H * (W <= 767 ? 0.036 : 0.046)).toFixed(1);
-    bleedEl.style.left = (bx - bw / 2).toFixed(1) + 'px';
-    bleedEl.style.top = (by - bh / 2).toFixed(1) + 'px';
-    bleedEl.style.width = bw.toFixed(1) + 'px';
-    bleedEl.style.height = bh.toFixed(1) + 'px';
-    bleedEl.style.transform = 'none';
-    bleedEl.style.borderRadius = `${rTop}px ${rTop}px 0px 0px`;
-
-    phoneEl.style.opacity = String(smoothstep((fold - 0.42) / 0.56));
-    phoneEl.style.setProperty('--shot', shotAlpha.toFixed(3));
-    root.style.setProperty('--fold', fold.toFixed(3));
-
     if (stock !== prevStock) {
       prevStock = stock;
       applyStock(stock);
     }
 
-    // 5. Eject polaroid into lower night section (kept intact for next customization step)
-    const pc1Slot = nightEl.querySelector('.sr-pc1-slot');
-    if (pc1Slot) {
-      const ej = smoothstep(eject);
-      const nr = nightEl.getBoundingClientRect();
-      const sr = pc1Slot.getBoundingClientRect();
-      const startX = shotRect.left + shotRect.width / 2 - nr.left;
-      const startY = shotRect.top + shotRect.height * 0.55 - nr.top;
-      const endX = sr.left + sr.width / 2 - nr.left;
-      const endY = sr.top + sr.height / 2 - nr.top;
-      const startW = shotRect.width * 0.92;
-      const endW = sr.width;
-      const curW2 = startW + (endW - startW) * ej;
+    // Move the same image between the pin and sticky frame, never a second copy.
+    if (lift > 0 && findPhoto.parentElement === heroMedia) {
+      findCrop.append(findPhoto);
+    } else if (lift === 0 && findPhoto.parentElement === findCrop) {
+      findPhoto.style.removeProperty('transform');
+      heroMedia.append(findPhoto);
+    }
+    findPrint.style.opacity = blend > 0 ? String(1 - blend) : '';
+    if (intro) flyPolaroid(findPrint, lift, intro, travel, drop);
 
-      ejectEl.style.width = curW2.toFixed(1) + 'px';
-      ejectEl.style.opacity = eject > 0 ? String(clamp01(eject * 6)) : '0';
-      ejectEl.style.transform =
-        `translate(${(startX + (endX - startX) * ej - curW2 / 2).toFixed(1)}px,${(startY + (endY - startY) * ej - curW2 * 0.62).toFixed(1)}px) rotate(${(-5 * ej + 4 * Math.sin(Math.PI * ej)).toFixed(2)}deg)`;
+    if (eject > 0 && pc1Slot) {
+      const slot = pc1Slot.getBoundingClientRect();
+      flyPolaroid(ejectEl, eject, {
+        shot: shotEl.getBoundingClientRect(),
+        origin: nightEl.getBoundingClientRect(),
+        end: { x: slot.left + slot.width / 2, y: slot.top + slot.height / 2, width: slot.width }
+      });
+    } else {
+      ejectEl.style.opacity = '0';
     }
 
     const vh = window.innerHeight;
@@ -840,16 +847,19 @@
   }
 
   window.addEventListener('scroll', schedule, { passive: true });
-  window.addEventListener('resize', () => { measureTargetMedia(); schedule(); });
+  window.addEventListener('resize', schedule);
   window.addEventListener('pointermove', e => {
     ptrX = e.clientX / window.innerWidth - 0.5;
     ptrY = e.clientY / window.innerHeight - 0.5;
     schedule();
   }, { passive: true });
 
-  new ResizeObserver(() => { measureTargetMedia(); schedule(); }).observe(stage);
+  const resizeObserver = new ResizeObserver(schedule);
+  resizeObserver.observe(stage);
+  resizeObserver.observe(heroMedia);
+  resizeObserver.observe(screenEl);
   if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => { measureTargetMedia(); schedule(); });
+    document.fonts.ready.then(schedule);
   }
   schedule();
 })();

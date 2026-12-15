@@ -9,7 +9,6 @@ import { MapPin } from "lucide-react-native";
 import { usePathname, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import Animated from "react-native-reanimated";
 import {
   isMobileListingTransitionViewport,
   useMobileCardTransitionAnchor,
@@ -436,11 +435,7 @@ export function ListingResultCard({
   const mediaRef = useRef<View>(null);
   const mobileTransitionEnabled =
     interactive && isMobileListingTransitionViewport(viewportWidth);
-  const {
-    isHidden: isHiddenForTransition,
-    cardTransitionStyle,
-    openWithTransition,
-  } = useMobileCardTransitionAnchor({
+  const { onPhotoChange, openWithTransition } = useMobileCardTransitionAnchor({
     listing,
     enabled: mobileTransitionEnabled,
     scopeKey:
@@ -452,9 +447,6 @@ export function ListingResultCard({
     cardRef: impressionRef,
     mediaRef,
   });
-  const CardRoot = (
-    Platform.OS === "web" ? View : Animated.View
-  ) as unknown as typeof Animated.View;
   useEffect(() => {
     if (Platform.OS !== 'web' || !interactive || listing.promotion?.type !== 'featured' || typeof IntersectionObserver === 'undefined') return;
     const node = impressionRef.current as unknown as Element | null;
@@ -624,7 +616,7 @@ export function ListingResultCard({
       </>
     );
     return frameMatch(
-      <CardRoot
+      <View
         ref={impressionRef}
         collapsable={false}
         onLayout={onCardLayout}
@@ -634,8 +626,6 @@ export function ListingResultCard({
           isFeatured && styles.cardFeatured,
           isFeatured && Platform.OS === "web" && styles.cardFeaturedWebGlow,
           isFeatured && Platform.OS !== "web" && styles.cardFeaturedNativeGlow,
-          Platform.OS !== "web" ? cardTransitionStyle : null,
-          isHiddenForTransition && styles.hiddenForTransition,
           Platform.OS === "web" && styles.listHoverShell,
           Platform.OS === "web" && listHovered && styles.listHoverShellActive,
           Platform.OS === "web" && isFeatured && listHovered && styles.cardFeaturedWebGlowHover,
@@ -656,6 +646,7 @@ export function ListingResultCard({
         <View style={[styles.listClip, isFeatured && styles.featuredInnerClip]}>
           <View ref={mediaRef} collapsable={false} style={[touchPanX, styles.mediaShell, styles.mediaList]}>
             <ListingCardCarousel
+              onPhotoChange={onPhotoChange}
               urls={urls}
               onPressCard={onOpen}
               minHeight={220}
@@ -687,7 +678,7 @@ export function ListingResultCard({
           )}
         </View>
         <FeaturedBorderSweep active={showFeaturedSweep} borderRadius={designSize(16)} />
-      </CardRoot>
+      </View>
     );
   }
 
@@ -722,7 +713,7 @@ export function ListingResultCard({
   );
 
   return frameMatch(
-    <CardRoot
+    <View
       ref={impressionRef}
       collapsable={false}
       onLayout={onCardLayout}
@@ -733,8 +724,6 @@ export function ListingResultCard({
         isFeatured && styles.cardFeaturedOverflow,
         isFeatured && Platform.OS === "web" && styles.cardFeaturedWebGlow,
         isFeatured && Platform.OS !== "web" && styles.cardFeaturedNativeGlow,
-        Platform.OS !== "web" ? cardTransitionStyle : null,
-        isHiddenForTransition && styles.hiddenForTransition,
       ]}
       {...mapHoverHandlers}
     >
@@ -745,7 +734,7 @@ export function ListingResultCard({
           testID="listing-grid-media"
           style={[touchPanX, styles.gridMedia]}
         >
-          <ListingCardCarousel urls={urls} onPressCard={onOpen} />
+          <ListingCardCarousel onPhotoChange={onPhotoChange} urls={urls} onPressCard={onOpen} />
 
           {isFeatured ? <FeaturedCardPill /> : null}
 
@@ -816,14 +805,11 @@ export function ListingResultCard({
         </GridCardBody>
       </View>
       <FeaturedBorderSweep active={showFeaturedSweep} borderRadius={designSize(16)} />
-    </CardRoot>
+    </View>
     );
 }
 
 const baseStyles = StyleSheet.create({
-  hiddenForTransition: {
-    opacity: 0,
-  },
   card: {
     backgroundColor: Studently.color.surface,
     borderRadius: 16,

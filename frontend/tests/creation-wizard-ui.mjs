@@ -315,6 +315,6 @@ finally{
     await writeFile(path.join(out,'restoration.json'),JSON.stringify({restored:true,testUnitsRemoved:ids.length,testPlacesRemoved:places.length,draftsRemoved:draftIds.size,accountBalanceAndRoleRestored:true},null,2));
   }
   await sql.end();
-  for(const url of uploads){const pathname=new URL(url).pathname;if(!/^\/uploads\/listings\/[0-9a-f-]{36}\.jpg$/.test(pathname))continue;const target=path.resolve(root,'../backend','.'+pathname);const allowed=path.resolve(root,'../backend/uploads/listings')+path.sep;if(!target.startsWith(allowed))throw Error('Upload cleanup escaped its directory');await unlink(target).catch(()=>{});}
+  for(const url of uploads){const pathname=url.startsWith('/uploads/')?url.split('?')[0]:new URL(url).pathname;if(!/^\/uploads\/listings\/[0-9a-f-]{36}\.jpg$/.test(pathname))continue;const target=path.resolve(root,'../backend','.'+pathname);const allowed=path.resolve(root,'../backend/uploads/listings')+path.sep;if(!target.startsWith(allowed))throw Error('Upload cleanup escaped its directory');await unlink(target).catch(()=>{});}
 }
 await writeFile(path.join(out,'acceptance-results.json'),JSON.stringify({checks,screenshots,uncaughtBrowserErrors:errors},null,2));console.log(JSON.stringify({checks,screenshots:screenshots.length,uncaughtBrowserErrors:errors.length},null,2));

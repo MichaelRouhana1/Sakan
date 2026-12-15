@@ -23,6 +23,7 @@ import {
 } from "drizzle-orm";
 import { campusHousingRadiusMeters } from "../campus/campus.repository.js";
 import { db } from "../../db/index.js";
+import { storedUploadPath } from "../../lib/stored-upload-path.js";
 import { listingPhotos, listings } from "../../db/schema/index.js";
 import { deriveGenderRule, deriveUnitType } from "./deriveListingType.js";
 import {
@@ -1117,7 +1118,7 @@ export class ListingsRepository {
     await tx.insert(listingPhotos).values(
       input.photoUrls.map((url, index) => ({
         listingId: row.id,
-        url,
+        url: storedUploadPath(url),
         caption: captions[index]?.trim() ? captions[index].trim() : null,
         sortOrder: index,
       })),
@@ -1395,7 +1396,7 @@ export class ListingsRepository {
         await tx.insert(listingPhotos).values(
           write.photos.map((photo, index) => ({
             listingId: id,
-            url: photo.url,
+            url: storedUploadPath(photo.url),
             caption: photo.caption,
             sortOrder: index,
           })),

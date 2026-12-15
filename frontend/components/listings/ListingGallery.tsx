@@ -31,8 +31,6 @@ type Props = {
   hideOverlays?: boolean;
   /** Optional 0..1 shared-card openness so hero dark scrim fades cleanly into card pose. */
   transitionOpenness?: SharedValue<number>;
-  /** Fires as soon as the primary hero image (or empty placeholder) is ready to display. */
-  onHeroReady?: () => void;
   onIndexChange?: (index: number, total: number) => void;
 };
 
@@ -42,7 +40,6 @@ export function ListingGallery({
   height = 320,
   hideOverlays = false,
   transitionOpenness,
-  onHeroReady,
   onIndexChange,
 }: Props) {
   const { width } = useWindowDimensions();
@@ -78,19 +75,6 @@ export function ListingGallery({
     };
   });
 
-  const heroReadyFiredRef = useRef(false);
-  const notifyHeroReady = () => {
-    if (heroReadyFiredRef.current) return;
-    heroReadyFiredRef.current = true;
-    onHeroReady?.();
-  };
-
-  useEffect(() => {
-    if (urls.length === 0) {
-      notifyHeroReady();
-    }
-  });
-
   if (urls.length === 0) {
     return (
       <View style={[styles.placeholder, { height }]}>
@@ -106,7 +90,7 @@ export function ListingGallery({
 
   return (
     <View style={[{ touchAction: "pan-x" } as any, styles.wrap, { height }]}>
-      {index === 0 && urls[0] ? (
+      {!transitionOpenness && index === 0 && urls[0] ? (
         <ListingPhotoImage
           uri={urls[0]}
           style={[StyleSheet.absoluteFill, { width, height }]}
@@ -114,8 +98,6 @@ export function ListingGallery({
           cachePolicy="memory-disk"
           transition={0}
           accessible={false}
-          onLoad={notifyHeroReady}
-          onError={notifyHeroReady}
         />
       ) : null}
       <FlatList

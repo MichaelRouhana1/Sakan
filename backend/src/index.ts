@@ -23,11 +23,7 @@ const server = app.listen({ port: env.PORT, host: "0.0.0.0", exclusive: true }, 
     );
   }
   if (env.PUBLIC_BASE_URL) {
-    console.log(`Public photo base: ${env.PUBLIC_BASE_URL}`);
-  } else {
-    console.warn(
-      "PUBLIC_BASE_URL is unset — photo URLs will use request Host. Set it to your LAN IP for physical devices.",
-    );
+    console.log(`PUBLIC_BASE_URL: ${env.PUBLIC_BASE_URL}`);
   }
   if (env.MAPBOX_ACCESS_TOKEN) {
     console.log("Mapbox Directions: configured (server cache)");

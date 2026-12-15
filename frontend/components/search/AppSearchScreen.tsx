@@ -2,7 +2,7 @@ import { recordFeaturedImpression, rememberPlacement } from "@/features/promotio
 import { useBrowseController } from "@/features/matcher/useBrowseController";
 import { MatcherSheet } from "@/components/matcher/MatcherSheet";
 import { MatchSummaryBar } from "@/components/matcher/MatchResults";
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import React, { startTransition, useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -334,6 +334,10 @@ export default function RenterSearchScreen() {
   const onCarouselOpenChange = useCallback((open: boolean) => {
     setCarouselOpen(open);
   }, []);
+  const openListingFromMap = useCallback((listing: Listing) => {
+    rememberPlacement({ ...listing, promotion: undefined });
+    openMapListing(listing.id);
+  }, [openMapListing]);
   // FlatList on web throws if this identity changes after mount.
   const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: Array<{ isViewable?: boolean; item: MixedListingRow }> }) => {
@@ -373,6 +377,10 @@ export default function RenterSearchScreen() {
   );
 
   const listingsQuery = useSearchListings(listFilters, viewMode === "map");
+  const browseMapListings = useMemo(
+    () => listingsQuery.mapListings.map((listing) => ({ ...listing, promotion: undefined })),
+    [listingsQuery.mapListings],
+  );
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const locationError = isSearchLocationError(listingsQuery.error);
   const connection = useConnectionLoadState({
@@ -671,7 +679,7 @@ export default function RenterSearchScreen() {
           <View style={styles.mapScreen}>
             {mapModalShown ? (
             <ListingBrowseMap
-              listings={listingsQuery.mapListings.map(l => ({ ...l, promotion: undefined }))}
+              listings={browseMapListings}
               campuses={campuses}
               universityMode={isUniversityMode}
               focusCampusSlug={resolveFocusCampusSlug(
@@ -693,7 +701,7 @@ export default function RenterSearchScreen() {
                   : undefined
               }
               onCarouselOpenChange={onCarouselOpenChange}
-              onOpenListing={(listing) => { rememberPlacement({ ...listing, promotion: undefined }); openMapListing(listing.id); }}
+              onOpenListing={openListingFromMap}
             />
             ) : null}
             {!carouselOpen ? (
@@ -760,11 +768,13 @@ export default function RenterSearchScreen() {
             onSortChange={(value) => setSort(value as BrowseSortKey)}
             onClose={() => setFiltersOpen(false)}
             onApply={(next) => {
-              setMapFocusListing(null);
-              setBrowseFilters(next);
-              setMode("university");
-              if (next.universitySlugs.length > 0 && browse.sort !== "match") setSort("distance");
               setFiltersOpen(false);
+              startTransition(() => {
+                setMapFocusListing(null);
+                setBrowseFilters(next);
+                setMode("university");
+                if (next.universitySlugs.length > 0 && browse.sort !== "match") setSort("distance");
+              });
             }}
           />
           <Modal
@@ -946,10 +956,12 @@ export default function RenterSearchScreen() {
         universitiesLoading={universities.isLoading}
         onClose={() => setFiltersOpen(false)}
         onApply={(next) => {
-          setBrowseFilters(next);
-          setMode("university");
-          if (next.universitySlugs.length > 0 && browse.sort !== "match") setSort("distance");
           setFiltersOpen(false);
+          startTransition(() => {
+            setBrowseFilters(next);
+            setMode("university");
+            if (next.universitySlugs.length > 0 && browse.sort !== "match") setSort("distance");
+          });
         }}
       />
 
@@ -1055,18 +1067,22 @@ export default function RenterSearchScreen() {
               }}
               onSelectCampusSlug={(slug) => {
                 if (slug) {
-                  setBrowseFilters((prev) => ({
-                    ...prev,
-                    universitySlugs: [slug],
-                  }));
-                  setMode("university");
-                  if (browse.sort !== "match") setSort("distance");
                   setUniOpen(false);
+                  startTransition(() => {
+                    setBrowseFilters((prev) => ({
+                      ...prev,
+                      universitySlugs: [slug],
+                    }));
+                    setMode("university");
+                    if (browse.sort !== "match") setSort("distance");
+                  });
                 } else {
-                  setBrowseFilters((prev) => ({
-                    ...prev,
-                    universitySlugs: [],
-                  }));
+                  startTransition(() => {
+                    setBrowseFilters((prev) => ({
+                      ...prev,
+                      universitySlugs: [],
+                    }));
+                  });
                 }
               }}
             />

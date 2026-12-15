@@ -54,6 +54,8 @@ export default {
     },
     plugins: [
       "expo-router",
+      "@rnmapbox/maps",
+      "./plugins/withWorkManagerProguard.cjs",
       "expo-font",
       "expo-image",
       "expo-secure-store",

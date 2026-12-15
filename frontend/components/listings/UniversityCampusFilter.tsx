@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -31,6 +31,97 @@ function institutionSubtitle(inst: Institution): string {
     inst.campuses.length > 1 ? ` · ${inst.campuses.length} campuses` : "";
   return `${inst.shortName}${campusNote}`;
 }
+
+const InstitutionRow = memo(function InstitutionRow({
+  inst,
+  selected,
+  expanded,
+  selectedCampusSlug,
+  onPressInstitution,
+  onPressCampus,
+}: {
+  inst: Institution;
+  selected: boolean;
+  expanded: boolean;
+  selectedCampusSlug: string | null;
+  onPressInstitution: (inst: Institution) => void;
+  onPressCampus: (inst: Institution, slug: string | null) => void;
+}) {
+  const multi = inst.campuses.length > 1;
+  return (
+    <View style={styles.rowWrap}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: multi ? expanded : undefined }}
+        onPress={() => onPressInstitution(inst)}
+        style={[styles.row, selected && styles.rowOn]}
+      >
+        <InstitutionLogo
+          slug={inst.slug}
+          shortName={inst.shortName}
+          website={inst.website}
+          logoUrl={inst.logoUrl}
+        />
+        <View style={styles.rowText}>
+          <LText
+            variant="caption"
+            style={selected ? styles.rowTitleOn : styles.rowTitle}
+          >
+            {inst.name}
+          </LText>
+          <LText variant="caption" tone="muted">
+            {institutionSubtitle(inst)}
+          </LText>
+        </View>
+        {multi ? (
+          <Ionicons
+            name={expanded ? "chevron-up" : "chevron-down"}
+            size={16}
+            color={selected ? Studently.color.primary : Studently.color.inkFaint}
+          />
+        ) : selected ? (
+          <Ionicons name="checkmark" size={16} color={Studently.color.primary} />
+        ) : null}
+      </Pressable>
+      {expanded
+        ? inst.campuses.map((campus) => {
+            const on = selectedCampusSlug === campus.slug;
+            return (
+              <Pressable
+                key={campus.slug}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                onPress={() => onPressCampus(inst, on ? null : campus.slug)}
+                style={[styles.campusRow, on && styles.rowOn]}
+              >
+                <Ionicons
+                  name="location-outline"
+                  size={16}
+                  color={on ? Studently.color.primary : Studently.color.inkMuted}
+                />
+                <View style={styles.rowText}>
+                  <LText
+                    variant="caption"
+                    style={on ? styles.rowTitleOn : styles.rowTitle}
+                  >
+                    {campus.name}
+                  </LText>
+                  {campus.city ? (
+                    <LText variant="caption" tone="muted">
+                      {campus.city}
+                    </LText>
+                  ) : null}
+                </View>
+                {on ? (
+                  <Ionicons name="checkmark" size={16} color={Studently.color.primary} />
+                ) : null}
+              </Pressable>
+            );
+          })
+        : null}
+    </View>
+  );
+});
 
 export function UniversityCampusFilter({
   selectedCampusSlug,
@@ -77,12 +168,12 @@ export function UniversityCampusFilter({
     );
   }, [institutions, query]);
 
-  const pickCampus = (inst: Institution, campusSlug: string | null) => {
+  const pickCampus = useCallback((inst: Institution, campusSlug: string | null) => {
     onSelectInstitutionSlug?.(campusSlug ? inst.slug : null);
     onSelectCampusSlug(campusSlug);
-  };
+  }, [onSelectCampusSlug, onSelectInstitutionSlug]);
 
-  const pickInstitution = (inst: Institution) => {
+  const pickInstitution = useCallback((inst: Institution) => {
     if (inst.campuses.length <= 1) {
       const slug = inst.campuses[0]?.slug ?? null;
       const alreadyOn = slug != null && selectedCampusSlug === slug;
@@ -97,7 +188,37 @@ export function UniversityCampusFilter({
           : prev;
       return current === inst.slug ? null : inst.slug;
     });
-  };
+  }, [derivedFromCampus?.slug, pickCampus, selectedCampusSlug, selectedInstitutionSlug]);
+
+  const actions = useRef({ pickCampus, pickInstitution });
+  actions.current = { pickCampus, pickInstitution };
+  const onPressInstitution = useCallback((inst: Institution) => {
+    actions.current.pickInstitution(inst);
+  }, []);
+  const onPressCampus = useCallback((inst: Institution, slug: string | null) => {
+    actions.current.pickCampus(inst, slug);
+  }, []);
+  const renderInstitution = useCallback((item: Institution) => {
+    const expanded = item.campuses.length > 1 && expandedInstSlug === item.slug;
+    return (
+      <InstitutionRow
+        key={item.id}
+        inst={item}
+        selected={item.campuses.some((campus) => campus.slug === selectedCampusSlug)}
+        expanded={expanded}
+        selectedCampusSlug={expanded ? selectedCampusSlug : null}
+        onPressInstitution={onPressInstitution}
+        onPressCampus={onPressCampus}
+      />
+    );
+  }, [expandedInstSlug, onPressCampus, onPressInstitution, selectedCampusSlug]);
+  const [windowState, setWindowState] = useState({ query: "", extra: 0 });
+  const extra = windowState.query === query ? windowState.extra : 0;
+  const anchor = filteredUnis.findIndex((inst) =>
+    inst.slug === expandedInstSlug || inst.campuses.some((campus) => campus.slug === selectedCampusSlug),
+  );
+  const visibleCount = Math.min(filteredUnis.length, Math.max(8 + extra, anchor + 1));
+  const shownUnis = filteredUnis.slice(0, visibleCount);
 
   const allSelected = selectedCampusSlug == null;
 
@@ -148,98 +269,19 @@ export function UniversityCampusFilter({
         </Pressable>
       </View>
       <View style={styles.list}>
-        {filteredUnis.map((inst) => {
-          const multi = inst.campuses.length > 1;
-          const expanded = multi && expandedInstSlug === inst.slug;
-          const selectedHere = inst.campuses.some(
-            (c) => c.slug === selectedCampusSlug,
-          );
-          return (
-            <View key={inst.id}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: multi ? expanded : undefined }}
-                onPress={() => pickInstitution(inst)}
-                style={[styles.row, selectedHere && styles.rowOn]}
-              >
-                <InstitutionLogo
-                  slug={inst.slug}
-                  shortName={inst.shortName}
-                  website={inst.website}
-                  logoUrl={inst.logoUrl}
-                />
-                <View style={styles.rowText}>
-                  <LText
-                    variant="caption"
-                    style={selectedHere ? styles.rowTitleOn : styles.rowTitle}
-                  >
-                    {inst.name}
-                  </LText>
-                  <LText variant="caption" tone="muted">
-                    {institutionSubtitle(inst)}
-                  </LText>
-                </View>
-                {multi ? (
-                  <Ionicons
-                    name={expanded ? "chevron-up" : "chevron-down"}
-                    size={16}
-                    color={
-                      selectedHere ? Studently.color.primary : Studently.color.inkFaint
-                    }
-                  />
-                ) : selectedHere ? (
-                  <Ionicons
-                    name="checkmark"
-                    size={16}
-                    color={Studently.color.primary}
-                  />
-                ) : null}
-              </Pressable>
-              {expanded
-                ? inst.campuses.map((campus) => {
-                    const on = selectedCampusSlug === campus.slug;
-                    return (
-                      <Pressable
-                        key={campus.slug}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: on }}
-                        onPress={() =>
-                          pickCampus(inst, on ? null : campus.slug)
-                        }
-                        style={[styles.campusRow, on && styles.rowOn]}
-                      >
-                        <Ionicons
-                          name="location-outline"
-                          size={16}
-                          color={on ? Studently.color.primary : Studently.color.inkMuted}
-                        />
-                        <View style={styles.rowText}>
-                          <LText
-                            variant="caption"
-                            style={on ? styles.rowTitleOn : styles.rowTitle}
-                          >
-                            {campus.name}
-                          </LText>
-                          {campus.city ? (
-                            <LText variant="caption" tone="muted">
-                              {campus.city}
-                            </LText>
-                          ) : null}
-                        </View>
-                        {on ? (
-                          <Ionicons
-                            name="checkmark"
-                            size={16}
-                            color={Studently.color.primary}
-                          />
-                        ) : null}
-                      </Pressable>
-                    );
-                  })
-                : null}
-            </View>
-          );
-        })}
+        {shownUnis.map(renderInstitution)}
+        {visibleCount < filteredUnis.length ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Show ${filteredUnis.length - visibleCount} more universities`}
+            onPress={() => setWindowState({ query, extra: extra + 12 })}
+            style={styles.moreBtn}
+          >
+            <LText variant="caption" style={styles.moreLabel}>
+              Show {filteredUnis.length - visibleCount} more
+            </LText>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -287,6 +329,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   list: { gap: 2 },
+  rowWrap: { marginBottom: 2 },
+  moreBtn: { paddingVertical: 12, alignItems: "center" },
+  moreLabel: { color: Studently.color.primary, fontWeight: "700" },
   row: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { db } from '../../db/index.js';
+import { storedUploadPath } from '../../lib/stored-upload-path.js';
 import { ConflictError, NotFoundError } from '../../lib/errors.js';
 
 const screen = z.enum(['place-intro','place-type','location','utilities','rules','building-photos','unit-intro','layout','photos','rent','copy','card','another','review','success']);
@@ -25,6 +26,27 @@ export const createDraftSchema = z.object({ id: z.uuid(), payload: creationPaylo
 export const saveDraftSchema = z.object({ payload: creationPayloadSchema, revision: z.number().int().min(0) });
 
 type Payload = z.infer<typeof creationPayloadSchema>;
+
+/** Keep draft photo `url` fields host-less. Display `uri` values are left alone. */
+function relativizeDraftPayload(payload: Payload): Payload {
+  const walk = (value: unknown, key?: string): unknown => {
+    if (typeof value === "string") {
+      return key === "url" || key === "photoUrls" ? storedUploadPath(value) : value;
+    }
+    if (Array.isArray(value)) {
+      return value.map((item) =>
+        key === "photoUrls" && typeof item === "string" ? storedUploadPath(item) : walk(item),
+      );
+    }
+    if (value && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value).map(([childKey, child]) => [childKey, walk(child, childKey)]),
+      );
+    }
+    return value;
+  };
+  return walk(payload) as Payload;
+}
 async function ownedPlace(ownerId: string, payload: Payload) {
   if (!payload.place.id) return;
   const [place] = await db.execute(sql`SELECT id FROM places WHERE id=${payload.place.id}::uuid AND owner_id=${ownerId}::uuid`);
@@ -44,17 +66,19 @@ export async function readCreationDraft(ownerId: string, id: string) {
   return draftView(row);
 }
 export async function createCreationDraft(ownerId: string, input: z.infer<typeof createDraftSchema>) {
-  await ownedPlace(ownerId, input.payload);
-  await db.execute(sql`INSERT INTO creation_drafts(id,owner_id,payload) VALUES(${input.id}::uuid,${ownerId}::uuid,${JSON.stringify(input.payload)}::jsonb) ON CONFLICT(id) DO NOTHING`);
+  const payload = relativizeDraftPayload(input.payload);
+  await ownedPlace(ownerId, payload);
+  await db.execute(sql`INSERT INTO creation_drafts(id,owner_id,payload) VALUES(${input.id}::uuid,${ownerId}::uuid,${JSON.stringify(payload)}::jsonb) ON CONFLICT(id) DO NOTHING`);
   return readCreationDraft(ownerId, input.id);
 }
 export async function saveCreationDraft(ownerId: string, id: string, input: z.infer<typeof saveDraftSchema>) {
-  await ownedPlace(ownerId, input.payload);
+  const payload = relativizeDraftPayload(input.payload);
+  await ownedPlace(ownerId, payload);
   return db.transaction(async tx => {
     const [row] = await tx.execute(sql`SELECT * FROM creation_drafts WHERE id=${id}::uuid AND owner_id=${ownerId}::uuid FOR UPDATE`);
     if (!row) throw new NotFoundError('Draft not found');
     if (row.status !== 'active') throw new ConflictError('This draft is no longer in progress. Reload to see its result.');
-    const [saved] = await tx.execute(sql`UPDATE creation_drafts SET payload=${JSON.stringify(input.payload)}::jsonb,revision=revision+1,updated_at=now() WHERE id=${id}::uuid RETURNING *`);
+    const [saved] = await tx.execute(sql`UPDATE creation_drafts SET payload=${JSON.stringify(payload)}::jsonb,revision=revision+1,updated_at=now() WHERE id=${id}::uuid RETURNING *`);
     return { ...draftView(saved!), updatedElsewhere: Number(row.revision) !== input.revision };
   });
 }

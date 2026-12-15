@@ -35,8 +35,6 @@ type Props = {
   onModeChange: (mode: GalleryMode) => void;
   hideTopBar?: boolean;
   transitionOpenness?: SharedValue<number>;
-  onHeroReady?: () => void;
-  onSlideIndexChange?: (index: number) => void;
 };
 
 function OverlayBtn({
@@ -87,8 +85,6 @@ export function ListingDetailGallery({
   onModeChange,
   hideTopBar = false,
   transitionOpenness,
-  onHeroReady,
-  onSlideIndexChange,
 }: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
@@ -148,11 +144,9 @@ export function ListingDetailGallery({
           height={height}
           hideOverlays
           transitionOpenness={transitionOpenness}
-          onHeroReady={onHeroReady}
           onIndexChange={(i, total) => {
             setPhotoIndex((prev) => (prev === i ? prev : i));
             setPhotoTotal((prev) => (prev === total ? prev : total));
-            onSlideIndexChange?.(i);
           }}
         />
       )}

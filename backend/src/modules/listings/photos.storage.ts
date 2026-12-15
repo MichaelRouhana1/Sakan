@@ -200,24 +200,7 @@ export const listingPhotoUpload = multer({
   },
 });
 
-const SAFE_HOST_RE = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
-
-/** Build a device-reachable absolute URL for a stored file. */
-export function publicUrlForUpload(
-  filename: string,
-  reqHost?: string,
-): string {
-  const safeFilename = path.basename(filename);
-  const relative = `/uploads/listings/${safeFilename}`;
-  if (env.PUBLIC_BASE_URL) {
-    return `${env.PUBLIC_BASE_URL.replace(/\/$/, "")}${relative}`;
-  }
-  if (
-    env.NODE_ENV !== "production" &&
-    reqHost &&
-    SAFE_HOST_RE.test(reqHost.trim())
-  ) {
-    return `http://${reqHost.trim()}${relative}`;
-  }
-  return `http://localhost:${env.PORT}${relative}`;
+/** Path stored for an uploaded listing photo. The client adds the API host. */
+export function publicUrlForUpload(filename: string): string {
+  return `/uploads/listings/${path.basename(filename)}`;
 }

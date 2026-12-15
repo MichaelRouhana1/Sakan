@@ -1,5 +1,6 @@
 import { searchDebug } from '@/features/search/searchDebug';
 import React, {
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -19,12 +20,14 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
   type LayoutChangeEvent,
   type ViewStyle,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
+import { useNavigation } from 'expo-router';
 import Animated, {
   Easing,
   Extrapolation,
@@ -108,37 +111,88 @@ const words = ['City', 'University', 'Property'];
 
 type BarRect = { x: number; y: number; width: number; height: number };
 
-function useWord(enabled: boolean, reduced: boolean) {
-  const [frame, setFrame] = useState({ word: 0, count: 0, deleting: false });
+function useOwnScreenFocused() {
+  const navigation = useNavigation();
+  const [focused, setFocused] = useState(() => navigation.isFocused());
   useEffect(() => {
-    if (!enabled || reduced) return;
-    const text = words[frame.word];
-    const delay = frame.deleting
-      ? frame.count
-        ? 28
-        : 400
-      : frame.count === text.length
-        ? 2000
-        : 55;
-    const timer = setTimeout(
-      () =>
-        setFrame((x) =>
-          x.deleting
-            ? x.count
-              ? { ...x, count: x.count - 1 }
-              : { word: (x.word + 1) % words.length, count: 0, deleting: false }
-            : x.count === words[x.word].length
-              ? { ...x, deleting: true }
-              : { ...x, count: x.count + 1 },
-        ),
-      delay,
-    );
-    return () => clearTimeout(timer);
-  }, [enabled, reduced, frame]);
-  return reduced
-    ? 'city, area or university'
-    : words[frame.word].slice(0, frame.count);
+    setFocused(navigation.isFocused());
+    const unfocus = navigation.addListener("focus", () => setFocused(true));
+    const unblur = navigation.addListener("blur", () => setFocused(false));
+    return () => {
+      unfocus();
+      unblur();
+    };
+  }, [navigation]);
+  return focused;
 }
+
+const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
+
+/** Placeholder typing updates a shared value, so the search bar does not re-render every letter. */
+const LauncherLabel = memo(function LauncherLabel({
+  launchValue,
+  variant,
+  active,
+}: {
+  launchValue: string;
+  variant: 'pill' | 'bar';
+  active: boolean;
+}) {
+  const focused = useOwnScreenFocused();
+  const reduced = useReducedMotion();
+  const typing = variant === 'pill' && active && focused && !launchValue && !reduced;
+  const staticText = launchValue
+    || (variant === 'pill'
+      ? (reduced ? 'Search by city, area or university' : 'Search by ')
+      : 'Search city, area or university');
+  const label = useSharedValue(staticText);
+  useEffect(() => {
+    if (!typing) {
+      label.value = staticText;
+      return;
+    }
+    let word = 0;
+    let count = 0;
+    let deleting = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const step = () => {
+      const full = words[word] ?? '';
+      let delay = 55;
+      if (deleting) {
+        if (count > 0) {
+          count -= 1;
+          delay = 28;
+        } else {
+          deleting = false;
+          word = (word + 1) % words.length;
+          delay = 400;
+        }
+      } else if (count >= full.length) {
+        deleting = true;
+        delay = 2000;
+      } else {
+        count += 1;
+      }
+      label.value = `Search by ${(words[word] ?? '').slice(0, count)}`;
+      timer = setTimeout(step, delay);
+    };
+    timer = setTimeout(step, 400);
+    return () => clearTimeout(timer);
+  }, [typing, label, staticText]);
+  const animatedProps = useAnimatedProps(() => ({ text: label.value }));
+  return (
+    <AnimatedTextInput
+      editable={false}
+      pointerEvents="none"
+      defaultValue={staticText}
+      animatedProps={animatedProps}
+      underlineColorAndroid="transparent"
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+      style={[styles.launcherText, variant === 'pill' && styles.heroText, styles.launcherInput]}
+    />
+  );
+});
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
@@ -237,8 +291,6 @@ export function MobileSearchAutocomplete({
       typed ? query.data?.results ?? [] : [...recents, ...areas, ...campuses],
     [typed, query.data, recentSuggestions],
   );
-  const word = useWord(!visible && !launchValue, reduced);
-
   // Resolved launcher appearance so the morphing ghost matches every screen's bar 1:1
   const flatLauncherStyle: ViewStyle = useMemo(
     () =>
@@ -1100,11 +1152,6 @@ export function MobileSearchAutocomplete({
   }
 
   gridTargets.current = {};
-  const launcherLabelText =
-    launchValue ||
-    (variant === 'pill'
-      ? `Search by ${word}`
-      : 'Search city, area or university');
 
   let visibleSectionSlot = 0;
   const recentSlot = recents.length ? visibleSectionSlot++ : 0;
@@ -1144,12 +1191,7 @@ export function MobileSearchAutocomplete({
           launcherAnimStyle,
         ]}
       >
-        <Text
-          style={[styles.launcherText, variant === 'pill' && styles.heroText]}
-          numberOfLines={1}
-        >
-          {launcherLabelText}
-        </Text>
+        <LauncherLabel launchValue={launchValue} variant={variant} active={!visible} />
         <View
           style={[
             styles.searchAction,
@@ -1487,15 +1529,7 @@ export function MobileSearchAutocomplete({
                 launcherGhostStyle,
               ]}
             >
-              <Text
-                style={[
-                  styles.launcherText,
-                  variant === 'pill' && styles.heroText,
-                ]}
-                numberOfLines={1}
-              >
-                {launcherLabelText}
-              </Text>
+              <LauncherLabel launchValue={launchValue} variant={variant} active={!visible} />
               <View
                 style={[
                   styles.searchAction,
@@ -1589,6 +1623,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#667085',
     flex: 1,
+  },
+  launcherInput: {
+    padding: 0,
+    margin: 0,
   },
   heroText: { fontSize: 15 },
   searchAction: {

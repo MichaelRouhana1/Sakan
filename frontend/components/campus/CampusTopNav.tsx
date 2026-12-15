@@ -73,14 +73,8 @@ export function CampusTopNav() {
   const onHome = pathname === "/campus" || pathname === "/campus/";
   const isMobileCampus =
     Platform.OS !== "web" || (width > 0 && width <= MOBILE_FOOTER_MAX_WIDTH);
-  const hasMobileBottomBar =
-    Platform.OS === "android" ||
-    (Platform.OS === "web" && width > 0 && width <= MOBILE_FOOTER_MAX_WIDTH);
-  const showMenuButton = compact && !hasMobileBottomBar;
+  const showMenuButton = compact && !isMobileCampus;
   const showBack = isMobileCampus ? onBenefitDetail : compact && !onHome;
-  const drawerItems = isMobileCampus
-    ? NAV_ITEMS.filter((item) => item.match !== "home")
-    : NAV_ITEMS;
   const veryNarrowPhone = compact && width < 360;
   const showSegmentIcons = !veryNarrowPhone;
   const topInset = Platform.OS === "web" ? 0 : insets.top;
@@ -128,7 +122,7 @@ export function CampusTopNav() {
       }
       return;
     }
-    if (Platform.OS !== "web" && router.canGoBack()) {
+    if (Platform.OS === "android" && router.canGoBack()) {
       router.dismissTo(homeHref as never);
       return;
     }
@@ -278,9 +272,9 @@ export function CampusTopNav() {
         </View>
 
         {compact ? (
-          Platform.OS === "web" || showMenuButton ? (
+          Platform.OS === "web" ? (
             <View style={styles.compactActions}>
-              {Platform.OS === "web" ? <WebProfileMenu /> : null}
+              <WebProfileMenu />
               {showMenuButton ? (
                 <Pressable
                   onPress={() => setDrawerOpen(true)}
@@ -355,7 +349,7 @@ export function CampusTopNav() {
             </View>
 
             <View style={styles.drawerLinks}>
-              {drawerItems.map((item) => {
+              {NAV_ITEMS.map((item) => {
                 const active = isActive(item.match);
                 return (
                   <Pressable

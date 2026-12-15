@@ -7,7 +7,7 @@ declare global {
   }
 }
 
-if (typeof window !== "undefined" && !window.__STUDENTLY_OAUTH_HREF) {
+if (Platform.OS === "web" && typeof window !== "undefined" && window.location?.href && !window.__STUDENTLY_OAUTH_HREF) {
   window.__STUDENTLY_OAUTH_HREF = window.location.href;
 }
 

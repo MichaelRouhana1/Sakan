@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { PriceHistogram } from '@/types/priceHistogram';
 import { useListings } from './useListings';
 import type { ListingListFilters } from './keys';
@@ -44,7 +44,9 @@ export function useSearchListings(filters: ListingListFilters, mapOpen: boolean)
   if (cursor.key !== key) setCursor({ key, page: 1 });
   const query = useListings({ ...filters, page });
   const map = useListings({ ...filters, view: 'map' }, { enabled: mapOpen });
-  const mapListings = map.data ? [...map.data.featured, ...map.data.listings] : [];
+  const featured = map.data?.featured;
+  const listings = map.data?.listings;
+  const mapListings = useMemo(() => [...(featured ?? []), ...(listings ?? [])], [featured, listings]);
 
   const histKey = nonPriceFiltersKey(filters);
   const histSnapshot = useRef<{ key: string; histogram: PriceHistogram | null }>({

@@ -11,6 +11,10 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import {
+  CarouselListScrollContext,
+  useCarouselListScrollController,
+} from "@/components/listings/carouselListScroll";
+import {
   ListingMapCarouselCard,
   MAP_CAROUSEL_BODY_H,
 } from "@/components/listings/ListingMapCarouselCard";
@@ -50,6 +54,7 @@ export function ListingMapCarousel({
   bottomInset = 12,
 }: Props) {
   const listRef = useRef<FlatList<Listing>>(null);
+  const photoScrollLock = useCarouselListScrollController();
   const webTrack = useRef<HTMLElement | null>(null);
   const fromSwipe = useRef(false);
   const programmatic = useRef(false);
@@ -199,8 +204,12 @@ export function ListingMapCarousel({
           ))}
         </View>
       ) : (
+      <CarouselListScrollContext.Provider value={photoScrollLock.value}>
       <FlatList
-        ref={listRef}
+        ref={(node) => {
+          listRef.current = node;
+          photoScrollLock.listRef.current = node;
+        }}
         data={listings}
         keyExtractor={(item) => item.id}
         horizontal
@@ -217,6 +226,7 @@ export function ListingMapCarousel({
         initialScrollIndex={selectedIndex}
         windowSize={5}
       />
+      </CarouselListScrollContext.Provider>
       )}
     </View>
   );

@@ -28,7 +28,8 @@ import {
   type MapPinGroup,
 } from "@/lib/mapPinGroups";
 import { useWalkingRoute } from "@/features/listings/useWalkingRoute";
-import { MAP_TOKEN_MISSING_COPY } from "@/lib/mapboxEnv";
+import { BROWSE_MAP_DEFAULT_CENTER, BROWSE_MAP_INITIAL_ZOOM, MAP_TOKEN_MISSING_COPY } from "@/lib/mapboxEnv";
+import { mapboxCenterLatitude } from "@/lib/mapboxCamera";
 import { getWebMapPinRendererSelection, markWebMapPinRenderer } from "@/lib/webMapPinRenderer.web";
 import { WebMapLayerRenderer } from "@/lib/webMapLayers.web";
 import { webMapDisplayGroups } from "@/lib/webMapDisplayGroups.web";
@@ -238,15 +239,7 @@ function centerAboveCarousel(
 ): [number, number] {
   const cover = mapCarouselOverlayHeight(width) + 20;
   const visibleBottom = Math.max(height * 0.34, height - cover);
-  const pinFromTop = visibleBottom * 0.5;
-  const offsetY = pinFromTop - height / 2;
-  const world = 512 * Math.pow(2, zoom);
-  const lat = dest[1];
-  const sin = Math.sin((lat * Math.PI) / 180);
-  const mercY = 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI);
-  const nextY = mercY - offsetY / world;
-  const nextLat = (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - 2 * Math.PI * nextY));
-  return [dest[0], nextLat];
+  return [dest[0], mapboxCenterLatitude(dest[1], (visibleBottom - height) / 2, zoom)];
 }
 
 function flyZoomOutPanIn(
@@ -720,9 +713,9 @@ export function ListingBrowseMap({
           ? { lat: firstCampus.lat, lng: firstCampus.lng }
           : groups[0]
             ? { lat: groups[0].lat, lng: groups[0].lng }
-            : { lat: 33.8938, lng: 35.5018 };
+            : BROWSE_MAP_DEFAULT_CENTER;
 
-        const map = createStudentlyMap(mapboxgl, hostRef.current, center, 12);
+        const map = createStudentlyMap(mapboxgl, hostRef.current, center, BROWSE_MAP_INITIAL_ZOOM);
         if (!map) {
           if (!cancelled) setTokenMissing(true);
           return;

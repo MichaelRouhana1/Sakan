@@ -9,7 +9,7 @@ import type { MapPinGroup } from "@/lib/mapPinGroups";
 import { listingCardSubtitle, listingCardTitle } from "@/lib/listingCardMeta";
 import { resolvedElectricityCardBadge } from "@/lib/listingCardBadges";
 import { CAMPUS_SWITCH_PROMPT } from "@/lib/campusPinLabel";
-import { getMapboxStyle, getMapboxToken } from "@/lib/mapboxEnv";
+import { BROWSE_MAP_INITIAL_PITCH, getMapboxStyle, getMapboxToken } from "@/lib/mapboxEnv";
 import { desktopCssLengths } from "@/constants/desktopDesign";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { canAddWebMapLayers, observeWebMapStyle } from "@/lib/webMapStyle.web";
@@ -599,7 +599,7 @@ export function createStudentlyMap(
     style: getMapboxStyle(),
     center: toLngLat(center),
     zoom,
-    pitch: 0,
+    pitch: BROWSE_MAP_INITIAL_PITCH,
     pitchWithRotate: true,
     attributionControl: true,
     cooperativeGestures: false,

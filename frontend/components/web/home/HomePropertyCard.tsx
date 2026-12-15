@@ -85,7 +85,7 @@ export function HomePropertyCard({ listing }: { listing: Listing }) {
   const preview = useHomeCardPreview(card, link, panel);
   const { width: viewportWidth } = useWindowDimensions();
   const isMobileWeb = isMobileListingTransitionViewport(viewportWidth);
-  const { isHidden: isHiddenForTransition, openWithTransition } =
+  const { onPhotoChange, openWithTransition } =
     useMobileCardTransitionAnchor({
       listing,
       enabled: isMobileWeb,
@@ -116,12 +116,11 @@ export function HomePropertyCard({ listing }: { listing: Listing }) {
     <article
       ref={card}
       className="home-property-card"
-      style={isHiddenForTransition ? { opacity: 0 } : undefined}
       {...preview.cardProps}
     >
       <div ref={media} className="home-property-card__media">
         <div className="home-property-card__photo-frame" style={hasBadge ? { clipPath: `url(#${notchId})` } : undefined}>
-          <ListingCardCarousel urls={photos} fill presentation="home" onPressCard={open} />
+          <ListingCardCarousel onPhotoChange={onPhotoChange} urls={photos} fill presentation="home" onPressCard={open} />
         </div>
         {featured && <span className="home-property-card__offer">Featured</span>}
         <div className="home-property-card__favorite" {...preview.heartProps}>

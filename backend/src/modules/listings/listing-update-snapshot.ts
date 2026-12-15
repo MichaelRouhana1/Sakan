@@ -6,6 +6,7 @@ import {
   deriveContactPhones,
   resolveContactNumbers,
 } from "../../lib/lebanonPhone.js";
+import { storedUploadPath } from "../../lib/stored-upload-path.js";
 import { deriveListingType } from "./deriveListingType.js";
 import type { ListingUpdateSnapshot } from "./listing-edit-fields.js";
 import type { UpdateListingInput } from "./listings.schemas.js";
@@ -171,7 +172,7 @@ export function listingWriteFromInput(input: UpdateListingInput) {
     primaryCampusId: emptyToNull(input.primaryCampusId),
     locationWkt: input.locationWkt,
     photos: input.photoUrls.map((url, index) => ({
-      url,
+      url: storedUploadPath(url),
       caption: emptyToNull(input.photoCaptions?.[index]),
     })),
   };

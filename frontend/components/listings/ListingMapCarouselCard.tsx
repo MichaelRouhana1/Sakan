@@ -1,8 +1,7 @@
 import { FavoriteButton } from '@/components/ui/FavoriteButton';
-import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
+import { ListingCardCarousel } from "@/components/listings/ListingCardCarousel";
 import { FeaturedMapTag } from "@/components/listings/FeaturedMapTag";
 import {
   ListingFeatureBadge,
@@ -15,8 +14,8 @@ import {
 } from "@/features/saved/useSavedListings";
 import { Studently } from "@/constants/theme";
 import { formatFreshUsd } from "@/lib/format";
+import { cardPhotoHeight } from "@/lib/listingPhotoFrames";
 import { listingCardSubtitle, listingCardTitle } from "@/lib/listingCardMeta";
-import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { studentlyShadow } from "@/lib/studentlyShadow";
 import type { Listing } from "@/types/listing";
 
@@ -28,13 +27,13 @@ type Props = {
   onPress: () => void;
 };
 
-function coverUrl(listing: Listing): string | null {
-  const fromPhotos = (listing.photos ?? [])
-    .slice()
+function photoUrls(listing: Listing): string[] {
+  const urls = [...(listing.photos ?? [])]
     .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((p) => p.url)
-    .find(Boolean);
-  return resolveMediaUrl(fromPhotos ?? listing.coverUrl ?? null);
+    .map((photo) => photo.url)
+    .filter(Boolean);
+  if (!urls.length && listing.coverUrl) urls.push(listing.coverUrl);
+  return urls;
 }
 
 export const MAP_CAROUSEL_BODY_H = 96;
@@ -45,35 +44,18 @@ export function ListingMapCarouselCard({ listing, width, onPress }: Props) {
   const rentLabel = formatFreshUsd(listing.monthlyRentUsd);
   const { data: isSaved = false } = useIsSaved(listing.id);
   const toggleSaved = useToggleSaved();
-  const cover = coverUrl(listing);
+  const photoHeight = cardPhotoHeight(width);
   const badge = listingImageCornerBadge(listing, "grid");
+  const label = `${listing.isFeatured ? "Featured listing, " : ""}${title}, ${rentLabel} per month. Open listing.`;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${listing.isFeatured ? "Featured listing, " : ""}${title}, ${rentLabel} per month. Open listing.`}
-      onPress={onPress}
-      style={[styles.card, { width }]}
-    >
-      <View style={[styles.media, { height: width * (10 / 16) }]}>
-        <View style={styles.photoClip}>
-          {cover ? (
-            <Image
-              source={{ uri: cover }}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              transition={180}
-            />
-          ) : (
-            <View style={styles.mediaFallback}>
-              <Ionicons
-                name="home-outline"
-                size={28}
-                color={Studently.color.inkFaint}
-              />
-            </View>
-          )}
-        </View>
+    <View style={[styles.card, { width }]}>
+      <View style={[styles.media, { height: photoHeight }]}>
+        <ListingCardCarousel
+          urls={photoUrls(listing)}
+          onPressCard={onPress}
+          style={{ height: photoHeight }}
+        />
 
         <FavoriteButton
           saved={isSaved}
@@ -92,7 +74,12 @@ export function ListingMapCarouselCard({ listing, width, onPress }: Props) {
         ) : null}
       </View>
 
-      <View style={styles.body}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        style={styles.body}
+      >
         <View style={styles.titleRow}>
           <Text style={styles.title} numberOfLines={1}>{title}</Text>
           {listing.isFeatured ? <FeaturedMapTag /> : null}
@@ -107,8 +94,8 @@ export function ListingMapCarouselCard({ listing, width, onPress }: Props) {
           <Text style={styles.price}>{rentLabel}</Text>
           <Text style={styles.unit}>/month</Text>
         </Text>
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 }
 
@@ -128,19 +115,10 @@ const styles = StyleSheet.create({
     position: "relative",
     zIndex: 2,
     width: "100%",
-    overflow: "visible",
-    backgroundColor: Studently.color.primaryMist,
-  },
-  photoClip: {
-    ...StyleSheet.absoluteFillObject,
     overflow: "hidden",
+    backgroundColor: Studently.color.primaryMist,
     borderTopLeftRadius: 15,
     borderTopRightRadius: 15,
-  },
-  mediaFallback: {
-    ...StyleSheet.absoluteFill,
-    alignItems: "center",
-    justifyContent: "center",
   },
   heart: {
     position: "absolute",

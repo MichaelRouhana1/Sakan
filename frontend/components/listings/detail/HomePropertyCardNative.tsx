@@ -2,7 +2,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Animated from "react-native-reanimated";
 import { useMobileCardTransitionAnchor } from "@/features/listings/mobileListingTransitionStore";
 import Svg, { Path } from "react-native-svg";
 import { ListingCardCarousel } from "@/components/listings/ListingCardCarousel";
@@ -59,11 +58,7 @@ export function HomePropertyCardNative({
 
   const cardRef = useRef<View>(null);
   const mediaRef = useRef<View>(null);
-  const {
-    isHidden: isHiddenForTransition,
-    cardTransitionStyle,
-    openWithTransition,
-  } = useMobileCardTransitionAnchor({
+  const { onPhotoChange, openWithTransition } = useMobileCardTransitionAnchor({
     listing,
     enabled: !onPressListing,
     scopeKey: "native-home",
@@ -82,19 +77,16 @@ export function HomePropertyCardNative({
   };
 
   return (
-    <Animated.View
+    <View
       ref={cardRef}
       collapsable={false}
-      style={[
-        styles.card,
-        cardTransitionStyle,
-        isHiddenForTransition && { opacity: 0 },
-      ]}
+      style={styles.card}
       testID={testID}
     >
       <View ref={mediaRef} collapsable={false} style={styles.media}>
         <View style={styles.photoFrame}>
           <ListingCardCarousel
+            onPhotoChange={onPhotoChange}
             urls={photos}
             fill
             presentation="home"
@@ -187,7 +179,7 @@ export function HomePropertyCardNative({
           </Text>
         ) : null}
       </Pressable>
-    </Animated.View>
+    </View>
   );
 }
 

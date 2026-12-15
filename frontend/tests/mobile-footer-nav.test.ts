@@ -135,6 +135,11 @@ test("CAMPUS_MOBILE_TABS exposes the 4 tools directly without a Home tab", () =>
     CAMPUS_MOBILE_TABS.map((t) => t.value),
     ["calculator", "calendar", "schedule", "benefits"],
   );
+  for (const tab of CAMPUS_MOBILE_TABS) {
+    // NativeTabs triggers point at direct children, including the Benefits stack.
+    assert.equal(tab.href, "/campus/" + tab.nativeRouteName);
+    assert.equal(resolveMobileNavTarget(tab.href)?.activeTab, tab.value);
+  }
 });
 
 test("shouldNavigateOnTabPress navigates from home aliases, but scrolls on concrete tabs", () => {

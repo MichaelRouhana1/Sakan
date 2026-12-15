@@ -19,7 +19,7 @@ body { margin: 0; background: #f9fafb; color: #1a1a1a; }
 ::selection { background: rgba(234, 63, 74, 0.24); color: #1a1a1a; }
 :focus-visible { outline: 2px solid #ea3f4a; outline-offset: 2px; border-radius: 4px; }
 
-.sr-root{--u:15px;--fold:0;--g:4.4%;--row:calc(var(--h) * .06);position:relative;width:100%;background:#2c2d1e;color:#f4f1e8;font-family:SrSans,ui-sans-serif,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.sr-root{--u:15px;--g:4.4%;--row:calc(var(--h) * .06);position:relative;width:100%;background:#2c2d1e;color:#f4f1e8;font-family:SrSans,ui-sans-serif,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 .sr-root :where(a,button){color:inherit;text-decoration:none;font:inherit;background:none;border:0;padding:0;cursor:pointer}
 .sr-root :where(h1,h2,p){margin:0;font-weight:inherit}
 .sr-root img{max-width:none;display:block;user-select:none}
@@ -71,7 +71,8 @@ to{opacity:1;transform:translate(-50%,-50%)}
 }
 .sr-target{transform-origin:50% 50%}
 .sr-prop img{width:100%;height:auto;filter:drop-shadow(10px 16px 14px rgba(25,30,8,.5))}
-.sr-print-in{background:#f4f1ea;padding:6% 6% 19%;box-shadow:9px 14px 16px rgba(24,30,8,.42),0 0 0 1px rgba(0,0,0,.05)}
+.sr-print-in{background:#f4f1ea;padding:6% 6% 19%}
+.sr-print-in,.sr-print-shadow{box-shadow:9px 14px 16px rgba(24,30,8,.42),0 0 0 1px rgba(0,0,0,.05)}
 .sr-print-in.sr-cream{background:#eee6d6}
 .sr-print-in img{width:100%;aspect-ratio:1/1;object-fit:cover;background:#2b2b2b}
 .sr-hero-copy{position:absolute;left:var(--g);bottom:6.6%;z-index:3;transform-origin:20% 100%;pointer-events:none}
@@ -89,9 +90,6 @@ to{opacity:1;transform:none}
 }
 .sr-card .sr-btn{min-width:74%}
 .sr-btn{display:inline-flex;align-items:center;justify-content:center;margin-top:calc(var(--u) * 1.4);padding:.95em 1.9em;border-radius:999px;background:#f4a52a;color:#3b2a0e;font-weight:600;font-size:clamp(13px,calc(var(--u) * .95),15px);box-shadow:0 6px 16px -4px rgba(15,23,42,.24);transition:transform .25s cubic-bezier(.2,.7,.2,1),background .25s}
-.sr-flash{position:absolute;inset:0;z-index:5;background:#fffaf0;opacity:0;pointer-events:none}
-.sr-bleed{position:absolute;z-index:8;overflow:hidden;visibility:hidden;left:0;top:0}
-.sr-bleed img{width:100%;height:100%;object-fit:cover;transform-origin:50% 45%}
 .sr-films{position:absolute;inset:0;z-index:7;pointer-events:none}
 .sr-films[data-on='1'] .sr-rule{transform:none}
 .sr-films[data-on='1'] .sr-picker{opacity:1;transform:translate(-50%,0);pointer-events:auto}
@@ -112,7 +110,7 @@ to{opacity:1;transform:none}
 .sr-rule{right:var(--g);bottom:calc(var(--row) + 12px);line-height:22px;max-width:27%;text-align:right;transform:translateY(10px)}
 .sr-root .sr-rule{opacity:0}
 .sr-films[data-on='1'] .sr-rule{opacity:.86}
-.sr-phone{position:absolute;left:50%;top:49.5%;height:calc(var(--h) * .615);width:calc(var(--h) * .331);transform:translate(-50%,-50%);border-radius:calc(var(--h) * .052);background:#0c0c0e;box-shadow:0 0 0 calc(var(--h) * .006) #e8e3d4,0 0 0 calc(var(--h) * .008) #b9b4a6,0 30px 60px rgba(0,0,0,.35);opacity:0;--shot:0}
+.sr-phone{position:absolute;left:50%;top:49.5%;height:calc(var(--h) * .615);width:calc(var(--h) * .331);transform:translate(-50%,-50%);border-radius:calc(var(--h) * .052);background:#0c0c0e;box-shadow:0 0 0 calc(var(--h) * .006) #e8e3d4,0 0 0 calc(var(--h) * .008) #b9b4a6,0 30px 60px rgba(0,0,0,.35);opacity:0;--shot:1}
 .sr-notch{position:absolute;left:50%;top:2.6%;width:30%;height:4.4%;transform:translateX(-50%);border-radius:999px;background:#000;z-index:2}
 .sr-screen{position:absolute;inset:0;display:flex;flex-direction:column;padding:13% 6.5% 9%;font-size:calc(var(--h) * .0118);color:#e9e7e1}
 .sr-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:5%}
@@ -138,7 +136,8 @@ to{opacity:1;transform:none}
 .sr-thumb img{width:100%;height:100%;object-fit:cover}
 .sr-shutter{width:24%;aspect-ratio:1;border-radius:50%;background:#f2f1ee;box-shadow:0 0 0 3px #0c0c0e,0 0 0 5px #f2f1ee}
 .sr-flip{width:11%;aspect-ratio:1.2;border-radius:4px;border:2px solid #cfcdc7}
-.sr-eject{position:absolute;left:0;top:0;z-index:5;opacity:0;pointer-events:none;will-change:transform}
+.sr-eject,.sr-find-print{position:absolute;left:0;top:0;z-index:5;pointer-events:none;will-change:transform}
+.sr-eject{opacity:0}
 .sr-pc1-slot{position:absolute;left:0;top:2%;width:28%;aspect-ratio:.83;pointer-events:none;z-index:3}
 .sr-pc1-static{display:none;transform:rotate(-5deg)}
 .sr-picker{position:absolute;left:50%;bottom:var(--row);height:46px;box-sizing:border-box;transform:translate(-50%,10px);display:flex;align-items:center;gap:12px;padding:6px;border-radius:999px;background:rgba(255,255,255,.13);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);color:#f4f2ec;font-size:clamp(12px,calc(var(--u) * .9),15px);opacity:0;transition:opacity .5s linear,transform .6s cubic-bezier(.2,.7,.2,1)}
@@ -734,7 +733,7 @@ to{opacity:1;transform:none}
   .sk-pin-wrap.sk-pin-hide-sm { display: none; }
   .sk-compact-campus { left: 82% !important; top: 21% !important; }
   .sk-compact-featured { left: 17% !important; top: 22% !important; }
-  .sk-target-slot { width: 212px !important; }
+  .sk-target-slot { top: 39.5% !important; width: 212px !important; }
   .sr-hero-copy { bottom: 30%; }
   .sr-headline { font-size: clamp(36px, 11vw, 56px); }
   .sr-card-wrap { bottom: 2.5%; }
@@ -748,10 +747,6 @@ to{opacity:1;transform:none}
 .sr-root {
   --phone-h: calc(var(--h) * 0.72);
   --phone-w: calc(var(--h) * 0.348);
-}
-
-.sk-map-switch {
-  transition: opacity 220ms ease;
 }
 
 /* Side Display Typography framed symmetrically around the iPhone 16 Pro */
@@ -775,6 +770,7 @@ to{opacity:1;transform:none}
   letter-spacing: -0.01em;
 }
 .sr-note.sr-is, .sr-films[data-on="1"] .sr-rule { opacity: 0.9; }
+.sr-note[data-ni="1"] { max-width: 27%; }
 
 /* Brushed Black Titanium iPhone 16 Pro Chassis */
 .sr-phone.sk-iphone {
@@ -801,7 +797,7 @@ to{opacity:1;transform:none}
     0 42px 84px -20px rgba(0, 0, 0, 0.62),
     0 16px 32px -10px rgba(0, 0, 0, 0.36);
   opacity: 0;
-  --shot: 0;
+  --shot: 1;
 }
 .sr-root[data-nav="light"] .sr-phone.sk-iphone {
   box-shadow:
@@ -923,6 +919,10 @@ to{opacity:1;transform:none}
 .sk-iphone[data-native-bar="false"] .sk-ios-bar {
   opacity: var(--shot);
 }
+/* Native screenshots already include a status bar, so the island must not cover it. */
+.sk-iphone[data-native-bar="true"] .sk-dynamic-island {
+  opacity: 0;
+}
 .sk-ios-icons {
   display: inline-flex;
   align-items: center;
@@ -965,7 +965,7 @@ to{opacity:1;transform:none}
   background: rgba(20, 21, 25, 0.35);
 }
 
-/* Exact Hero Photo Anchor for Seamless Map-Pin-to-iPhone Fold */
+/* Shared launch point for the phone prints */
 .sr-shot.sk-hero-anchor {
   position: absolute;
   top: 0;
@@ -1082,10 +1082,51 @@ to{opacity:1;transform:none}
   background: rgba(255, 255, 255, 0.26);
 }
 
-/* Clean fold alignment for #sr-bleed image into iPhone hero slot */
-.sr-bleed img {
-  object-position: 50% 50%;
+.sr-films[data-on="0"] .sr-words[data-wi="0"] .sr-w {
+  filter: none;
 }
+.sr-find-print {
+  /* Keep the print larger than the source photo on short phones, with room to tilt. */
+  width: min(86vw, max(min(250px, 55svh), var(--phone-w) * 1.1));
+}
+.sr-find-print:not(:has(img)) { visibility: hidden; }
+.sr-find-print .sr-print-in {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  clip-path: inset(0);
+}
+.sr-print-shadow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sr-print-crop {
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.sr-print-crop img {
+  width: auto;
+  height: 100%;
+  aspect-ratio: auto;
+  margin-left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Scrub only the FIND IT → CHECK IT switch. The same print stays above both slides. */
+.sr-root[data-check-flight] .sr-print-crop img { transform-origin: 50% 0; }
+.sr-root[data-check-flight] :is(.sk-slide--native, .sr-film-bg, .sr-note) {
+  transition: none;
+}
+.sr-root[data-check-flight="travel"] .sk-slide--native {
+  opacity: 1;
+  transform: none;
+}
+.sr-root[data-check-flight="travel"] .sk-slide--native:nth-child(2) {
+  transform: translateX(calc(100% - var(--check-progress) * 100%));
+}
+.sr-root[data-check-flight="travel"] .sr-film-bg:first-child { opacity: 1; }
+.sr-root[data-check-flight="travel"] .sr-film-bg:nth-child(2) { opacity: var(--check-progress); }
 
 @media (max-width: 767px) {
   .sr-root {

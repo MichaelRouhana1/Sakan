@@ -12,6 +12,7 @@ import { createListingSchema, sharedDetailsSchema } from './listings.schemas.js'
 import { locationFields, sharedFields, sharedSqlValues } from './place-fields.js';
 import { settlePlaceInventory } from './inventory.service.js';
 import { locationCatalogService } from '../search/location-catalog.service.js';
+import { storedUploadPath } from '../../lib/stored-upload-path.js';
 
 const fieldKeys = [...Object.keys(sharedFields), 'amenities'] as unknown as [string, ...string[]];
 export const sharedPhotoSchema = z.object({url:z.string().max(2048).refine(v=>/^https?:\/\//.test(v)||v.startsWith('/uploads/')),caption:z.string().max(48).default('')});
@@ -84,7 +85,7 @@ export async function publishUnits(ownerId:string,input:PublishUnitsInput) {
    const columns=Object.keys(values);
    await tx.execute(sql`UPDATE places p SET (${sql.join(columns.map(c=>sql.identifier(c)),sql`,`)}) =
     (SELECT ${sql.join(columns.map(c=>sql.identifier(c)),sql`, `)} FROM jsonb_populate_record(NULL::places,${JSON.stringify(values)}::jsonb)) WHERE id=${placeId}::uuid`);
-   if(input.sharedPhotos.length)await tx.insert(placePhotos).values(input.sharedPhotos.map((p,i)=>({placeId:placeId!,url:p.url,caption:p.caption,sortOrder:i})));
+   if(input.sharedPhotos.length)await tx.insert(placePhotos).values(input.sharedPhotos.map((p,i)=>({placeId:placeId!,url:storedUploadPath(p.url),caption:p.caption,sortOrder:i})));
    const [createdPlace]=await tx.execute(sql`SELECT *,ST_AsText(location::geometry) AS location_wkt FROM places WHERE id=${placeId}::uuid`);
    place=createdPlace!;
   }

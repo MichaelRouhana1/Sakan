@@ -1,6 +1,6 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Animated,
   Dimensions,
@@ -502,27 +502,34 @@ export function BrowseFiltersPanel({
     ],
   );
 
-  // Sync draft from applied when opening.
+  const selectDraftCampus = useCallback((slug: string | null) => {
+    setDraftSlugs(slug ? [slug] : []);
+  }, []);
+  // Sync draft from applied when opening. Keep the same state identity when
+  // nothing changed so opening does not render the university list twice.
   useEffect(() => {
     if (!visible) return;
-    setDraftAreas(applied.areas);
-    setDraftDistricts(applied.districts);
-    setDraftGovernorates(applied.governorates);
+    setDraftAreas((prev) => (sameStringSet(prev, applied.areas) ? prev : applied.areas));
+    setDraftDistricts((prev) => (sameStringSet(prev, applied.districts) ? prev : applied.districts));
+    setDraftGovernorates((prev) => (sameStringSet(prev, applied.governorates) ? prev : applied.governorates));
     setLocationSheetOpen(false);
-    setDraftSlugs(applied.universitySlugs.slice(0, MAX_UNIVERSITY_SLUGS));
-    setDraftInstSlug(applied.institutionSlug);
-    setDraftElectricity(applied.electricity);
-    setDraftWater(applied.water);
+    setDraftSlugs((prev) => {
+      const next = applied.universitySlugs.slice(0, MAX_UNIVERSITY_SLUGS);
+      return sameStringSet(prev, next) ? prev : next;
+    });
+    setDraftInstSlug((prev) => (prev === applied.institutionSlug ? prev : applied.institutionSlug));
+    setDraftElectricity((prev) => (sameStringSet(prev, applied.electricity) ? prev : applied.electricity));
+    setDraftWater((prev) => (sameStringSet(prev, applied.water) ? prev : applied.water));
     setDraftWifi(applied.wifiIncluded);
-    setDraftTypes(applied.listingTypes);
+    setDraftTypes((prev) => (sameStringSet(prev, applied.listingTypes) ? prev : applied.listingTypes));
     setDraftMinRent(rentToDraft(applied.minRentUsd));
     setDraftMaxRent(rentToDraft(applied.maxRentUsd));
     setDraftStudentsOnly(applied.studentsOnly);
-    setDraftGender(applied.genderRestrictions);
+    setDraftGender((prev) => (sameStringSet(prev, applied.genderRestrictions) ? prev : applied.genderRestrictions));
     setRentError(null);
     setAreaQuery("");
     setConfirmDiscard(false);
-    setCollapsedSections({});
+    setCollapsedSections((prev) => (Object.keys(prev).length === 0 ? prev : {}));
     scrollingTo.current = null;
     scrollY.current = 0;
     const firstId = sections[0]?.id ?? "university";
@@ -745,6 +752,8 @@ export function BrowseFiltersPanel({
         )
       : null;
 
+  if (!mounted && !visible) return null;
+
   return (
     <Modal
       visible={mounted}
@@ -883,9 +892,7 @@ export function BrowseFiltersPanel({
                 selectedCampusSlug={draftSlugs[0] ?? null}
                 selectedInstitutionSlug={draftInstSlug}
                 onSelectInstitutionSlug={setDraftInstSlug}
-                onSelectCampusSlug={(slug) =>
-                  setDraftSlugs(slug ? [slug] : [])
-                }
+                onSelectCampusSlug={selectDraftCampus}
               />
             </FilterSection>
 

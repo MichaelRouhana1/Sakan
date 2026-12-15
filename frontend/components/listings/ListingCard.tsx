@@ -5,7 +5,6 @@ import { usePathname } from "expo-router";
 import { MapPin } from "lucide-react-native";
 import { useRef } from "react";
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import Animated from "react-native-reanimated";
 import {
   isMobileListingTransitionViewport,
   useMobileCardTransitionAnchor,
@@ -102,11 +101,7 @@ export function ListingCard({ listing, onPress, showDistance, featured }: Props)
   const { width: viewportWidth } = useWindowDimensions();
   const cardRef = useRef<View>(null);
   const mediaRef = useRef<View>(null);
-  const {
-    isHidden: isHiddenForTransition,
-    cardTransitionStyle,
-    openWithTransition,
-  } = useMobileCardTransitionAnchor({
+  const { onPhotoChange, openWithTransition } = useMobileCardTransitionAnchor({
     listing,
     enabled: Boolean(onPress) && isMobileListingTransitionViewport(viewportWidth),
     scopeKey: pathname?.includes("saved") ? "native-saved" : pathname || "native-list",
@@ -122,14 +117,12 @@ export function ListingCard({ listing, onPress, showDistance, featured }: Props)
     : undefined;
 
   return (
-    <Animated.View
+    <View
       ref={cardRef}
       collapsable={false}
       style={[
         styles.card,
         isFeatured && styles.cardFeatured,
-        cardTransitionStyle,
-        isHiddenForTransition && styles.hiddenForTransition,
       ]}
     >
       <View style={[styles.cardInner, isFeatured && styles.cardInnerFeatured]}>
@@ -139,6 +132,7 @@ export function ListingCard({ listing, onPress, showDistance, featured }: Props)
           style={[{ touchAction: "pan-x" } as any, styles.mediaShell]}
         >
           <ListingCardCarousel
+            onPhotoChange={onPhotoChange}
             urls={urls}
             onPressCard={handlePress}
             alwaysShowArrows
@@ -209,14 +203,11 @@ export function ListingCard({ listing, onPress, showDistance, featured }: Props)
         </View>
       </View>
       <FeaturedBorderSweep active={isFeatured} borderRadius={16} />
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  hiddenForTransition: {
-    opacity: 0,
-  },
   card: {
     position: "relative",
     borderRadius: 16,

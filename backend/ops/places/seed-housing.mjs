@@ -24,8 +24,7 @@ export async function seedHousing(client,raw=process.env){
  const destination=path.resolve(raw.UPLOAD_DIR??'uploads','housing-demo-v1');
  await mkdir(destination,{recursive:true});
  for(const asset of assets)await copyFile(fileURLToPath(new URL('../../src/db/seeds/assets/'+asset+'.png',import.meta.url)),path.join(destination,asset+'.png'));
- const base=(raw.PUBLIC_BASE_URL??'http://localhost:'+(raw.PORT??'3001')).replace(/\/$/,'');
- const photo=asset=>base+'/uploads/housing-demo-v1/'+asset+'.png';
+ const photo=asset=>'/uploads/housing-demo-v1/'+asset+'.png';
  const clerk=await ensureClerkAdmin(raw);
  return client.begin(async tx=>{
   await assertSeedMarker(tx,target);

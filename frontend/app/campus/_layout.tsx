@@ -10,7 +10,7 @@ export const unstable_settings = {
   anchor: "calculator",
 };
 
-/** Native Campus stack — supports iOS swipe-back & Android hardware back across tools. Web uses `_layout.web.tsx`. */
+/** Android keeps stack navigation and the floating glass dock. */
 export default function CampusLayout() {
   return (
     <RouteGroupErrorBoundary boundary="campus">
@@ -30,8 +30,7 @@ export default function CampusLayout() {
             name="schedule"
             options={{ title: "Weekly class schedule" }}
           />
-          <Stack.Screen name="benefits/index" />
-          <Stack.Screen name="benefits/[id]" />
+          <Stack.Screen name="benefits" />
         </Stack>
         {Platform.OS === "android" ? <AndroidCampusGlassBar /> : null}
       </View>

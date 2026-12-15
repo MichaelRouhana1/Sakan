@@ -1,12 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
-import { Image as ExpoImage } from "expo-image";
 import { SharedPhotoGallery } from "./SharedPhotoGallery";
 import { PlaceListingIntro } from "./PlaceDetailSections";
 import { detailLabels } from "@/lib/listingDetailOwnership";
 import { placeExtras } from "@/lib/listingDetailDisplay";
 import { mobileHeroHeight } from "@/lib/listingPhotoFrames";
-import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { WhatsAppInquirySheet } from "@/components/listings/detail/WhatsAppInquirySheet";
 import { useWhatsAppInquiry } from "@/features/listings/useWhatsAppInquiry";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -100,14 +98,6 @@ type Props = {
   transitionOpenness?: SharedValue<number>;
   /** 0..1 interactive swipe drag progress so the sticky bottom bar tucks away cleanly. */
   dismissProgress?: SharedValue<number>;
-  /** Card photo height mapped into inner coordinates (photoH / sx) for 0px crop jump. */
-  cardPhotoInnerHeight?: SharedValue<number>;
-  /** Card metadata ghost rendered over the body header slot at openness -> 0. */
-  cardMetadataGhost?: ReactNode;
-  /** Top photo overlays (e.g. card heart button) attached to the moving hero at openness -> 0. */
-  cardPhotoTopChrome?: ReactNode;
-  /** Bottom photo overlays (rating notch, dots, map thumb) glued to the photo-body seam at openness -> 0. */
-  cardPhotoBottomChrome?: ReactNode;
   /** Live vertical scroll offset shared with the swipe-down Gesture.Pan(). */
   detailScrollYSV?: SharedValue<number>;
   /** Optional native Gesture.Native() wrapper for simultaneous scroll-to-dismiss handoff. */
@@ -117,16 +107,6 @@ type Props = {
   /** Defers heavy sections and secondary queries while the sheet is in flight. */
   deferBelowFold?: boolean;
   onBelowFoldNeeded?: () => void;
-  /** Initial card photo height in inner coordinates (photoH / sx) for 0px aspect-ratio morph. */
-  cardPhotoAspectHeight?: number;
-  /** Exact card width in screen px so top hero corners match the 16px circular card radius. */
-  cardWidthPx?: number;
-  /** Card border horizontal inset (photo.x - card.x) for 0px photo crop/position alignment. */
-  cardPhotoInsetX?: number;
-  /** Card border top inset (photo.y - card.y) for 0px photo crop/position alignment. */
-  cardPhotoInsetTop?: number;
-  /** Signals when the hero cover photo bitmap has painted on native. */
-  onHeroReady?: () => void;
 };
 
 export function ListingDetailMobile({
@@ -137,22 +117,13 @@ export function ListingDetailMobile({
   inTransitionSheet = false,
   transitionOpenness,
   dismissProgress,
-  cardPhotoInnerHeight,
-  cardMetadataGhost,
-  cardPhotoTopChrome,
-  cardPhotoBottomChrome,
   detailScrollYSV,
   scrollGesture,
   scrollViewNodeRef,
   deferBelowFold = false,
   onBelowFoldNeeded,
-  cardPhotoAspectHeight,
-  cardWidthPx,
-  cardPhotoInsetX = 0,
-  cardPhotoInsetTop = 0,
-  onHeroReady,
 }: Props) {
-  const { width: winW, height: winH } = useWindowDimensions();
+  const { height: winH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const galleryH = mobileHeroHeight(winH);
   const headerHeight = insets.top + MOBILE_DETAIL_HEADER_ROW_HEIGHT;
@@ -187,7 +158,6 @@ export function ListingDetailMobile({
     enabled: !deferBelowFold,
   });
   const [galleryMode, setGalleryMode] = useState<GalleryMode>("photos");
-  const [gallerySlideIndex, setGallerySlideIndex] = useState(0);
   const [activeTab, setActiveTab] = useState<DetailSectionId | null>(null);
   const [headerSolid, setHeaderSolid] = useState(false);
   const [tabsPinned, setTabsPinned] = useState(false);
@@ -242,7 +212,6 @@ export function ListingDetailMobile({
     tabsYRef.current = 0;
     offsets.current = {};
     pendingSectionJump.current = null;
-    setGallerySlideIndex(0);
     setHeaderSolid(false);
     setTabsPinned(false);
     if (inTransitionSheet) {
@@ -467,114 +436,6 @@ export function ListingDetailMobile({
   };
 
   // UI-thread transform + opacity styles (identity when rendered standalone)
-  const heroMorphStyle = useAnimatedStyle(() => {
-    if (!transitionOpenness || !cardPhotoInnerHeight) {
-      return { transform: [{ translateY: 0 }] };
-    }
-    const open = transitionOpenness.value;
-    const shift = (cardPhotoInnerHeight.value - galleryH) * 0.5;
-    return {
-      transform: [
-        {
-          translateY: interpolate(open, [0, 1], [shift, 0], Extrapolation.CLAMP),
-        },
-      ],
-    };
-  });
-
-  const bodySurfaceShiftStyle = useAnimatedStyle(() => {
-    if (!transitionOpenness || !cardPhotoInnerHeight) {
-      return { transform: [{ translateY: 0 }] };
-    }
-    const open = transitionOpenness.value;
-    const shift = cardPhotoInnerHeight.value - galleryH;
-    return {
-      transform: [
-        {
-          translateY: interpolate(open, [0, 1], [shift, 0], Extrapolation.CLAMP),
-        },
-      ],
-    };
-  });
-
-  const resolvedCoverUri = useMemo(() => {
-    if (!listing) return null;
-    const sorted = (listing.photos ?? [])
-      .slice()
-      .sort((a, b) => a.sortOrder - b.sortOrder);
-    const raw = sorted[0]?.url || listing.coverUrl;
-    return raw ? resolveMediaUrl(raw) : null;
-  }, [listing]);
-
-  const cardInvScale =
-    cardWidthPx && cardWidthPx > 40 ? winW / cardWidthPx : 1;
-
-  const cardAspectH =
-    cardPhotoAspectHeight && cardPhotoAspectHeight > 40
-      ? cardPhotoAspectHeight
-      : galleryH;
-  const coverInsetX = Math.max(0, cardPhotoInsetX) * cardInvScale;
-  const coverInsetTop = Math.max(0, cardPhotoInsetTop) * cardInvScale;
-  const coverW = Math.max(40, winW - coverInsetX * 2);
-  const coverH = Math.max(40, cardAspectH - coverInsetTop);
-  const needsAspectCoverMorph =
-    inTransitionSheet &&
-    Boolean(transitionOpenness) &&
-    Boolean(resolvedCoverUri) &&
-    galleryMode === "photos" &&
-    gallerySlideIndex === 0 &&
-    Math.abs(cardAspectH - galleryH) > 4;
-
-  const cardAspectCoverStyle = useAnimatedStyle(() => {
-    if (!transitionOpenness || !needsAspectCoverMorph) {
-      return { opacity: 0, transform: [{ translateY: 0 }, { scale: 1 }] };
-    }
-    const open = transitionOpenness.value;
-    const targetScale = Math.max(
-      1,
-      winW / Math.max(1, coverW),
-      galleryH / Math.max(1, coverH),
-    );
-    const s = interpolate(open, [0, 1], [1, targetScale], Extrapolation.CLAMP);
-    const endTy = (galleryH - coverH) * 0.5 - coverInsetTop;
-    const ty = interpolate(open, [0, 1], [0, endTy], Extrapolation.CLAMP);
-    const opacity = interpolate(open, [0.42, 0.9], [1, 0], Extrapolation.CLAMP);
-    return {
-      opacity,
-      transform: [{ translateY: ty }, { scale: s }],
-    };
-  }, [coverH, coverInsetTop, coverW, galleryH, needsAspectCoverMorph, winW]);
-
-  const heroCornerStyle = useAnimatedStyle(() => {
-    if (!inTransitionSheet || !transitionOpenness) {
-      return { borderTopLeftRadius: 0, borderTopRightRadius: 0 };
-    }
-    const r = interpolate(
-      transitionOpenness.value,
-      [0, 0.25],
-      [16 * cardInvScale, 0],
-      Extrapolation.CLAMP,
-    );
-    return {
-      borderTopLeftRadius: r,
-      borderTopRightRadius: r,
-    };
-  }, [inTransitionSheet, cardInvScale]);
-
-  const sheetDetailBgStyle = useAnimatedStyle(() => {
-    if (!inTransitionSheet || !transitionOpenness) {
-      return { opacity: 1 };
-    }
-    return {
-      opacity: interpolate(
-        transitionOpenness.value,
-        [0.06, 0.26],
-        [0, 1],
-        Extrapolation.CLAMP,
-      ),
-    };
-  }, [inTransitionSheet]);
-
   const detailBodyFadeStyle = useAnimatedStyle(() => {
     if (!transitionOpenness) {
       return { opacity: 1 };
@@ -582,54 +443,10 @@ export function ListingDetailMobile({
     return {
       opacity: interpolate(
         transitionOpenness.value,
-        [0.2, 0.5],
+        [0.18, 0.6],
         [0, 1],
         Extrapolation.CLAMP,
       ),
-    };
-  });
-
-  const cardGhostFadeStyle = useAnimatedStyle(() => {
-    if (!transitionOpenness) {
-      return { opacity: 0 };
-    }
-    return {
-      opacity: interpolate(
-        transitionOpenness.value,
-        [0.1, 0.36],
-        [1, 0],
-        Extrapolation.CLAMP,
-      ),
-    };
-  });
-
-  const cardTopChromeStyle = useAnimatedStyle(() => {
-    if (!transitionOpenness) {
-      return { opacity: 0 };
-    }
-    return {
-      opacity: interpolate(
-        transitionOpenness.value,
-        [0.06, 0.3],
-        [1, 0],
-        Extrapolation.CLAMP,
-      ),
-    };
-  });
-
-  const cardBottomChromeStyle = useAnimatedStyle(() => {
-    if (!transitionOpenness || !cardPhotoInnerHeight) {
-      return { opacity: 0, transform: [{ translateY: 0 }] };
-    }
-    const open = transitionOpenness.value;
-    const shift = cardPhotoInnerHeight.value - galleryH;
-    return {
-      opacity: interpolate(open, [0.06, 0.3], [1, 0], Extrapolation.CLAMP),
-      transform: [
-        {
-          translateY: interpolate(open, [0, 1], [shift, 0], Extrapolation.CLAMP),
-        },
-      ],
     };
   });
 
@@ -751,95 +568,29 @@ export function ListingDetailMobile({
         inTransitionSheet && styles.contentTransparent,
       ]}
     >
-      <Reanimated.View style={[styles.heroSlot, { height: galleryH }, heroCornerStyle]}>
-        <Reanimated.View style={heroMorphStyle}>
-          <ListingDetailGallery
-            key={listing.id}
-            listing={listing}
-            height={galleryH}
-            saved={Boolean(saved.data)}
-            savePending={toggleSaved.isPending}
-            onBack={goBack}
-            onToggleSave={() => toggleSaved.mutate(listing)}
-            mode={galleryMode}
-            onModeChange={(nextMode) => {
-              setGalleryMode(nextMode);
-              if (nextMode === "map" && !mapSectionReadyRef.current) {
-                mapSectionReadyRef.current = true;
-                setMapSectionReady(true);
-              }
-            }}
-            hideTopBar
-            transitionOpenness={transitionOpenness}
-            onHeroReady={needsAspectCoverMorph ? undefined : onHeroReady}
-            onSlideIndexChange={(nextIdx) => {
-              setGallerySlideIndex((prev) => (prev === nextIdx ? prev : nextIdx));
-            }}
-          />
-        </Reanimated.View>
+      <View style={[styles.heroSlot, { height: galleryH }]}>
+        <ListingDetailGallery
+          key={listing.id}
+          listing={listing}
+          height={galleryH}
+          saved={Boolean(saved.data)}
+          savePending={toggleSaved.isPending}
+          onBack={goBack}
+          onToggleSave={() => toggleSaved.mutate(listing)}
+          mode={galleryMode}
+          onModeChange={(nextMode) => {
+            setGalleryMode(nextMode);
+            if (nextMode === "map" && !mapSectionReadyRef.current) {
+              mapSectionReadyRef.current = true;
+              setMapSectionReady(true);
+            }
+          }}
+          hideTopBar
+          transitionOpenness={transitionOpenness}
+        />
+      </View>
 
-        {needsAspectCoverMorph && resolvedCoverUri ? (
-          <Reanimated.View
-            pointerEvents="none"
-            style={[
-              styles.cardAspectCover,
-              {
-                left: coverInsetX,
-                top: coverInsetTop,
-                width: coverW,
-                height: coverH,
-              },
-              cardAspectCoverStyle,
-            ]}
-          >
-            <ExpoImage
-              source={{ uri: resolvedCoverUri }}
-              style={{ width: coverW, height: coverH }}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              transition={0}
-              onLoad={onHeroReady}
-              onError={onHeroReady}
-              accessible={false}
-            />
-          </Reanimated.View>
-        ) : null}
-
-        {cardPhotoTopChrome ? (
-          <Reanimated.View
-            pointerEvents="none"
-            style={[styles.cardTopChromeWrap, cardTopChromeStyle]}
-          >
-            {cardPhotoTopChrome}
-          </Reanimated.View>
-        ) : null}
-
-        {cardPhotoBottomChrome ? (
-          <Reanimated.View
-            pointerEvents="none"
-            style={[styles.cardBottomChromeWrap, cardBottomChromeStyle]}
-          >
-            {cardPhotoBottomChrome}
-          </Reanimated.View>
-        ) : null}
-      </Reanimated.View>
-
-      <Reanimated.View
-        style={[
-          styles.bodySurface,
-          inTransitionSheet && styles.bodySurfaceTransparent,
-          bodySurfaceShiftStyle,
-        ]}
-      >
-        {cardMetadataGhost ? (
-          <Reanimated.View
-            pointerEvents="none"
-            style={[styles.cardGhostOverlay, cardGhostFadeStyle]}
-          >
-            {cardMetadataGhost}
-          </Reanimated.View>
-        ) : null}
-
+      <View style={styles.bodySurface}>
         <Reanimated.View style={detailBodyFadeStyle}>
           <ListingDetailOverview listing={listing} />
 
@@ -1063,19 +814,12 @@ export function ListingDetailMobile({
             ));
           })()}
         </Reanimated.View>
-      </Reanimated.View>
+      </View>
     </RNAnimated.ScrollView>
   );
 
   const innerBody = (
-    <View style={[styles.flex, inTransitionSheet && styles.flexTransparent]}>
-      {inTransitionSheet ? (
-        <Reanimated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.sheetDetailBg, sheetDetailBgStyle]}
-        />
-      ) : null}
-
+    <View style={styles.flex}>
       {scrollGesture && Platform.OS !== "web" ? (
         <GestureDetector gesture={scrollGesture}>{scrollElement}</GestureDetector>
       ) : (
@@ -1128,8 +872,6 @@ export function ListingDetailMobile({
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: Studently.color.surface },
-  flexTransparent: { backgroundColor: "transparent" },
-  sheetDetailBg: { backgroundColor: Studently.color.surface },
   webSheetScroll: {
     overscrollBehaviorY: "none",
   } as Record<string, unknown>,
@@ -1145,28 +887,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     position: "relative",
   },
-  cardAspectCover: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    zIndex: 4,
-    overflow: "hidden",
-  },
-  cardTopChromeWrap: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 8,
-  },
-  cardBottomChromeWrap: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 64,
-    zIndex: 8,
-  },
   mapPlaceholder: {
     height: 240,
     borderRadius: 16,
@@ -1175,17 +895,6 @@ const styles = StyleSheet.create({
   bodySurface: {
     backgroundColor: Studently.color.surface,
     minHeight: 420,
-  },
-  bodySurfaceTransparent: {
-    backgroundColor: "transparent",
-  },
-  cardGhostOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 5,
-    backgroundColor: "transparent",
   },
   headerOverlayWrap: {
     position: "absolute",

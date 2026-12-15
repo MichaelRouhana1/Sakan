@@ -1,6 +1,10 @@
 const DEFAULT_STYLE = "mapbox://styles/mapbox/standard";
 const STATIC_FALLBACK_STYLE = "mapbox://styles/mapbox/light-v11";
 
+export const BROWSE_MAP_DEFAULT_CENTER = { lat: 33.8938, lng: 35.5018 };
+export const BROWSE_MAP_INITIAL_ZOOM = 12;
+export const BROWSE_MAP_INITIAL_PITCH = 0;
+
 export function getMapboxToken(): string | null {
   const token =
     process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN?.trim() ||

@@ -38,8 +38,9 @@ const envSchema = z.object({
   /** Comma-separated allowed browser origins for CORS (e.g. https://studently.app). */
   CORS_ORIGINS: z.string().optional(),
   /**
-   * Public origin used in uploaded photo URLs (must be reachable from phones).
-   * Example: http://192.168.10.249:3001
+   * Public API origin for redirects such as Whish. Listing photos are stored as
+   * `/uploads/...` and the client attaches whichever API host it is using.
+   * Example: https://api.example.com
    */
   PUBLIC_BASE_URL: optionalUrl,
   /**

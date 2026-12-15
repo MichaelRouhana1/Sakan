@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -13,7 +14,6 @@ import {
   Dimensions,
   Easing,
   Image,
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -29,12 +29,8 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 import { GeneralLoadingBlock } from "@/components/common/GeneralLoadingBlock";
-import MapView, {
-  Marker,
-  Polyline,
-  PROVIDER_GOOGLE,
-  type Region,
-} from "react-native-maps";
+import { BrowseMapMarker as Marker, BrowseMapRoute, BrowseMapSurface, hasNativeMapbox } from "@/components/listings/NativeBrowseMap";
+import { NativeBrowseDistance, NativeBrowseMapLayers } from "@/components/listings/NativeBrowseMapLayers";
 import { LText } from "@/components/lister/Typography";
 import {
   ListingMapCarousel,
@@ -49,6 +45,7 @@ import { Studently } from "@/constants/theme";
 import { useWalkingRoute } from "@/features/listings/useWalkingRoute";
 import {
   buildPinClusterIndex,
+  CLUSTER_MAX_ZOOM,
   clusterBubbleSize,
   idsInCluster,
   padBBox,
@@ -57,6 +54,7 @@ import {
   regionForListingFocus,
   regionToBBox,
   zoomFromLongitudeDelta,
+  type MapBBox,
   type VisibleMapFeature,
 } from "@/lib/mapClusters";
 import { formatDistanceShort } from "@/lib/formatDistance";
@@ -67,8 +65,13 @@ import {
 import {
   animateRegion,
   fitCoords,
+  regionForMapboxFocus,
+  regionFromZoom,
+  type BrowseMapCamera,
+  type BrowseMapRegion,
   type MapRegion,
 } from "@/lib/nativeMapCamera";
+import { BROWSE_MAP_DEFAULT_CENTER } from "@/lib/mapboxEnv";
 import {
   OFFSCREEN_BEACON_SIZE,
   offscreenBeaconRect,
@@ -107,11 +110,11 @@ type Props = {
   focusListingRequest?: { id: string; nonce: number } | null;
   /** Confirm switch from an unselected campus pin. */
   onSelectCampus?: (campus: CampusMeta) => void;
+  /** Settled map bounds in west, south, east, north order. */
+  onViewportChange?: (bbox: MapBBox) => void;
 };
 
 const SETTLE_SLACK = 200;
-const MAP_PROVIDER =
-  Platform.OS === "android" ? PROVIDER_GOOGLE : undefined;
 
 function calculateDistanceMeters(
   lat1: number,
@@ -322,13 +325,15 @@ function FeaturedGroundRing({
           toValue: 1,
           duration: 1300,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: false,
+          useNativeDriver: hasNativeMapbox,
+          isInteraction: false,
         }),
         Animated.timing(pulse, {
           toValue: 0,
           duration: 1300,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: false,
+          useNativeDriver: hasNativeMapbox,
+          isInteraction: false,
         }),
       ]),
     );
@@ -601,6 +606,7 @@ const FEATURED_PIN_CENTER_OFFSET = {
 const CLUSTER_ANCHOR = { x: 0.5, y: 0.5 };
 
 const MAP_HEIGHT_COLLAPSED = 320;
+const EMPTY_CAMPUSES: CampusMeta[] = [];
 
 const PIN_SELECT_MIN_ZOOM = 16;
 const PIN_SELECT_NEAR_ZOOM = 18;
@@ -657,7 +663,7 @@ function CarouselWindowLayer({
   );
 }
 
-export function ListingBrowseMap({
+export const ListingBrowseMap = memo(function ListingBrowseMap({
   listings,
   campuses,
   universityMode = false,
@@ -672,15 +678,16 @@ export function ListingBrowseMap({
   focusPoint = null,
   focusListingRequest = null,
   onSelectCampus,
+  onViewportChange,
 }: Props) {
-  const mapRef = useRef<MapView | null>(null);
+  const mapRef = useRef<BrowseMapCamera | null>(null);
   const ignoreNextMapPress = useRef(false);
   const ignoreCampusPressRef = useRef(false);
   const flyStepRef = useRef<"idle" | "out" | "pan" | "in">("idle");
   const flyPanRef = useRef<MapRegion | null>(null);
   const flyInRef = useRef<MapRegion | null>(null);
   const flyTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const pendingRegionRef = useRef<MapRegion | null>(null);
+  const pendingRegionRef = useRef<BrowseMapRegion | null>(null);
   const reduceMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
   const heightAnim = useRef(new Animated.Value(MAP_HEIGHT_COLLAPSED)).current;
@@ -698,7 +705,7 @@ export function ListingBrowseMap({
 
   // Expo Go / New Arch occasionally skips onMapReady; don't leave the mist overlay forever.
   useEffect(() => {
-    if (mapReady) return;
+    if (mapReady || hasNativeMapbox) return;
     const t = setTimeout(() => setMapReady(true), 2500);
     return () => clearTimeout(t);
   }, [mapReady]);
@@ -728,11 +735,11 @@ export function ListingBrowseMap({
   );
 
   const clusterIndex = useMemo(
-    () => (groups.length > 0 ? buildPinClusterIndex(groups) : null),
+    () => (!hasNativeMapbox && groups.length > 0 ? buildPinClusterIndex(groups) : null),
     [groups],
   );
 
-  const [mapRegion, setMapRegion] = useState<MapRegion | null>(null);
+  const [mapRegion, setMapRegion] = useState<BrowseMapRegion | null>(null);
   const [campusBeacon, setCampusBeacon] = useState<OffscreenBeacon | null>(
     null,
   );
@@ -744,6 +751,7 @@ export function ListingBrowseMap({
     // Keep Supercluster while carousel open. Forcing all leaves + mass thaw
     // blanks pins then crashes MapKit on the next camera fly.
     if (!clusterIndex || !mapRegion) {
+      if (hasNativeMapbox) return [];
       return groups.map((g) => ({
         kind: "leaf" as const,
         groupId: g.id,
@@ -751,11 +759,8 @@ export function ListingBrowseMap({
         lng: g.lng,
       }));
     }
-    const bbox = padBBox(regionToBBox(mapRegion));
-    const zoom = zoomFromLongitudeDelta(
-      mapRegion.longitudeDelta,
-      mapWidthPx,
-    );
+    const bbox = padBBox(mapRegion.bbox ?? regionToBBox(mapRegion));
+    const zoom = zoomFromLongitudeDelta(mapRegion.longitudeDelta, mapWidthPx);
     return queryVisibleFeatures(clusterIndex, bbox, zoom);
   }, [clusterIndex, mapRegion, groups, mapWidthPx]);
 
@@ -794,7 +799,7 @@ export function ListingBrowseMap({
   /** Listing pins stay mounted; hide when covered by a cluster bubble. */
   const clusteredIds = useMemo(() => {
     const ids = new Set<string>();
-    if (!clusterIndex) return ids;
+    if (!clusterIndex || hasNativeMapbox) return ids;
     for (const cluster of visibleClusters) {
       for (const id of idsInCluster(clusterIndex, cluster.clusterId)) {
         ids.add(id);
@@ -826,6 +831,8 @@ export function ListingBrowseMap({
     return null;
   }, [sheet, groups]);
 
+  const groupsById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
+
   const listingIdsKey = useMemo(
     () => mappable.map((l) => l.id).join(","),
     [mappable],
@@ -834,7 +841,7 @@ export function ListingBrowseMap({
   const [listingTracks, setListingTracks] = useState(true);
   const [featuredImageThaw, setFeaturedImageThaw] = useState(false);
   useEffect(() => {
-    if (!mapReady) return;
+    if (!mapReady || hasNativeMapbox) return;
     setListingTracks(true);
     const t = setTimeout(() => setListingTracks(false), 800);
     return () => clearTimeout(t);
@@ -847,7 +854,7 @@ export function ListingBrowseMap({
 
   const [clusterTracks, setClusterTracks] = useState(true);
   useEffect(() => {
-    if (!mapReady) return;
+    if (!mapReady || hasNativeMapbox) return;
     setClusterTracks(true);
     const t = setTimeout(() => setClusterTracks(false), 600);
     return () => clearTimeout(t);
@@ -967,6 +974,7 @@ export function ListingBrowseMap({
   const routeIsFeatured = Boolean(selectedListing?.isFeatured);
   const [distTracks, setDistTracks] = useState(true);
   useEffect(() => {
+    if (hasNativeMapbox) return;
     setDistTracks(true);
     const t = setTimeout(() => setDistTracks(false), 700);
     return () => clearTimeout(t);
@@ -977,9 +985,14 @@ export function ListingBrowseMap({
     flyTimersRef.current = [];
   }
 
+  function commitRegion(region: BrowseMapRegion) {
+    setMapRegion(region);
+    onViewportChange?.(region.bbox ?? regionToBBox(region));
+  }
+
   function flushPendingRegion() {
     if (pendingRegionRef.current) {
-      setMapRegion(pendingRegionRef.current);
+      commitRegion(pendingRegionRef.current);
       pendingRegionRef.current = null;
       return;
     }
@@ -1000,6 +1013,22 @@ export function ListingBrowseMap({
 
   function scheduleAnim(region: MapRegion, durationMs: number) {
     animateRegion(mapRef.current, region, durationMs);
+  }
+
+  function flyWithMapbox(target: MapRegion) {
+    const duration = reduceMotion ? 0 : 650;
+    cancelFly({ keepBusy: true });
+    setCameraBusy(true);
+    pendingRegionRef.current = null;
+    flyStepRef.current = "in";
+    flyInRef.current = target;
+    mapRef.current?.flyToRegion?.(target, duration);
+    flyTimersRef.current.push(setTimeout(() => {
+      flyStepRef.current = "idle";
+      flushPendingRegion();
+      flyInRef.current = null;
+      unlockCamera();
+    }, duration + SETTLE_SLACK));
   }
 
   function applyEdgeBeacons(region: MapRegion, width: number, height: number) {
@@ -1181,6 +1210,10 @@ export function ListingBrowseMap({
       0,
       PIN_SELECT_MIN_ZOOM,
     );
+    if (hasNativeMapbox) {
+      flyWithMapbox(target);
+      return;
+    }
     const current = mapRegion;
     const outLat = current
       ? Math.min(
@@ -1278,14 +1311,12 @@ export function ListingBrowseMap({
         zoom = pinSelectZoomForCampusDistance(distM);
       }
     }
-    const target = regionForListingFocus(
-      listing.lat,
-      listing.lng,
-      mapWidthPx,
-      mapHeightPx,
-      overlayH,
-      zoom,
-    );
+    const target = hasNativeMapbox
+      ? regionForMapboxFocus(
+          listing.lat, listing.lng, shellSize.width || mapWidthPx, shellSize.height || mapHeightPx,
+          fillContainer ? overlayH : 0, Math.max(zoom - 1, CLUSTER_MAX_ZOOM + 1),
+        )
+      : regionForListingFocus(listing.lat, listing.lng, mapWidthPx, mapHeightPx, overlayH, zoom);
     const current = mapRegion;
     const outLat = current
       ? Math.min(
@@ -1309,6 +1340,11 @@ export function ListingBrowseMap({
       return;
     }
     lastFocusRef.current = { id: listing.id, t: now };
+
+    if (hasNativeMapbox) {
+      flyWithMapbox(target);
+      return;
+    }
 
     cancelFly({ keepBusy: true });
     setCameraBusy(true);
@@ -1404,7 +1440,7 @@ export function ListingBrowseMap({
     markMarkerPress();
     const listing = group.listings[0];
     if (!listing) return;
-    openCarousel(listing.id, universityMode);
+    openCarousel(listing.id, hasNativeMapbox || universityMode);
   }
 
   function onClusterPress(
@@ -1418,12 +1454,45 @@ export function ListingBrowseMap({
     const next = regionForExpansion(
       feature.lat,
       feature.lng,
-      feature.expansionZoom,
+      feature.expansionZoom + (hasNativeMapbox ? 1 : 0),
       mapWidthPx,
       aspect,
     );
     cancelFly();
     scheduleAnim(next, reduceMotion ? 0 : 400);
+  }
+
+  function startMapGesture() {
+    if (hasNativeMapbox) {
+      if (flyStepRef.current !== "idle") cancelFly();
+      return;
+    }
+    cancelFly();
+    if (!gestureMovingRef.current) {
+      gestureMovingRef.current = true;
+      setGestureMoving(true);
+    }
+  }
+
+  function onRegionChange(region: BrowseMapRegion) {
+    if (!gestureMovingRef.current && flyStepRef.current === "idle") {
+      gestureMovingRef.current = true;
+      setGestureMoving(true);
+    }
+    applyEdgeBeacons(region, shellSize.width || mapWidthPx, shellSize.height || mapHeightPx);
+  }
+
+  function onRegionChangeComplete(region: BrowseMapRegion) {
+    if (gestureMovingRef.current) {
+      gestureMovingRef.current = false;
+      setGestureMoving(false);
+    }
+    // Keep the previous cluster set and fetch viewport during a staged fly-to.
+    if (flyStepRef.current !== "idle") {
+      pendingRegionRef.current = region;
+      return;
+    }
+    commitRegion(region);
   }
 
   function dismissCarousel() {
@@ -1451,14 +1520,35 @@ export function ListingBrowseMap({
     });
   }
 
+  const pinActions = {
+    listing(groupId: string) {
+      const group = groupsById.get(groupId);
+      if (group) onGroupPress(group);
+    },
+    campus(slug: string) {
+      markMarkerPress();
+      if (campuses.length > 1 && onSelectCampus && slug !== focusCampusSlug) setPendingCampusSlug(slug);
+    },
+    cluster(lat: number, lng: number, zoom: number) {
+      cancelFly();
+      const width = shellSize.width || mapWidthPx;
+      const height = shellSize.height || mapHeightPx;
+      scheduleAnim(regionFromZoom(lat, lng, Math.min(zoom + 0.35, 22) + 1, width, height), reduceMotion ? 0 : 400);
+    },
+    markPress: markMarkerPress,
+  };
+  const pinActionsRef = useRef(pinActions);
+  pinActionsRef.current = pinActions;
+  const pendingCampus = pendingCampusSlug ? campuses.find((campus) => campus.slug === pendingCampusSlug) : null;
+
   const canToggleExpand = Boolean(onExpandedChange);
   const focusedTarget = focusListingRequest
     ? mappable.find((item) => item.id === focusListingRequest.id) ?? null
     : null;
   const firstCenter = focusedTarget ?? groups[0] ?? campuses[0];
   const initialRegion = regionAtZoom11(
-    firstCenter?.lat ?? 33.8938,
-    firstCenter?.lng ?? 35.5018,
+    firstCenter?.lat ?? BROWSE_MAP_DEFAULT_CENTER.lat,
+    firstCenter?.lng ?? BROWSE_MAP_DEFAULT_CENTER.lng,
     mapWidthPx,
     mapHeightPx,
   );
@@ -1490,7 +1580,7 @@ export function ListingBrowseMap({
             style={styles.mapLoading}
           />
         ) : null}
-        {groups.length === 0 && mapReady && !loading ? (
+        {groups.length === 0 && !(universityMode && campuses.length > 0) && mapReady && !loading ? (
           <View style={styles.emptyOverlay}>
             <LText variant="subtitle">No pins on the map</LText>
             <LText variant="body" tone="muted" style={styles.emptyBody}>
@@ -1501,78 +1591,40 @@ export function ListingBrowseMap({
           </View>
         ) : null}
 
-        <MapView
+        <BrowseMapSurface
           ref={mapRef}
-          style={{
-            width: shellSize.width > 0 ? shellSize.width : mapWidthPx,
-            height: shellSize.height > 0 ? shellSize.height : mapHeightPx,
-          }}
-          provider={MAP_PROVIDER}
+          width={shellSize.width || mapWidthPx}
+          height={shellSize.height || mapHeightPx}
           initialRegion={initialRegion}
-          pitchEnabled
-          rotateEnabled
-          onLayout={() => {
-            if (!mapReady) setMapReady(true);
-          }}
-          onMapReady={() => {
-            setMapReady(true);
-          }}
+          initialMapboxCenter={campuses[0] ?? groups[0] ?? BROWSE_MAP_DEFAULT_CENTER}
+          ornamentBottom={fillContainer ? Math.max(insets.bottom, 12) + 20 : 8}
+          onReady={() => setMapReady(true)}
           onPress={onMapPress}
-          onPanDrag={() => {
-            cancelFly();
-            if (!gestureMovingRef.current) {
-              gestureMovingRef.current = true;
-              setGestureMoving(true);
-            }
-          }}
-          onRegionChange={(region: Region) => {
-            if (!gestureMovingRef.current && flyStepRef.current === "idle") {
-              gestureMovingRef.current = true;
-              setGestureMoving(true);
-            }
-            const next: MapRegion = {
-              latitude: region.latitude,
-              longitude: region.longitude,
-              latitudeDelta: region.latitudeDelta,
-              longitudeDelta: region.longitudeDelta,
-            };
-            applyEdgeBeacons(
-              next,
-              shellSize.width || mapWidthPx,
-              shellSize.height || mapHeightPx,
-            );
-          }}
-          onRegionChangeComplete={(region: Region) => {
-            if (gestureMovingRef.current) {
-              gestureMovingRef.current = false;
-              setGestureMoving(false);
-            }
-            const next: MapRegion = {
-              latitude: region.latitude,
-              longitude: region.longitude,
-              latitudeDelta: region.latitudeDelta,
-              longitudeDelta: region.longitudeDelta,
-            };
-            // Freeze clustering during camera fly — mid-fly recluster parked every
-            // leaf (leavesHidden→10) and blanked the focus pin on iOS.
-            if (flyStepRef.current !== "idle") {
-              pendingRegionRef.current = next;
-              return;
-            }
-            setMapRegion(next);
-          }}
+          onGestureStart={startMapGesture}
+          onRegionChange={onRegionChange}
+          onRegionChangeComplete={onRegionChangeComplete}
         >
           {routeCoords ? (
-            <Polyline
+            <BrowseMapRoute
               coordinates={routeCoords}
-              strokeColor={routeIsFeatured ? FEATURED_ROUTE_COLOR : ROUTE_COLOR}
-              strokeWidth={6}
-              lineCap="round"
-              lineJoin="round"
-              zIndex={2}
+              color={routeIsFeatured ? FEATURED_ROUTE_COLOR : ROUTE_COLOR}
             />
           ) : null}
 
+          {hasNativeMapbox ? (
+            <>
+              <NativeBrowseMapLayers
+                groups={groups}
+                campuses={universityMode ? campuses : EMPTY_CAMPUSES}
+                selectedGroupId={selectedGroupId}
+                selectedCampusSlug={pendingCampusSlug ?? focusCampusSlug}
+                actions={pinActionsRef}
+              />
+              {universityMode && midpointLabel && midpointCoord ? (
+                <NativeBrowseDistance coordinate={midpointCoord} label={midpointLabel} featured={routeIsFeatured} />
+              ) : null}
+            </>
+          ) : <>
           {universityMode
             ? campuses.map((campus) => {
                 const selected = campus.slug === focusCampusSlug;
@@ -1600,7 +1652,7 @@ export function ListingBrowseMap({
                         return;
                       }
                       if (!canSwitch) return;
-                      ignoreNextMapPress.current = true;
+                      markMarkerPress();
                       setPendingCampusSlug(campus.slug);
                     }}
                     accessibilityLabel={
@@ -1685,8 +1737,7 @@ export function ListingBrowseMap({
             : null}
 
           {groups.map((group) => {
-                const clustered = clusteredIds.has(group.id);
-                if (clustered) return null;
+                if (clusteredIds.has(group.id)) return null;
                 const selected = selectedGroupId === group.id;
                 const isFeatured = Boolean(group.isFeatured);
                 const tracksFeatured =
@@ -1766,7 +1817,35 @@ export function ListingBrowseMap({
               <DistanceBadge label={midpointLabel} featured={routeIsFeatured} />
             </Marker>
           ) : null}
-        </MapView>
+          </>}
+        </BrowseMapSurface>
+
+        {hasNativeMapbox && pendingCampus ? (
+          <View style={[styles.nativeCampusSwitch, { top: fillContainer ? insets.top + 60 : 12 }]} accessibilityRole="toolbar">
+            <LText variant="caption" numberOfLines={1} style={styles.nativeCampusSwitchLabel}>{campusPinLabel(pendingCampus)}</LText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Switch to this campus"
+              style={[styles.campusSwitchBtn, styles.campusSwitchYes]}
+              hitSlop={6}
+              onPress={() => {
+                onSelectCampus?.(pendingCampus);
+                setPendingCampusSlug(null);
+              }}
+            >
+              <Ionicons name="checkmark" size={15} color="#FFFFFF" />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Keep current campus"
+              style={[styles.campusSwitchBtn, styles.campusSwitchNo]}
+              hitSlop={6}
+              onPress={() => setPendingCampusSlug(null)}
+            >
+              <Ionicons name="close" size={15} color="#121826" />
+            </Pressable>
+          </View>
+        ) : null}
 
         {canToggleExpand ? (
           <Pressable
@@ -1875,7 +1954,7 @@ export function ListingBrowseMap({
       </CarouselWindowLayer>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: {
@@ -2212,6 +2291,21 @@ const styles = StyleSheet.create({
   campusSwitchBtnPressed: {
     opacity: 0.82,
   },
+  nativeCampusSwitch: {
+    position: "absolute",
+    alignSelf: "center",
+    maxWidth: "86%",
+    zIndex: 350,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    padding: 6,
+    paddingLeft: 12,
+    borderRadius: 20,
+    backgroundColor: Studently.color.surface,
+    elevation: 6,
+  },
+  nativeCampusSwitchLabel: { flexShrink: 1 },
   mapLoading: {
     ...StyleSheet.absoluteFill,
     zIndex: 200,

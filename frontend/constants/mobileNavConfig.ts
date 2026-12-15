@@ -112,7 +112,7 @@ export const HOST_MOBILE_TABS: readonly MobileNavTabDef[] = [
 
 export const CAMPUS_MOBILE_DEFAULT_HREF = "/campus/calculator" as const;
 
-export const CAMPUS_MOBILE_TABS: readonly MobileNavTabDef[] = [
+export const CAMPUS_MOBILE_TABS = [
   {
     value: "calculator",
     label: "Calculator",
@@ -140,9 +140,9 @@ export const CAMPUS_MOBILE_TABS: readonly MobileNavTabDef[] = [
     label: "Benefits",
     href: "/campus/benefits",
     icon: "gift",
-    nativeRouteName: "benefits/index",
+    nativeRouteName: "benefits",
   },
-] as const;
+] as const satisfies readonly MobileNavTabDef[];
 
 export function tabsForMobileSection(
   section: MobileNavSection,
