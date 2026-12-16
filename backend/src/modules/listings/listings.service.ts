@@ -230,6 +230,7 @@ export class ListingsService {
     nearLocation?: { id: string; kind: "street" | "hood" };
     universitySlugs?: string[];
     campusId?: string;
+    institutionSlug?: string;
     q?: string;
     lat?: number | null;
     lng?: number | null;
@@ -316,6 +317,15 @@ export class ListingsService {
         throw new NotFoundError("Campus not found");
       }
       universitySlugs = [campus.slug];
+    } else if (universitySlugs.length === 0 && params.institutionSlug) {
+      const campusSlugs =
+        await universitiesRepository.listActiveCampusSlugsByInstitutionSlug(
+          params.institutionSlug,
+        );
+      if (campusSlugs.length === 0) {
+        throw new NotFoundError("University not found");
+      }
+      universitySlugs = campusSlugs;
     }
 
     const geoPin = params.lat != null && params.lng != null;

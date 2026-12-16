@@ -328,8 +328,8 @@ export default function RenterSearchScreen() {
       return;
     }
     setSearchVal(browseFilters.q ?? city ?? browseFilters.areas[0] ??
-      (activeUni ? campusFilterLabel(activeUni) : browseFilters.placeId ? 'Selected property' : ''));
-  }, [browseFilters.q, browseFilters.city, browseFilters.placeId, browseFilters.locationId, browseFilters.locationKind, browseFilters.areas.join(','), browseFilters.campusId, activeUni?.id]);
+      (activeUni ? campusFilterLabel(activeUni) : activeInst ? activeInst.shortName : browseFilters.placeId ? 'Selected property' : ''));
+  }, [browseFilters.q, browseFilters.city, browseFilters.placeId, browseFilters.locationId, browseFilters.locationKind, browseFilters.areas.join(','), browseFilters.campusId, activeUni?.id, activeInst?.slug]);
 
   const onCarouselOpenChange = useCallback((open: boolean) => {
     setCarouselOpen(open);
@@ -431,31 +431,38 @@ export default function RenterSearchScreen() {
 
   const processedListings = useMemo(() => [...featured, ...listings], [featured, listings]);
 
+  const activeUniversityLabel = activeUni
+    ? campusFilterLabel(activeUni)
+    : activeInst
+      ? activeInst.shortName
+      : "";
   const browseRows: MixedListingRow[] = useMemo(
     () =>
       withCampusDistanceSeparator(processedListings, {
         enabled:
           isUniversityMode &&
           deferredSort === "distance" &&
-          activeUni != null,
-        universityLabel: activeUni ? campusFilterLabel(activeUni) : "",
+          (activeUni != null || activeInst != null),
+        universityLabel: activeUniversityLabel,
       }),
-    [processedListings, isUniversityMode, deferredSort, activeUni],
+    [processedListings, isUniversityMode, deferredSort, activeUni, activeInst, activeUniversityLabel],
   );
   const showDistanceSplit =
-    isUniversityMode && deferredSort === "distance" && activeUni != null;
+    isUniversityMode &&
+    deferredSort === "distance" &&
+    (activeUni != null || activeInst != null);
   const nearby = browseFilters.locationId ? listingsQuery.data?.searchResolution?.nearby ?? null : null;
   const areaFallback = listingsQuery.data?.searchResolution?.areaFallback ?? null;
   const resultsHeading =
-    showDistanceSplit && activeUni
+    showDistanceSplit && (activeUni || activeInst)
       ? campusResultsHeading({ listings: processedListings })
       : nearby
         ? nearbyResultsLabel(nearby)
         : areaFallback
           ? areaNearbyFallbackLabel(areaFallback)
           : null;
-  const resultsTitle = activeUni
-    ? `Student Accommodations near ${campusFilterLabel(activeUni)}`
+  const resultsTitle = activeUniversityLabel
+    ? `Student Accommodations near ${activeUniversityLabel}`
     : nearby
       ? `Student Accommodations near ${nearby.label.en}`
       : areaFallback

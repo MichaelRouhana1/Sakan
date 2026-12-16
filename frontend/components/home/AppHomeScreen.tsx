@@ -40,7 +40,12 @@ import {
 } from "@/constants/campusCatalogStats";
 import { browseSearchParams, type BrowseDestination } from "@/lib/browseSearchUrl";
 import { searchDestination } from '@/features/search/selection';
-import { useUniversities } from "@/features/universities/useUniversities";
+import { useInstitutions } from "@/features/universities/useInstitutions";
+import {
+  buildHomeUniversityTiles,
+  HOME_UNIVERSITY_PAGE_SIZE,
+  paginateHomeUniversities,
+} from "@/features/universities/homeUniversities";
 import {
   AREA_REGIONS,
   DIRECTORY_AREAS,
@@ -133,6 +138,8 @@ export default function RenterNewHomeScreen() {
     extrapolate: "clamp",
   });
   const [discoverTab, setDiscoverTab] = useState<HomeDiscoverTabId>("areas");
+  const [uniPage, setUniPage] = useState(0);
+  const uniScrollRef = useRef<ScrollView>(null);
   const [railPill, setRailPill] = useState<string>("All areas");
   const railScrollRef = useRef<ScrollView>(null);
   const [dirTab, setDirTab] = useState<"areas" | "unis">("areas");
@@ -142,7 +149,7 @@ export default function RenterNewHomeScreen() {
   const [campusSaving, setCampusSaving] = useState(false);
   const [campusError, setCampusError] = useState<string | null>(null);
   const { isOnline, reportOfflineFailure } = useNetwork();
-  const universities = useUniversities();
+  const institutions = useInstitutions();
   const homePopular = useHomePopular();
   const homeListings = useListings({
     sort: "newest",
@@ -180,62 +187,20 @@ export default function RenterNewHomeScreen() {
     }));
   }, [homePopular.data?.areas]);
 
-  const uniTiles = useMemo(() => {
-    const live = homePopular.data?.universities ?? [];
-    if (live.length > 0) {
-      return live.slice(0, 10).map((u) => ({
-        key: u.id,
-        label: u.institutionShortName
-          ? u.isMain
-            ? u.institutionShortName
-            : `${u.institutionShortName} · ${u.name}`
-          : u.name,
-        shortName: u.institutionShortName ?? u.name,
-        institutionSlug: u.institutionSlug,
-        logoUrl: u.logoUrl,
-        campusId: u.id,
-        slug: u.slug,
-        kind: "uni" as const,
-      }));
-    }
-    const preferred = [
-      "aub",
-      "lau-beirut",
-      "lau-jbeil",
-      "usj-huvelin",
-      "ndu-louaize",
-      "usek-kaslik",
-      "bau-beirut",
-      "balamand",
-      "haigazian-kantari",
-      "liu-beirut",
-    ];
-    const bySlug = new Map(
-      (universities.data ?? []).map((u) => [u.slug, u] as const),
-    );
-    const picked = preferred
-      .map((slug) => bySlug.get(slug))
-      .filter((u): u is NonNullable<typeof u> => Boolean(u));
-    const fill = (universities.data ?? []).filter(
-      (u) => u.isMain && !picked.some((p) => p.id === u.id),
-    );
-    return [...picked, ...fill].slice(0, 10).map((u) => ({
-      key: u.id,
-      label: u.institutionShortName
-        ? u.isMain
-          ? u.institutionShortName
-          : `${u.institutionShortName} · ${u.name}`
-        : u.name,
-      shortName: u.institutionShortName ?? u.name,
-      institutionSlug: u.institutionSlug,
-      logoUrl: u.logoUrl,
-      campusId: u.id,
-      slug: u.slug,
-      kind: "uni" as const,
-    }));
-  }, [homePopular.data?.universities, universities.data]);
+  const uniTiles = useMemo(
+    () => buildHomeUniversityTiles(institutions.data ?? []),
+    [institutions.data],
+  );
+  const uniPages = useMemo(
+    () => paginateHomeUniversities(uniTiles, HOME_UNIVERSITY_PAGE_SIZE),
+    [uniTiles],
+  );
 
-  const discoverTiles = discoverTab === "areas" ? areaTiles : uniTiles;
+  useEffect(() => {
+    if (discoverTab !== "unis") return;
+    setUniPage(0);
+    uniScrollRef.current?.scrollTo({ x: 0, animated: false });
+  }, [discoverTab]);
 
   const railPills = useMemo(
     () => [
@@ -293,6 +258,23 @@ export default function RenterNewHomeScreen() {
     : handleBecomeAHost;
 
   const fitTileWidth = (width - 40 - 12) / 2; // two column with padding 20 and gap 12
+  const uniPageGap = 12;
+  const uniPagePeek = uniPages.length > 1 ? 20 : 0;
+  const uniPageWidth = Math.max(240, Math.floor(width - 40 - uniPagePeek));
+  const uniCardWidth = Math.floor((uniPageWidth - 12) / 2);
+  const uniCardHeight = Math.round(uniCardWidth * 0.96);
+  const uniPageStep = uniPageWidth + uniPageGap;
+  const uniRangeStart = uniTiles.length === 0 ? 0 : uniPage * HOME_UNIVERSITY_PAGE_SIZE + 1;
+  const uniRangeEnd = Math.min(uniTiles.length, (uniPage + 1) * HOME_UNIVERSITY_PAGE_SIZE);
+
+  const scrollToUniPage = (nextPage: number) => {
+    const clamped = Math.max(0, Math.min(uniPages.length - 1, nextPage));
+    setUniPage(clamped);
+    const totalW = uniPages.length * uniPageWidth + Math.max(0, uniPages.length - 1) * uniPageGap + 40;
+    const maxOffset = Math.max(0, totalW - width);
+    const targetX = clamped === uniPages.length - 1 ? maxOffset : clamped * uniPageStep;
+    uniScrollRef.current?.scrollTo({ x: targetX, animated: true });
+  };
 
   const webPhone = Platform.OS === "web" && width <= MOBILE_FOOTER_MAX_WIDTH;
 
@@ -454,36 +436,76 @@ export default function RenterNewHomeScreen() {
             </LText>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.pillsContainer}
-            style={styles.pillsOuterScroll}
-          >
-            {HOME_DISCOVER_TABS.map((tab) => {
-              const active = tab.id === discoverTab;
-              return (
-                <Pressable
-                  key={tab.id}
-                  onPress={() => setDiscoverTab(tab.id)}
-                  style={[styles.regionPill, active && styles.regionPillActive]}
-                >
-                  <Text
-                    style={[
-                      styles.regionPillText,
-                      active && styles.regionPillTextActive,
-                    ]}
+          <View style={uniPagerStyles.tabsHeaderRow}>
+            <View style={uniPagerStyles.tabsPillsGroup}>
+              {HOME_DISCOVER_TABS.map((tab) => {
+                const active = tab.id === discoverTab;
+                return (
+                  <Pressable
+                    key={tab.id}
+                    onPress={() => setDiscoverTab(tab.id)}
+                    style={[styles.regionPill, active && styles.regionPillActive]}
                   >
-                    {tab.label}
-                  </Text>
+                    <Text
+                      style={[
+                        styles.regionPillText,
+                        active && styles.regionPillTextActive,
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {discoverTab === "unis" && uniPages.length > 1 ? (
+              <View style={uniPagerStyles.headerPager}>
+                <Text style={uniPagerStyles.rangeText} testID="mobile-home-unis-range">
+                  {uniRangeStart}–{uniRangeEnd} of {uniTiles.length}
+                </Text>
+                <Pressable
+                  onPress={() => scrollToUniPage(uniPage - 1)}
+                  disabled={uniPage === 0}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous universities page"
+                  testID="mobile-home-unis-prev"
+                  style={[
+                    uniPagerStyles.navBtn,
+                    uniPage === 0 && uniPagerStyles.navBtnDisabled,
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={16}
+                    color={uniPage === 0 ? "#9CA3AF" : "#111928"}
+                  />
                 </Pressable>
-              );
-            })}
-          </ScrollView>
+                <Pressable
+                  onPress={() => scrollToUniPage(uniPage + 1)}
+                  disabled={uniPage >= uniPages.length - 1}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next universities page"
+                  testID="mobile-home-unis-next"
+                  style={[
+                    uniPagerStyles.navBtn,
+                    uniPage >= uniPages.length - 1 && uniPagerStyles.navBtnDisabled,
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-forward"
+                    size={16}
+                    color={uniPage >= uniPages.length - 1 ? "#9CA3AF" : "#111928"}
+                  />
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
 
-          <View style={styles.cityGrid}>
-            {discoverTiles.slice(0, 10).map((tile) =>
-              tile.kind === "area" ? (
+          {discoverTab === "areas" ? (
+            <View style={styles.cityGrid}>
+              {areaTiles.slice(0, 10).map((tile) => (
                 <Pressable
                   key={tile.key}
                   onPress={() => handleSearchQuick(tile.label, "area")}
@@ -503,42 +525,140 @@ export default function RenterNewHomeScreen() {
                   />
                   <Text style={styles.cityName}>{tile.label}</Text>
                 </Pressable>
-              ) : (
-                <Pressable
-                  key={tile.key}
-                  onPress={() =>
-                    pushSearch({
-                      campusId: tile.campusId,
-                      universitySlugs: [tile.slug],
-                    })
-                  }
-                  style={[
-                    styles.uniCityCard,
-                    { width: fitTileWidth, height: fitTileWidth * 1.15 },
-                  ]}
-                >
-                  <LinearGradient
-                    colors={["#EAF1FC", "#FFFFFF", "#F7F9FC"]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.uniCityFill}
+              ))}
+            </View>
+          ) : (
+            <View>
+              <ScrollView
+                ref={uniScrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                decelerationRate="fast"
+                snapToInterval={uniPageStep}
+                snapToAlignment="start"
+                scrollEventThrottle={16}
+                testID="mobile-home-unis-scroller"
+                onScroll={(event) => {
+                  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                  if (uniPageStep <= 0) return;
+                  const atEnd = contentOffset.x + layoutMeasurement.width >= contentSize.width - 10;
+                  const nextIdx = atEnd
+                    ? uniPages.length - 1
+                    : Math.max(0, Math.min(uniPages.length - 1, Math.round(contentOffset.x / uniPageStep)));
+                  setUniPage((prev) => (prev === nextIdx ? prev : nextIdx));
+                }}
+                style={[
+                  uniPagerStyles.scroller,
+                  Platform.OS === "web"
+                    ? ({
+                        scrollSnapType: "x mandatory",
+                        scrollBehavior: "smooth",
+                      } as object)
+                    : null,
+                ]}
+                contentContainerStyle={[
+                  uniPagerStyles.scrollerContent,
+                  { gap: uniPageGap },
+                ]}
+              >
+                {uniPages.map((pageTiles, pageIndex) => (
+                  <View
+                    key={`mobile-uni-page-${pageIndex}`}
+                    testID={`mobile-home-unis-page-${pageIndex}`}
+                    style={[
+                      uniPagerStyles.pageGrid,
+                      { width: uniPageWidth },
+                      Platform.OS === "web"
+                        ? ({
+                            scrollSnapAlign:
+                              pageIndex === uniPages.length - 1 ? "end" : "start",
+                            scrollSnapStop: "always",
+                          } as object)
+                        : null,
+                    ]}
                   >
-                    <View style={styles.uniLogoWell}>
-                      <InstitutionLogo
-                        shortName={tile.shortName}
-                        slug={tile.institutionSlug}
-                        logoUrl={tile.logoUrl}
-                        size={Math.round(fitTileWidth * 0.42)}
+                    {pageTiles.map((tile) => (
+                      <Pressable
+                        key={tile.key}
+                        onPress={() =>
+                          pushSearch({
+                            institutionSlug: tile.institutionSlug,
+                          })
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel={`${tile.label} — ${tile.name}`}
+                        style={[
+                          styles.uniCityCard,
+                          { width: uniCardWidth, height: uniCardHeight },
+                        ]}
+                      >
+                        <LinearGradient
+                          colors={["#EEF4FD", "#FFFFFF", "#F8FAFD"]}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={styles.uniCityFill}
+                        >
+                          <InstitutionLogo
+                            shortName={tile.shortName}
+                            slug={tile.institutionSlug}
+                            logoUrl={tile.logoUrl}
+                            size={Math.min(70, Math.round(fitTileWidth * 0.42))}
+                          />
+                          <Text style={styles.uniCityName} numberOfLines={1}>
+                            {tile.label}
+                          </Text>
+                        </LinearGradient>
+                      </Pressable>
+                    ))}
+                  </View>
+                ))}
+              </ScrollView>
+              {uniPages.length > 1 ? (
+                <View style={uniPagerStyles.footerRow}>
+                  <View style={uniPagerStyles.dotsRow}>
+                    {uniPages.map((_, idx) => {
+                      const active = idx === uniPage;
+                      return (
+                        <Pressable
+                          key={`mobile-dot-${idx}`}
+                          onPress={() => scrollToUniPage(idx)}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Universities page ${idx + 1} of ${uniPages.length}`}
+                          accessibilityState={{ selected: active }}
+                          testID={`mobile-home-unis-dot-${idx}`}
+                          style={uniPagerStyles.dotHit}
+                        >
+                          <View
+                            style={[
+                              uniPagerStyles.dot,
+                              active && uniPagerStyles.dotActive,
+                            ]}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {uniPage < uniPages.length - 1 ? (
+                    <Pressable
+                      onPress={() => scrollToUniPage(uniPage + 1)}
+                      hitSlop={6}
+                      style={uniPagerStyles.swipeHint}
+                    >
+                      <Text style={uniPagerStyles.swipeHintText}>
+                        Swipe for more
+                      </Text>
+                      <Ionicons
+                        name="arrow-forward"
+                        size={13}
+                        color={Studently.color.primary}
                       />
-                    </View>
-                    <Text style={styles.uniCityName} numberOfLines={2}>
-                      {tile.label}
-                    </Text>
-                  </LinearGradient>
-                </Pressable>
-              ),
-            )}
-          </View>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+          )}
         </View>
 
         {/* FEATURED LISTINGS RAIL */}
@@ -1254,25 +1374,15 @@ const styles = StyleSheet.create({
     flex: 1,
     width: "100%",
     height: "100%",
-    paddingVertical: 14,
-    paddingHorizontal: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 10,
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
-  },
-  uniLogoWell: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#D4E0F4",
-    alignItems: "center",
-    justifyContent: "center",
+    gap: 12,
   },
   uniCityName: {
     fontFamily: Studently.type.bodySemi,
-    fontSize: 13,
+    fontSize: 14,
     color: "#111928",
     fontWeight: "600",
     textAlign: "center",
@@ -1581,5 +1691,93 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#9CA3AF",
     marginTop: 8,
+  },
+});
+
+const uniPagerStyles = StyleSheet.create({
+  tabsHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  tabsPillsGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  headerPager: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  rangeText: {
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 12,
+    color: Studently.color.inkMuted,
+    fontVariant: ["tabular-nums"],
+  },
+  navBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Studently.color.border,
+    backgroundColor: Studently.color.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navBtnDisabled: {
+    opacity: 0.35,
+  },
+  scroller: {
+    marginHorizontal: -20,
+    marginTop: 4,
+  },
+  scrollerContent: {
+    paddingHorizontal: 20,
+    paddingVertical: 4,
+    flexDirection: "row",
+  },
+  pageGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+  },
+  footerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 10,
+  },
+  dotsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  dotHit: {
+    paddingVertical: 6,
+    paddingHorizontal: 3,
+  },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: "#D1D5DB",
+  },
+  dotActive: {
+    width: 20,
+    backgroundColor: Studently.color.primary,
+  },
+  swipeHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 4,
+  },
+  swipeHintText: {
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 12,
+    color: Studently.color.primary,
   },
 });

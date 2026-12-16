@@ -301,15 +301,18 @@ export function FindBrowse() {
   const showDistanceSplit =
     effectiveMode === "university" &&
     deferredSort === "distance" &&
-    activeCampus != null;
+    (activeCampus != null || selectedInst != null);
   const universityLabel = activeCampus
     ? campusFilterLabel(activeCampus)
-    : "";
+    : selectedInst
+      ? selectedInst.shortName
+      : "";
 
   const badgeMode: SearchMode =
     mode === "university" ||
     filters.universitySlugs.length > 0 ||
-    Boolean(filters.campusId)
+    Boolean(filters.campusId) ||
+    Boolean(filters.institutionSlug)
       ? "university"
       : "standard";
   const filterCount = browseFilterBadgeCount(filters, badgeMode);

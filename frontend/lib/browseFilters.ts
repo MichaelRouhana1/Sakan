@@ -30,13 +30,17 @@ export function toListFilters(
         : undefined,
     q: browse.q?.trim() ? browse.q.trim() : undefined,
     campusId: browse.campusId ?? undefined,
+    institutionSlug:
+      !browse.campusId && browse.universitySlugs.length === 0 && browse.institutionSlug
+        ? browse.institutionSlug
+        : undefined,
     radiusKm: browse.radiusKm ?? undefined,
   };
   const areas = browse.areas.length > 0 ? browse.areas : undefined;
   const governorates = browse.governorates.length > 0 ? browse.governorates : undefined;
   const districts = browse.districts.length > 0 ? browse.districts : undefined;
 
-  if (browse.campusId || browse.universitySlugs.length > 0) {
+  if (browse.campusId || browse.universitySlugs.length > 0 || browse.institutionSlug) {
     return {
       universitySlugs:
         browse.universitySlugs.length > 0

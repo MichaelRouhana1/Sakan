@@ -20,6 +20,7 @@ export type ListingListFilters = {
   districts?: string[];
   universitySlugs?: string[];
   campusId?: string;
+  institutionSlug?: string;
   q?: string;
   lat?: number;
   lng?: number;

@@ -99,6 +99,7 @@ export function useBrowseController() {
         filters.city !== prev.filters.city || filters.placeId !== prev.filters.placeId ||
         filters.locationId !== prev.filters.locationId ||
         filters.campusId !== prev.filters.campusId ||
+        filters.institutionSlug !== prev.filters.institutionSlug ||
         filters.universitySlugs.join() !==
           prev.filters.universitySlugs.join() ||
         filters.areas.join() !== prev.filters.areas.join() ||
@@ -117,7 +118,7 @@ export function useBrowseController() {
         prefs,
         sort: prev.sort === "match" && !prefs ? "newest" : prev.sort,
         mode:
-          filters.campusId || filters.universitySlugs.length
+          filters.campusId || filters.universitySlugs.length || filters.institutionSlug
             ? "university"
             : "standard",
       });
@@ -148,7 +149,7 @@ export function useBrowseController() {
         prefs: active ? prefs : null,
         sort: active ? "match" : "newest",
         mode:
-          filters.campusId || filters.universitySlugs.length
+          filters.campusId || filters.universitySlugs.length || filters.institutionSlug
             ? "university"
             : "standard",
       });

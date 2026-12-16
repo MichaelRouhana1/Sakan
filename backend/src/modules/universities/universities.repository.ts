@@ -176,6 +176,32 @@ export class UniversitiesRepository {
       .filter((row): row is InstitutionPublic => row != null);
   }
 
+  async listActiveCampusSlugsByInstitutionSlug(
+    institutionSlug: string,
+  ): Promise<string[]> {
+    const rows = await db
+      .select({
+        slug: universities.slug,
+        name: universities.name,
+        institutionSlug: institutions.slug,
+        institutionName: institutions.name,
+      })
+      .from(universities)
+      .innerJoin(institutions, eq(universities.institutionId, institutions.id))
+      .where(
+        and(
+          eq(institutions.slug, institutionSlug),
+          eq(institutions.active, true),
+          eq(universities.active, true),
+        ),
+      )
+      .orderBy(desc(universities.isMain), asc(universities.name));
+
+    return rows
+      .filter((row) => !isPublicLebaneseUniversity(row))
+      .map((row) => row.slug);
+  }
+
   async findBySlug(slug: string): Promise<UniversityPublic | null> {
     const [row] = await db
       .select(campusPublicColumns)

@@ -49,7 +49,12 @@ import { SearchAutocomplete } from "@/components/search/SearchAutocomplete";
 import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
 import { useHomePopular } from "@/features/listings/useHomePopular";
 import { useListings } from "@/features/listings/useListings";
-import { useUniversities } from "@/features/universities/useUniversities";
+import { useInstitutions } from "@/features/universities/useInstitutions";
+import {
+  buildHomeUniversityTiles,
+  HOME_UNIVERSITY_PAGE_SIZE,
+  paginateHomeUniversities,
+} from "@/features/universities/homeUniversities";
 import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
 import { ExploreRailSkeleton } from "@/components/network/SkeletonPulse";
 import { useNetwork } from "@/features/network/NetworkProvider";
@@ -150,6 +155,7 @@ function AreaCityCard({
 
 function UniCityCard({
   label,
+  name,
   shortName,
   institutionSlug,
   logoUrl,
@@ -158,6 +164,7 @@ function UniCityCard({
   fillCell = false,
 }: {
   label: string;
+  name?: string;
   shortName: string;
   institutionSlug?: string | null;
   logoUrl?: string | null;
@@ -167,34 +174,34 @@ function UniCityCard({
 }) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  const logoSize = Math.min(designSize(64), Math.round(size * 0.4));
+  const logoSize = Math.min(designSize(72), Math.round(size * 0.44));
   return (
     <Pressable
-      style={[
+      style={({ hovered, pressed }) => [
         styles.uniTile,
+        hovered && styles.uniTileHover,
+        pressed && styles.uniTilePressed,
         fillCell
           ? { width: "100%" as unknown as number, height: size }
           : { width: size, height: size },
       ]}
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={label}
+      accessibilityLabel={name ? `${label} — ${name}` : label}
     >
       <LinearGradient
-        colors={["#EAF1FC", "#FFFFFF", "#F7F9FC"]}
+        colors={["#EEF4FD", "#FFFFFF", "#F8FAFD"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.uniTileFill}
       >
-        <View style={styles.uniTileLogoWell}>
-          <InstitutionLogo
-            shortName={shortName}
-            slug={institutionSlug}
-            logoUrl={logoUrl}
-            size={logoSize}
-          />
-        </View>
-        <Text style={styles.uniTileLabel} numberOfLines={2}>
+        <InstitutionLogo
+          shortName={shortName}
+          slug={institutionSlug}
+          logoUrl={logoUrl}
+          size={logoSize}
+        />
+        <Text style={styles.uniTileLabel} numberOfLines={1}>
           {label}
         </Text>
       </LinearGradient>
@@ -556,6 +563,8 @@ function HomePageContent() {
   },[isDesktop,scale]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [discoverTab, setDiscoverTab] = useState<HomeDiscoverTabId>("areas");
+  const [uniPage, setUniPage] = useState(0);
+  const uniScrollRef = useRef<ScrollView>(null);
   const [railPill, setRailPill] = useState<string>("All areas");
   const [dirTab, setDirTab] = useState<"areas" | "unis">("areas");
   const [contentMeasure, setContentMeasure] = useState<{ viewport: number; width: number } | null>(null);
@@ -582,7 +591,7 @@ function HomePageContent() {
     }
     return images;
   },[areaDefaults.data]);
-  const universities = useUniversities();
+  const institutions = useInstitutions();
   const homeListings = useListings({
     sort: "newest",
     pageSize: HOME_LISTING_LIMIT,
@@ -629,61 +638,20 @@ function HomePageContent() {
     }));
   }, [homePopular.data?.areas,curatedAreaImages]);
 
-  const uniTiles = useMemo(() => {
-    const live = homePopular.data?.universities ?? [];
-    if (live.length > 0) {
-      return live.map((u) => ({
-        key: u.id,
-        label: u.institutionShortName
-          ? u.isMain
-            ? u.institutionShortName
-            : `${u.institutionShortName} · ${u.name}`
-          : u.name,
-        shortName: u.institutionShortName ?? u.name,
-        institutionSlug: u.institutionSlug,
-        logoUrl: u.logoUrl,
-        kind: "uni" as const,
-        campusId: u.id,
-        universitySlugs: [u.slug],
-      }));
-    }
-    // Empty DB fallback — main campuses of well-known institutions.
-    const preferred = [
-      "aub",
-      "lau-beirut",
-      "lau-jbeil",
-      "usj-huvelin",
-      "ndu-louaize",
-      "usek-kaslik",
-      "bau-beirut",
-      "balamand",
-      "haigazian-kantari",
-      "liu-beirut",
-    ];
-    const bySlug = new Map(
-      (universities.data ?? []).map((u) => [u.slug, u] as const),
-    );
-    const picked = preferred
-      .map((slug) => bySlug.get(slug))
-      .filter((u): u is NonNullable<typeof u> => Boolean(u));
-    const fill = (universities.data ?? []).filter(
-      (u) => u.isMain && !picked.some((p) => p.id === u.id),
-    );
-    return [...picked, ...fill].slice(0, 10).map((u) => ({
-      key: u.id,
-      label: u.institutionShortName
-        ? u.isMain
-          ? u.institutionShortName
-          : `${u.institutionShortName} · ${u.name}`
-        : u.name,
-      shortName: u.institutionShortName ?? u.name,
-      institutionSlug: u.institutionSlug,
-      logoUrl: u.logoUrl,
-      kind: "uni" as const,
-      campusId: u.id,
-      universitySlugs: [u.slug],
-    }));
-  }, [homePopular.data?.universities, universities.data]);
+  const uniTiles = useMemo(
+    () => buildHomeUniversityTiles(institutions.data ?? []),
+    [institutions.data],
+  );
+  const uniPages = useMemo(
+    () => paginateHomeUniversities(uniTiles, HOME_UNIVERSITY_PAGE_SIZE),
+    [uniTiles],
+  );
+
+  useEffect(() => {
+    if (discoverTab !== "unis") return;
+    setUniPage(0);
+    uniScrollRef.current?.scrollTo({ x: 0, animated: false });
+  }, [discoverTab]);
 
   const discoverTiles = discoverTab === "areas" ? areaTiles : uniTiles;
 
@@ -692,12 +660,32 @@ function HomePageContent() {
    * A short list used to be one column of full-width squares (two areas
    * became a 1240px photo stacked on the next photo).
    */
-  const cityCount = Math.max(discoverTiles.length, 1);
+  const cityCount = Math.max(areaTiles.length, 1);
   const cityRows = cityCount <= 3 ? 1 : 2;
   const cityCols = Math.ceil(cityCount / cityRows);
   const fittedTile = fitCityTileSize(innerW, cityCols, cityGap);
   const tileSize = Math.min(cityTileMax, fittedTile);
   const cityFill = fittedTile <= cityTileMax;
+
+  // Desktop Unis carousel: 5 columns x 2 rows per full page (10, 10, 10) with right-edge peek;
+  // partial last page (6) uses 3 columns x 2 rows at the exact same tile size, left-aligned.
+  const uniPageGap = cityGap;
+  const uniPeek = uniPages.length > 1 ? designSize(56) : 0;
+  const uniPageWidth = Math.max(designSize(480), Math.floor(innerW - uniPeek));
+  const uniColWidth = (uniPageWidth - cityGap * 4) / 5;
+  const uniTileSize = Math.min(
+    cityTileMax,
+    fitCityTileSize(uniPageWidth, 5, cityGap),
+  );
+  const uniPageStep = uniPageWidth + uniPageGap;
+  const uniRangeStart = uniTiles.length === 0 ? 0 : uniPage * HOME_UNIVERSITY_PAGE_SIZE + 1;
+  const uniRangeEnd = Math.min(uniTiles.length, (uniPage + 1) * HOME_UNIVERSITY_PAGE_SIZE);
+
+  const scrollToUniPage = (nextPage: number) => {
+    const clamped = Math.max(0, Math.min(uniPages.length - 1, nextPage));
+    setUniPage(clamped);
+    uniScrollRef.current?.scrollTo({ x: clamped * uniPageStep, animated: true });
+  };
 
   const railPills = ["All areas", ...(homePopular.data?.areas.length
     ? homePopular.data.areas.map(area => area.name)
@@ -792,34 +780,216 @@ function HomePageContent() {
             title="Popular across Lebanon"
             subtitle={`${CAMPUS_CATALOG.campuses} campuses at ${CAMPUS_CATALOG.universities} private universities, in ${CAMPUS_CATALOG.campusTowns} towns.`}
           />
-          <View style={styles.countryTabs}>
-            {HOME_DISCOVER_TABS.map((tab) => {
-              const active = tab.id === discoverTab;
-              return (
-                <Pressable
-                  key={tab.id}
-                  {...homeRevealProps("soft", 35, "discover-pills")}
-                  onPress={() => setDiscoverTab(tab.id)}
-                  style={[styles.countryTab, active && styles.countryTabActive]}
-                >
-                  <Text
-                    style={[
-                      styles.countryTabText,
-                      active && styles.countryTabTextActive,
-                    ]}
+          <View style={styles.discoverControlsRow}>
+            <View style={styles.countryTabs}>
+              {HOME_DISCOVER_TABS.map((tab) => {
+                const active = tab.id === discoverTab;
+                return (
+                  <Pressable
+                    key={tab.id}
+                    {...homeRevealProps("soft", 35, "discover-pills")}
+                    onPress={() => setDiscoverTab(tab.id)}
+                    style={[styles.countryTab, active && styles.countryTabActive]}
                   >
-                    {tab.label}
-                  </Text>
+                    <Text
+                      style={[
+                        styles.countryTabText,
+                        active && styles.countryTabTextActive,
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {discoverTab === "unis" && uniPages.length > 1 ? (
+              <View style={styles.uniPagerControls}>
+                <Text style={styles.uniPagerCount} testID="home-unis-range">
+                  {uniRangeStart}–{uniRangeEnd} of {uniTiles.length}
+                </Text>
+                <Pressable
+                  onPress={() => scrollToUniPage(uniPage - 1)}
+                  disabled={uniPage === 0}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous universities page"
+                  testID="home-unis-prev"
+                  style={({ hovered }) => [
+                    styles.uniPagerBtn,
+                    uniPage === 0 && styles.uniPagerBtnDisabled,
+                    hovered && uniPage > 0 && styles.uniPagerBtnHover,
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={designSize(18)}
+                    color={uniPage === 0 ? "#9CA3AF" : "#111928"}
+                  />
                 </Pressable>
-              );
-            })}
+                <Pressable
+                  onPress={() => scrollToUniPage(uniPage + 1)}
+                  disabled={uniPage >= uniPages.length - 1}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next universities page"
+                  testID="home-unis-next"
+                  style={({ hovered }) => [
+                    styles.uniPagerBtn,
+                    uniPage >= uniPages.length - 1 && styles.uniPagerBtnDisabled,
+                    hovered && uniPage < uniPages.length - 1 && styles.uniPagerBtnHover,
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-forward"
+                    size={designSize(18)}
+                    color={uniPage >= uniPages.length - 1 ? "#9CA3AF" : "#111928"}
+                  />
+                </Pressable>
+              </View>
+            ) : null}
           </View>
           {discoverTiles.length === 0 ? (
             <Text style={styles.discoverEmpty}>
               {discoverTab === "areas"
                 ? "No live area pins yet — check back soon."
-                : "No campuses with nearby listings yet — browse all housing instead."}
+                : "Loading universities…"}
             </Text>
+          ) : discoverTab === "unis" ? (
+            <View
+              style={styles.uniCarouselWrap}
+              onLayout={isDesktop ? (event) => {
+                const measuredWidth = event.nativeEvent.layout.width;
+                setContentMeasure(previous => previous?.viewport === width && previous.width === measuredWidth
+                  ? previous : { viewport: width, width: measuredWidth });
+              } : undefined}
+            >
+              <View style={styles.uniScrollerHost}>
+                <ScrollView
+                  ref={uniScrollRef}
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  decelerationRate="fast"
+                  snapToInterval={uniPageStep}
+                  snapToAlignment="start"
+                  scrollEventThrottle={16}
+                  testID="home-unis-scroller"
+                  onScroll={(event) => {
+                    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                    if (uniPageStep <= 0) return;
+                    const atEnd = contentOffset.x + layoutMeasurement.width >= contentSize.width - 10;
+                    const nextIdx = atEnd
+                      ? uniPages.length - 1
+                      : Math.max(0, Math.min(uniPages.length - 1, Math.round(contentOffset.x / uniPageStep)));
+                    setUniPage((prev) => (prev === nextIdx ? prev : nextIdx));
+                  }}
+                  style={
+                    IS_WEB
+                      ? ({
+                          scrollSnapType: "x mandatory",
+                        } as object)
+                      : undefined
+                  }
+                  contentContainerStyle={[
+                    styles.uniPagesTrack,
+                    { gap: uniPageGap },
+                  ]}
+                >
+                  {uniPages.map((pageTiles, pageIndex) => {
+                    const isLastPage = pageIndex === uniPages.length - 1;
+                    const isPartialLastPage =
+                      isLastPage && pageTiles.length < HOME_UNIVERSITY_PAGE_SIZE;
+                    const pageCols = isPartialLastPage
+                      ? Math.max(1, Math.ceil(pageTiles.length / 2))
+                      : 5;
+                    const pageTrackWidth = isLastPage
+                      ? Math.max(uniPageWidth, innerW)
+                      : uniPageWidth;
+                    return (
+                    <View
+                      key={`uni-page-${pageIndex}`}
+                      testID={`home-unis-page-${pageIndex}`}
+                      style={[
+                        styles.uniPageGrid,
+                        IS_WEB
+                          ? ({
+                              display: "grid",
+                              gridTemplateColumns: isPartialLastPage
+                                ? `repeat(${pageCols}, ${uniColWidth}px)`
+                                : "repeat(5, minmax(0, 1fr))",
+                              gridTemplateRows: `repeat(2, ${uniTileSize}px)`,
+                              gridAutoFlow: "row",
+                              justifyContent: "start",
+                              gap: cityGap,
+                              width: pageTrackWidth,
+                              flexShrink: 0,
+                              scrollSnapAlign: "start",
+                            } as object)
+                          : {
+                              flexDirection: "row",
+                              flexWrap: "wrap",
+                              gap: cityGap,
+                              width: pageTrackWidth,
+                            },
+                      ]}
+                    >
+                      {pageTiles.map((tile) => (
+                        <UniCityCard
+                          key={tile.key}
+                          label={tile.label}
+                          name={tile.name}
+                          shortName={tile.shortName}
+                          institutionSlug={tile.institutionSlug}
+                          logoUrl={tile.logoUrl}
+                          size={uniTileSize}
+                          fillCell={IS_WEB}
+                          onPress={() =>
+                            goBrowse({
+                              institutionSlug: tile.institutionSlug,
+                            })
+                          }
+                        />
+                      ))}
+                    </View>
+                    );
+                  })}
+                </ScrollView>
+                {uniPage < uniPages.length - 1 ? (
+                  <LinearGradient
+                    colors={["rgba(255,255,255,0)", "rgba(255,255,255,0.92)"]}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                    pointerEvents="none"
+                    style={[styles.uniRightFade, { width: designSize(52) }]}
+                  />
+                ) : null}
+              </View>
+              {uniPages.length > 1 ? (
+                <View style={styles.uniPagerFooter}>
+                  <View style={styles.uniPagerDots}>
+                    {uniPages.map((_, idx) => {
+                      const active = idx === uniPage;
+                      return (
+                        <Pressable
+                          key={`dot-${idx}`}
+                          onPress={() => scrollToUniPage(idx)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Universities page ${idx + 1} of ${uniPages.length}`}
+                          accessibilityState={{ selected: active }}
+                          testID={`home-unis-dot-${idx}`}
+                          style={styles.uniPagerDotHit}
+                        >
+                          <View
+                            style={[
+                              styles.uniPagerDot,
+                              active && styles.uniPagerDotActive,
+                            ]}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+            </View>
           ) : IS_WEB ? (
             <View
               style={styles.citiesWrap}
@@ -849,34 +1019,16 @@ function HomePageContent() {
                   } as object,
                 ]}
               >
-                {discoverTiles.map((tile) =>
-                  tile.kind === "area" ? (
-                    <AreaCityCard
-                      key={tile.key}
-                      name={tile.label}
-                      image={tile.image}
-                      size={tileSize}
-                      fillCell
-                      onPress={() => goBrowse({ areas: tile.areas })}
-                    />
-                  ) : (
-                    <UniCityCard
-                      key={tile.key}
-                      label={tile.label}
-                      shortName={tile.shortName}
-                      institutionSlug={tile.institutionSlug}
-                      logoUrl={tile.logoUrl}
-                      size={tileSize}
-                      fillCell
-                      onPress={() =>
-                        goBrowse({
-                          campusId: tile.campusId,
-                          universitySlugs: tile.universitySlugs,
-                        })
-                      }
-                    />
-                  ),
-                )}
+                {areaTiles.map((tile) => (
+                  <AreaCityCard
+                    key={tile.key}
+                    name={tile.label}
+                    image={tile.image}
+                    size={tileSize}
+                    fillCell
+                    onPress={() => goBrowse({ areas: tile.areas })}
+                  />
+                ))}
               </View>
             </View>
           ) : (
@@ -885,32 +1037,15 @@ function HomePageContent() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={[styles.tileRail, { gap: cityGap }]}
             >
-              {discoverTiles.map((tile) =>
-                tile.kind === "area" ? (
-                  <AreaCityCard
-                    key={tile.key}
-                    name={tile.label}
-                    image={tile.image}
-                    size={tileSize}
-                    onPress={() => goBrowse({ areas: tile.areas })}
-                  />
-                ) : (
-                  <UniCityCard
-                    key={tile.key}
-                    label={tile.label}
-                    shortName={tile.shortName}
-                    institutionSlug={tile.institutionSlug}
-                    logoUrl={tile.logoUrl}
-                    size={tileSize}
-                    onPress={() =>
-                      goBrowse({
-                        campusId: tile.campusId,
-                        universitySlugs: tile.universitySlugs,
-                      })
-                    }
-                  />
-                ),
-              )}
+              {areaTiles.map((tile) => (
+                <AreaCityCard
+                  key={tile.key}
+                  name={tile.label}
+                  image={tile.image}
+                  size={tileSize}
+                  onPress={() => goBrowse({ areas: tile.areas })}
+                />
+              ))}
             </ScrollView>
           )}
         </View>
@@ -1519,7 +1654,92 @@ const baseStyles = StyleSheet.create({
     color: "#4b5563",
   },
 
+  discoverControlsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 12,
+  },
   countryTabs: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  uniPagerControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  uniPagerCount: {
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 13,
+    color: "#4B5563",
+    fontVariant: ["tabular-nums"],
+    marginRight: 4,
+  },
+  uniPagerBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Studently.color.border,
+    backgroundColor: Studently.color.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    ...(IS_WEB ? ({ cursor: "pointer" } as object) : null),
+  },
+  uniPagerBtnHover: {
+    borderColor: Studently.color.primary,
+    backgroundColor: Studently.color.primaryMist,
+  },
+  uniPagerBtnDisabled: {
+    opacity: 0.4,
+    ...(IS_WEB ? ({ cursor: "default" } as object) : null),
+  },
+  uniCarouselWrap: {
+    marginTop: 4,
+    width: "100%",
+  },
+  uniScrollerHost: {
+    position: "relative",
+    width: "100%",
+  },
+  uniPagesTrack: {
+    paddingTop: 8,
+    paddingBottom: 6,
+    flexDirection: "row",
+  },
+  uniPageGrid: {},
+  uniRightFade: {
+    position: "absolute",
+    top: 8,
+    bottom: 6,
+    right: 0,
+  },
+  uniPagerFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-start",
+    marginTop: 12,
+    gap: 18,
+  },
+  uniPagerDots: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  uniPagerDotHit: {
+    paddingVertical: 8,
+    paddingHorizontal: 3,
+    ...(IS_WEB ? ({ cursor: "pointer" } as object) : null),
+  },
+  uniPagerDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#D1D5DB",
+  },
+  uniPagerDotActive: {
+    width: 24,
+    backgroundColor: Studently.color.primary,
+  },
   countryTab: {
     borderRadius: 999,
     borderWidth: 1,
@@ -1555,7 +1775,9 @@ const baseStyles = StyleSheet.create({
     backgroundColor: Studently.color.surface,
     ...(IS_WEB
       ? ({
+          cursor: "pointer",
           boxShadow: "0 2px 8px rgba(18, 24, 38, 0.05)",
+          transition: "border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease",
         } as object)
       : {
           shadowColor: "#121826",
@@ -1564,37 +1786,33 @@ const baseStyles = StyleSheet.create({
           shadowOffset: { width: 0, height: 3 },
         }),
   },
+  uniTileHover: {
+    borderColor: "#B7C6DC",
+    ...(IS_WEB
+      ? ({
+          boxShadow: "0 6px 18px rgba(18, 24, 38, 0.09)",
+          transform: "translateY(-1px)",
+        } as object)
+      : null),
+  },
+  uniTilePressed: {
+    opacity: 0.94,
+  },
   uniTileFill: {
     flex: 1,
     width: "100%" as unknown as number,
     height: "100%" as unknown as number,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
+    paddingVertical: 18,
+    paddingHorizontal: 14,
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
-  },
-  uniTileLogoWell: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#D4E0F4",
-    alignItems: "center",
-    justifyContent: "center",
-    pointerEvents: "none",
-    ...(IS_WEB
-      ? ({
-          boxShadow: "0 4px 14px rgba(47, 111, 237, 0.1)",
-        } as object)
-      : null),
+    gap: 12,
   },
   uniTileLabel: {
     fontFamily: Studently.type.bodySemi,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "600",
-    lineHeight: 18,
+    lineHeight: 20,
     color: "#111928",
     textAlign: "center",
     paddingHorizontal: 4,

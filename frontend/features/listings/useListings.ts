@@ -100,6 +100,9 @@ export function useListings(
       if (filters.campusId) {
         params.campusId = filters.campusId;
       }
+      if (filters.institutionSlug) {
+        params.institutionSlug = filters.institutionSlug;
+      }
       if (filters.q && filters.q.trim().length > 0) {
         params.q = filters.q.trim();
       }
@@ -107,7 +110,7 @@ export function useListings(
         params.lat = String(filters.lat);
         params.lng = String(filters.lng);
         params.radiusKm = String(filters.radiusKm ?? 2);
-      } else if (filters.radiusKm != null && (filters.campusId || filters.universitySlugs?.length)) {
+      } else if (filters.radiusKm != null && (filters.campusId || filters.institutionSlug || filters.universitySlugs?.length)) {
         params.radiusKm = String(filters.radiusKm);
       }
       if (filters.sort) params.sort = filters.sort;

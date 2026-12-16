@@ -1,47 +1,47 @@
 import type { ImageSourcePropType } from "react-native";
 
-/** Seals that already fill a square — draw edge-to-edge in the avatar. */
+/** True circular seals — rendered with contain + 6% inset inside the circular frame. */
 const CIRCULAR_SEAL_SLUGS = new Set([
-  "aku",
   "aub",
-  "auce",
   "aul",
   "aust",
   "aut",
   "azm",
-  "bau",
-  "city-university",
   "global",
   "haigazian",
-  "iub",
   "iul",
   "jinan",
-  "lau",
-  "lgu",
   "liu",
   "maaref",
   "makassed",
-  "ndu",
   "phoenicia",
-  "ua",
-  "uls",
-  "usal",
-  "usek",
-  "usj",
   "uob",
+  "usal",
+  "usj",
   "ut",
 ]);
 
-/** Wordmarks still waiting on a true circular seal. */
+/** Non-circular marks, shields, diamonds, and wordmarks — rendered with contain + 16% corner-safe inset. */
 export const NON_CIRCULAR_LOGO_SLUGS = [
+  "aku",
   "aou",
+  "auce",
+  "bau",
   "biu",
+  "city-university",
   "hfu",
+  "iub",
+  "lau",
   "lcu",
+  "lgu",
   "meu",
   "mubs",
+  "ndu",
   "rhu",
+  "ua",
   "ulf",
+  "uls",
+  "usek",
 ] as const;
 
 export function isCircularInstitutionSeal(slug?: string | null): boolean {
@@ -50,7 +50,7 @@ export function isCircularInstitutionSeal(slug?: string | null): boolean {
 
 /** Local marks keyed by institution slug. */
 export const INSTITUTION_LOGO_SOURCES: Record<string, ImageSourcePropType> = {
-  aku: require("../assets/institutions/aku.png"),
+  aku: require("../assets/institutions/aku.jpg"),
   aou: require("../assets/institutions/aou.png"),
   aub: require("../assets/institutions/aub.png"),
   auce: require("../assets/institutions/auce.png"),
@@ -66,10 +66,10 @@ export const INSTITUTION_LOGO_SOURCES: Record<string, ImageSourcePropType> = {
   hfu: require("../assets/institutions/hfu.jpg"),
   iub: require("../assets/institutions/iub.png"),
   iul: require("../assets/institutions/iul.png"),
-  jinan: require("../assets/institutions/jinan.jpg"),
+  jinan: require("../assets/institutions/jinan.png"),
   lau: require("../assets/institutions/lau.png"),
-  lcu: require("../assets/institutions/lcu.jpg"),
-  lgu: require("../assets/institutions/lgu.png"),
+  lcu: require("../assets/institutions/lcu.png"),
+  lgu: require("../assets/institutions/lgu.jpg"),
   liu: require("../assets/institutions/liu.jpg"),
   maaref: require("../assets/institutions/maaref.jpg"),
   makassed: require("../assets/institutions/makassed.jpg"),
@@ -83,7 +83,7 @@ export const INSTITUTION_LOGO_SOURCES: Record<string, ImageSourcePropType> = {
   uls: require("../assets/institutions/uls.png"),
   uob: require("../assets/institutions/uob.png"),
   usal: require("../assets/institutions/usal.jpg"),
-  usek: require("../assets/institutions/usek.png"),
+  usek: require("../assets/institutions/usek.jpg"),
   usj: require("../assets/institutions/usj.jpg"),
   ut: require("../assets/institutions/ut.jpg"),
 };

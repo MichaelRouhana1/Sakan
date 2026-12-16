@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { LText } from "@/components/lister/Typography";
+import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
 import { Studently } from "@/constants/theme";
 import {
@@ -47,6 +48,7 @@ const InstitutionRow = memo(function InstitutionRow({
   onPressInstitution: (inst: Institution) => void;
   onPressCampus: (inst: Institution, slug: string | null) => void;
 }) {
+  const { size: designSize } = useDesktopDesign();
   const multi = inst.campuses.length > 1;
   return (
     <View style={styles.rowWrap}>
@@ -61,6 +63,7 @@ const InstitutionRow = memo(function InstitutionRow({
           shortName={inst.shortName}
           website={inst.website}
           logoUrl={inst.logoUrl}
+          size={designSize(32)}
         />
         <View style={styles.rowText}>
           <LText

@@ -143,7 +143,11 @@ export function browseFilterBadgeCount(
     value.districts.length +
     value.governorates.length +
       (value.city ? 1 : 0) + (value.placeId ? 1 : 0) + (value.locationId ? 1 : 0) +
-    value.universitySlugs.length +
+    (value.universitySlugs.length > 0
+      ? value.universitySlugs.length
+      : value.institutionSlug
+        ? 1
+        : 0) +
     (value.q?.trim() ? 1 : 0) +
     value.electricity.length +
     value.water.length +

@@ -54,33 +54,56 @@ export function InstitutionLogo({
   }, [candidates]);
 
   const uri = idx < candidates.length ? candidates[idx] : null;
-  const radius = size / 2;
-  const fillCircle = isCircularInstitutionSeal(slug);
-  const inner = fillCircle ? size : Math.round(size * 0.72);
+  const borderWidth = 1;
+  const innerSize = Math.max(0, size - borderWidth * 2);
+  const circular = Boolean(local && isCircularInstitutionSeal(slug));
+  const padding = circular
+    ? Math.max(2, Math.round(innerSize * 0.06))
+    : Math.ceil(innerSize * 0.16);
   const frameStyle = [
     styles.frame,
-    { width: size, height: size, borderRadius: radius },
+    {
+      width: size,
+      height: size,
+      borderRadius: Math.ceil(size / 2),
+      borderWidth,
+    },
     fallbackStyle,
   ];
 
   if (local) {
     return (
-      <View style={frameStyle}>
-        <Image
-          source={local}
-          style={[{ width: inner, height: inner }, imageStyle]}
-          resizeMode={fillCircle ? "cover" : "contain"}
-        />
+      <View style={[frameStyle, { padding }]}>
+        {circular ? (
+          <View
+            style={[
+              styles.sealMask,
+              { borderRadius: Math.ceil(innerSize / 2) },
+            ]}
+          >
+            <Image
+              source={local}
+              style={[{ width: "100%", height: "100%" }, imageStyle]}
+              resizeMode="contain"
+            />
+          </View>
+        ) : (
+          <Image
+            source={local}
+            style={[{ width: "100%", height: "100%" }, imageStyle]}
+            resizeMode="contain"
+          />
+        )}
       </View>
     );
   }
 
   if (uri) {
     return (
-      <View style={frameStyle}>
+      <View style={[frameStyle, { padding }]}>
         <Image
           source={{ uri }}
-          style={[{ width: inner, height: inner }, imageStyle]}
+          style={[{ width: "100%", height: "100%" }, imageStyle]}
           resizeMode="contain"
           onError={() => setIdx((i) => i + 1)}
         />
@@ -104,6 +127,11 @@ const baseStyles = StyleSheet.create({
     borderColor: Studently.color.border,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
+  },
+  sealMask: {
+    width: "100%",
+    height: "100%",
     overflow: "hidden",
   },
   fallbackText: {

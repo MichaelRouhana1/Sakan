@@ -429,6 +429,8 @@ export const listListingsQuerySchema = z
     universitySlug: z.string().optional(),
     /** Campus UUID — preferred over universitySlugs when both set. */
     campusId: z.string().optional(),
+    /** Institution slug — browses all active campuses of that university. */
+    institutionSlug: z.string().trim().max(80).optional(),
     city: z.string().trim().max(100).optional(),
     placeId: z.preprocess(value => value === '' ? undefined : value, z.string().uuid().optional()),
     /** Street or neighbourhood id from search suggestions; `kind` must match its prefix. */
@@ -658,6 +660,19 @@ export const listListingsQuerySchema = z
       radiusKm = n;
     }
 
+    let institutionSlug: string | undefined;
+    if (raw.institutionSlug) {
+      const slug = raw.institutionSlug.trim().toLowerCase();
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "institutionSlug must be a valid university slug",
+        });
+        return z.NEVER;
+      }
+      institutionSlug = slug;
+    }
+
     let nearLocation: { id: string; kind: "street" | "hood" } | undefined;
     if (raw.locationId || raw.kind) {
       const id = raw.locationId?.trim() ?? "";
@@ -668,7 +683,7 @@ export const listListingsQuerySchema = z
         });
         return z.NEVER;
       }
-      if (lat != null || campusId || universitySlugs.length > 0) {
+      if (lat != null || campusId || institutionSlug || universitySlugs.length > 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: "locationId cannot be combined with lat/lng or campus filters",
@@ -687,6 +702,7 @@ export const listListingsQuerySchema = z
       nearLocation,
       universitySlugs,
       campusId,
+      institutionSlug,
       q,
       lat,
       lng,

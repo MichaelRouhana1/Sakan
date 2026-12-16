@@ -17,6 +17,7 @@ export function nonPriceFiltersKey(filters: ListingListFilters): string {
       ? [...filters.universitySlugs].sort()
       : [],
     campusId: filters.campusId ?? null,
+    institutionSlug: filters.institutionSlug ?? null,
     q: filters.q?.trim() || null,
     lat: filters.lat ?? null,
     lng: filters.lng ?? null,

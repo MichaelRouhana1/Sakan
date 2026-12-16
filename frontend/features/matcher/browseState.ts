@@ -25,6 +25,7 @@ export const BROWSE_URL_KEYS = [
   "locationId",
   "kind",
   "campusId",
+  "institutionSlug",
   "areas",
   "governorates",
   "districts",
@@ -66,6 +67,10 @@ export function parseBrowseState(params: BrowseParams): BrowseState {
     placeId: one(params.placeId)?.trim() || null,
     ...parseNearLocation(one(params.locationId), one(params.kind)),
     campusId: one(params.campusId) || null,
+    institutionSlug: (() => {
+      const s = one(params.institutionSlug)?.trim().toLowerCase() ?? "";
+      return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s) ? s : null;
+    })(),
     areas: csv(params.areas).slice(0, 15),
     governorates: csv(params.governorates).filter((v) => /^gov:[a-z0-9-]+$/.test(v)).slice(0, 8),
     districts: csv(params.districts).filter((v) => /^dist:[a-z0-9-]+$/.test(v)).slice(0, 26),
@@ -117,7 +122,10 @@ export function parseBrowseState(params: BrowseParams): BrowseState {
     filters: f,
     prefs,
     sort: sort === "match" && !prefs ? "newest" : sort,
-    mode: f.campusId || f.universitySlugs.length ? "university" : "standard",
+    mode:
+      f.campusId || f.universitySlugs.length || f.institutionSlug
+        ? "university"
+        : "standard",
   };
 }
 export function serializeBrowseState(
@@ -138,7 +146,7 @@ export function serializeBrowseState(
     "genderRestrictions",
   ] as const)
     out[key] = f[key].length ? f[key].join(",") : undefined;
-  for (const key of ["q", "city", "placeId", "campusId", "locationId"] as const) out[key] = f[key] || undefined;
+  for (const key of ["q", "city", "placeId", "campusId", "institutionSlug", "locationId"] as const) out[key] = f[key] || undefined;
   out.kind = f.locationId ? f.locationKind ?? undefined : undefined;
   for (const key of ["minRentUsd", "maxRentUsd", "radiusKm"] as const)
     out[key] = f[key] != null ? String(f[key]) : undefined;

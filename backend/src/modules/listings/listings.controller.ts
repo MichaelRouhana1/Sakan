@@ -71,6 +71,7 @@ export class ListingsController {
         universitySlugs: queryString(req.query.universitySlugs),
         universitySlug: queryString(req.query.universitySlug),
         campusId: queryString(req.query.campusId),
+        institutionSlug: queryString(req.query.institutionSlug),
         city: queryString(req.query.city),
         placeId: queryString(req.query.placeId),
         locationId: queryString(req.query.locationId),
