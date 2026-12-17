@@ -1,6 +1,7 @@
 import { chargeUnit } from './listing-charges.service.js';
 import { lockInventory, changeUnitInventory, settlePlaceInventory } from './inventory.service.js';
 import { promotionLock, stopListingPromotions } from '../promotions/promotions.service.js';
+import { enqueueSavedAvailabilityEvent } from '../notifications/student-notification-events.repository.js';
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import {
@@ -107,6 +108,27 @@ export class ListingExpiryRepository {
               inArray(listings.status, ["active", "archived"]),
             ),
           );
+        if (input.decision === "archive") {
+          await enqueueSavedAvailabilityEvent({
+            listingId,
+            before: {
+              status: String(listing.status),
+              availability: String(inventory.availability),
+              hidden: Boolean(inventory.hidden),
+              unitType: String(inventory.unit_type),
+              bedsAvailable: inventory.beds_available == null ? null : Number(inventory.beds_available),
+            },
+            after: {
+              status: "archived",
+              availability: String(inventory.availability),
+              hidden: Boolean(inventory.hidden),
+              unitType: String(inventory.unit_type),
+              bedsAvailable: inventory.beds_available == null ? null : Number(inventory.beds_available),
+            },
+            listingTitle: String(inventory.title ?? ""),
+            posterId: ownerId,
+          }, tx);
+        }
       }
     });
   }
@@ -222,6 +244,28 @@ export class ListingExpiryRepository {
       if (!updated) throw new ConflictError("Listing changed while it was being renewed");
 
       await settlePlaceInventory(tx,String(inventory.place_id));
+      if (listing.status === "archived") {
+        await enqueueSavedAvailabilityEvent({
+          listingId,
+          before: {
+            status: "archived",
+            availability: String(inventory.availability),
+            hidden: Boolean(inventory.hidden),
+            unitType: String(inventory.unit_type),
+            bedsAvailable: inventory.beds_available == null ? null : Number(inventory.beds_available),
+          },
+          after: {
+            status: "active",
+            availability: String(inventory.availability),
+            hidden: Boolean(inventory.hidden),
+            unitType: String(inventory.unit_type),
+            bedsAvailable: inventory.beds_available == null ? null : Number(inventory.beds_available),
+          },
+          listingTitle: String(inventory.title ?? ""),
+          posterId: ownerId,
+          now,
+        }, tx);
+      }
       return { ...updated, alreadyRenewed: false };
     });
   }

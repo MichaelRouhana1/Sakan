@@ -44,6 +44,9 @@ export const notificationPreferencesSchema = z
   .object({
     expiryPushEnabled: z.boolean().optional(),
     expiryEmailEnabled: z.boolean().optional(),
+    savedPriceDropPushEnabled: z.boolean().optional(),
+    savedAvailabilityPushEnabled: z.boolean().optional(),
+    campusDigestPushEnabled: z.boolean().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, "No preferences supplied");

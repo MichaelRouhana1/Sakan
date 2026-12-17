@@ -22,6 +22,10 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { campusHousingRadiusMeters } from "../campus/campus.repository.js";
+import {
+  enqueueSavedAvailabilityEvent,
+  enqueueSavedDeletedEvent,
+} from "../notifications/student-notification-events.repository.js";
 import { db } from "../../db/index.js";
 import { storedUploadPath } from "../../lib/stored-upload-path.js";
 import { listingPhotos, listings } from "../../db/schema/index.js";
@@ -1425,28 +1429,123 @@ export class ListingsRepository {
   async archiveById(id: string, posterId: string) {
     return db.transaction(async tx => {
       await promotionLock(tx);
+      const [before] = await tx
+        .select({
+          id: listings.id,
+          status: listings.status,
+          availability: listings.availability,
+          hidden: listings.hidden,
+          unitType: listings.unitType,
+          bedsAvailable: listings.bedsAvailable,
+          title: listings.title,
+          posterId: listings.posterId,
+        })
+        .from(listings)
+        .where(and(eq(listings.id, id), eq(listings.posterId, posterId), eq(listings.status, 'active')))
+        .for('update');
+      if (!before) return null;
       const [row] = await tx.update(listings).set({status:'archived',updatedAt:new Date()}).where(and(eq(listings.id,id),eq(listings.posterId,posterId),eq(listings.status,'active'))).returning({id:listings.id});
-      if(row) await stopListingPromotions(tx,id,'listing_archived');
+      if (row) {
+        await stopListingPromotions(tx,id,'listing_archived');
+        await enqueueSavedAvailabilityEvent({
+          listingId: id,
+          before: {
+            status: String(before.status),
+            availability: String(before.availability),
+            hidden: before.hidden,
+            unitType: String(before.unitType),
+            bedsAvailable: before.bedsAvailable,
+          },
+          after: {
+            status: 'archived',
+            availability: String(before.availability),
+            hidden: before.hidden,
+            unitType: String(before.unitType),
+            bedsAvailable: before.bedsAvailable,
+          },
+          listingTitle: before.title,
+          posterId: before.posterId,
+        }, tx);
+      }
       return row ?? null;
     });
   }
   async deleteByOwner(id: string, posterId: string) {
     return db.transaction(async tx => {
       await promotionLock(tx);
-      const [row] = await tx.select({id:listings.id}).from(listings).where(and(eq(listings.id,id),eq(listings.posterId,posterId),eq(listings.status,'active'))).for('update');
+      const [row] = await tx
+        .select({
+          id: listings.id,
+          status: listings.status,
+          availability: listings.availability,
+          hidden: listings.hidden,
+          unitType: listings.unitType,
+          bedsAvailable: listings.bedsAvailable,
+          title: listings.title,
+          posterId: listings.posterId,
+        })
+        .from(listings)
+        .where(and(eq(listings.id,id),eq(listings.posterId,posterId),eq(listings.status,'active')))
+        .for('update');
       if(!row) return null;
       const occupied = await tx.execute(sql`SELECT id FROM listings WHERE id=${id}::uuid AND (unit_occupied(listings) OR inventory_needs_confirmation)`);
       if (occupied.length) throw new ValidationError('Confirm vacancy before deleting this unit, or archive it to keep its inventory');
       await stopListingPromotions(tx,id,'listing_deleted');
+      await enqueueSavedDeletedEvent({
+        listingId: id,
+        before: {
+          status: String(row.status),
+          availability: String(row.availability),
+          hidden: row.hidden,
+          unitType: String(row.unitType),
+          bedsAvailable: row.bedsAvailable,
+        },
+        listingTitle: row.title,
+        posterId: row.posterId,
+      }, tx);
       await tx.delete(listings).where(eq(listings.id,id));
-      return row;
+      return { id: row.id };
     });
   }
   async archiveExpired() {
     return db.transaction(async tx => {
       await promotionLock(tx);
-      const rows = await tx.update(listings).set({status:'archived',updatedAt:new Date()}).where(and(eq(listings.status,'active'),sql`${listings.expiresAt} <= now()`)).returning({id:listings.id,expiresAt:listings.expiresAt});
-      for(const row of rows) await stopListingPromotions(tx,row.id,'listing_expired',row.expiresAt ?? new Date());
+      const rows = await tx
+        .update(listings)
+        .set({status:'archived',updatedAt:new Date()})
+        .where(and(eq(listings.status,'active'),sql`${listings.expiresAt} <= now()`))
+        .returning({
+          id: listings.id,
+          expiresAt: listings.expiresAt,
+          availability: listings.availability,
+          hidden: listings.hidden,
+          unitType: listings.unitType,
+          bedsAvailable: listings.bedsAvailable,
+          title: listings.title,
+          posterId: listings.posterId,
+        });
+      for (const row of rows) {
+        await stopListingPromotions(tx,row.id,'listing_expired',row.expiresAt ?? new Date());
+        await enqueueSavedAvailabilityEvent({
+          listingId: row.id,
+          before: {
+            status: 'active',
+            availability: String(row.availability),
+            hidden: row.hidden,
+            unitType: String(row.unitType),
+            bedsAvailable: row.bedsAvailable,
+          },
+          after: {
+            status: 'archived',
+            availability: String(row.availability),
+            hidden: row.hidden,
+            unitType: String(row.unitType),
+            bedsAvailable: row.bedsAvailable,
+          },
+          listingTitle: row.title,
+          posterId: row.posterId,
+        }, tx);
+      }
       return rows;
     });
   }
@@ -1461,6 +1560,25 @@ export class ListingsRepository {
       if(next==='active' && existing.status!=='archived') return null;
       const [row]=await tx.update(listings).set({status:next,updatedAt:new Date()}).where(eq(listings.id,id)).returning({id:listings.id,status:listings.status});
       if(next!=='active') await stopListingPromotions(tx,id,`listing_${next}`);
+      await enqueueSavedAvailabilityEvent({
+        listingId: id,
+        before: {
+          status: String(existing.status),
+          availability: String(existing.availability),
+          hidden: Boolean(existing.hidden),
+          unitType: String(existing.unit_type),
+          bedsAvailable: existing.beds_available == null ? null : Number(existing.beds_available),
+        },
+        after: {
+          status: next,
+          availability: String(existing.availability),
+          hidden: Boolean(existing.hidden),
+          unitType: String(existing.unit_type),
+          bedsAvailable: existing.beds_available == null ? null : Number(existing.beds_available),
+        },
+        listingTitle: String(existing.title ?? ""),
+        posterId: String(existing.poster_id),
+      }, tx);
       return row ?? null;
     });
   }
@@ -1474,8 +1592,40 @@ export class ListingsRepository {
   async adminRemoveActiveByPoster(posterId:string) {
     return db.transaction(async tx => {
       await promotionLock(tx);
-      const rows=await tx.update(listings).set({status:'removed',updatedAt:new Date()}).where(and(eq(listings.posterId,posterId),eq(listings.status,'active'))).returning({id:listings.id});
-      for(const row of rows) await stopListingPromotions(tx,row.id,'account_removed');
+      const rows=await tx
+        .update(listings)
+        .set({status:'removed',updatedAt:new Date()})
+        .where(and(eq(listings.posterId,posterId),eq(listings.status,'active')))
+        .returning({
+          id: listings.id,
+          availability: listings.availability,
+          hidden: listings.hidden,
+          unitType: listings.unitType,
+          bedsAvailable: listings.bedsAvailable,
+          title: listings.title,
+        });
+      for (const row of rows) {
+        await stopListingPromotions(tx,row.id,'account_removed');
+        await enqueueSavedAvailabilityEvent({
+          listingId: row.id,
+          before: {
+            status: 'active',
+            availability: String(row.availability),
+            hidden: row.hidden,
+            unitType: String(row.unitType),
+            bedsAvailable: row.bedsAvailable,
+          },
+          after: {
+            status: 'removed',
+            availability: String(row.availability),
+            hidden: row.hidden,
+            unitType: String(row.unitType),
+            bedsAvailable: row.bedsAvailable,
+          },
+          listingTitle: row.title,
+          posterId,
+        }, tx);
+      }
       return rows;
     });
   }

@@ -15,6 +15,7 @@ import { BuildingPhotoHint } from './BuildingPhotoHint';
 import { ConnectionErrorState } from '@/components/network/ConnectionErrorState';
 import { MaintenanceReadOnlyNotice } from '@/components/network/MaintenanceNotice';
 import { FormScreenSkeleton } from '@/components/network/SkeletonPulse';
+import { LandlordPostPublishPushCard } from '@/components/notifications/LandlordPostPublishPushCard';
 import { DraftRestoreBanner } from '@/components/forms/DraftRestoreBanner';
 import { useConnectionLoadState } from '@/features/network/useConnectionLoadState';
 import { useServiceStatus } from '@/features/network/ServiceStatusProvider';
@@ -430,7 +431,7 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
               />
             )
           ) : null}
-          {screen === 'success' ? <><View style={s.success}><Ionicons name="checkmark-circle-outline" size={designSize(44)} color={Studently.color.primary} /><Text style={s.sectionTitle}>{record.result?.listingIds.length} {state.units.length === 1 ? 'unit' : 'units'} published</Text><Text style={s.body}>{record.result?.total} {record.result?.total === 1 ? 'credit' : 'credits'} used</Text></View>{rows()}{state.units.length === 1 && record.result ? <Link label="Promote your listing" onPress={() => router.push({ pathname: '/hosting/listing/[id]/promote', params: { id: record.result!.listingIds[0], published: '1' } })} /> : null}</> : null}
+          {screen === 'success' ? <><View style={s.success}><Ionicons name="checkmark-circle-outline" size={designSize(44)} color={Studently.color.primary} /><Text style={s.sectionTitle}>{record.result?.listingIds.length} {state.units.length === 1 ? 'unit' : 'units'} published</Text><Text style={s.body}>{record.result?.total} {record.result?.total === 1 ? 'credit' : 'credits'} used</Text></View>{rows()}<LandlordPostPublishPushCard />{state.units.length === 1 && record.result ? <Link label="Promote your listing" onPress={() => router.push({ pathname: '/hosting/listing/[id]/promote', params: { id: record.result!.listingIds[0], published: '1' } })} /> : null}</> : null}
           {flow.publishError ? <View style={s.errors} accessibilityRole="alert"><Text style={s.errorText}>{flow.publishError}</Text></View> : null}
           {state.pendingAttempt && !flow.publishing && screen !== 'success' ? <Text style={s.helper}>Publishing hasn’t been confirmed yet. Retry safely to check before making changes.</Text> : null}
           {showValidation && errors.length ? <View style={s.errors} accessibilityRole="alert"><Text style={s.sectionLabel}>Check these details to continue</Text>{[...new Set(errors)].map(e => <Text key={e} style={s.errorText}>• {validationMessage(e)}</Text>)}{screen === 'review' ? state.units.filter(u => !unitComplete(state, u)).map((u,i) => <Link key={u.id} label={`Complete ${u.data.title || `unit ${i + 1}`}`} onPress={() => send({ type: 'editUnit', id: u.id })} />) : null}</View> : null}

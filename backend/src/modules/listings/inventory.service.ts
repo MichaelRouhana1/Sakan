@@ -5,6 +5,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../lib/errors.
 import { promotionLock, recheckListingPromotions } from '../promotions/promotions.service.js';
 import type { PromotionWalletTransaction as Tx } from '../credits/promotion-wallet.js';
 import { writeAudit, type AuditActor } from '../admin/admin.audit.js';
+import { enqueueSavedAvailabilityEvent } from '../notifications/student-notification-events.repository.js';
 
 export const inventorySchema = z.object({
  expectedVersion: z.number().int().nonnegative(),
@@ -66,13 +67,38 @@ export async function changeUnitInventory(tx: Tx, listingId: string, input: Inve
    if (availability === 'rented' && input.availability === undefined) availability = 'available';
   }
  }
- await tx.execute(sql`UPDATE listings SET hidden=${input.hidden ?? unit.hidden},
+ const nextHidden = Boolean(input.hidden ?? unit.hidden);
+ await tx.execute(sql`UPDATE listings SET hidden=${nextHidden},
   gender_rule=${input.genderRestriction === undefined ? unit.gender_rule : input.genderRestriction === 'girls_only' ? 'female_only' : input.genderRestriction === 'boys_only' ? 'male_only' : 'any'}::unit_gender_rule,
   availability=${availability}::listing_availability,beds_total=${total},beds_available=${available},
   inventory_needs_confirmation=${unit.unit_type === 'shared_bed' && available === null},updated_at=now()
   WHERE id=${listingId}::uuid`);
  await settlePlaceInventory(tx, String(unit.place_id));
- return readInventory(tx, listingId);
+ const afterInventory = await readInventory(tx, listingId);
+ await enqueueSavedAvailabilityEvent(
+  {
+   listingId,
+   before: {
+    status: String(unit.status),
+    availability: String(unit.availability),
+    hidden: Boolean(unit.hidden),
+    unitType: String(unit.unit_type),
+    bedsAvailable: unit.beds_available == null ? null : Number(unit.beds_available),
+   },
+   after: {
+    status: String(afterInventory.status),
+    availability: String(afterInventory.availability),
+    hidden: Boolean(afterInventory.hidden),
+    hiddenReason: afterInventory.hiddenReason == null ? null : String(afterInventory.hiddenReason),
+    unitType: String(afterInventory.unitType),
+    bedsAvailable: afterInventory.bedsAvailable == null ? null : Number(afterInventory.bedsAvailable),
+   },
+   listingTitle: String(afterInventory.title ?? ""),
+   posterId: String(unit.poster_id),
+  },
+  tx,
+ );
+ return afterInventory;
 }
 
 export async function readInventory(tx: Tx, listingId: string, ownerId?: string) {

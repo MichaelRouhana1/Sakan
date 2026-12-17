@@ -1,3 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const googleServicesFile =
+  process.env.GOOGLE_SERVICES_JSON ||
+  (fs.existsSync(path.join(__dirname, "google-services.json"))
+    ? "./google-services.json"
+    : undefined);
+
 /**
  * Expo app config. Reads Google Maps API key from env for Android builds.
  * Set EXPO_PUBLIC_GOOGLE_MAPS_API_KEY in local .env and as an EAS env/secret
@@ -26,6 +35,7 @@ export default {
     },
     android: {
       package: "com.studently.app",
+      ...(googleServicesFile ? { googleServicesFile } : {}),
       // Listing photos are served over LAN http:// during local/dev.
       usesCleartextTraffic: true,
       adaptiveIcon: {
@@ -61,7 +71,13 @@ export default {
       "expo-secure-store",
       "expo-status-bar",
       "expo-web-browser",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          icon: "./assets/images/notification-icon.png",
+          color: "#EA3F4A",
+        },
+      ],
       "@react-native-community/datetimepicker",
       [
         "expo-image-picker",

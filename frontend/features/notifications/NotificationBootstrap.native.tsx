@@ -1,12 +1,16 @@
-import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
-import { useEffect, useRef } from "react";
-import { Platform } from "react-native";
+import { useRootNavigationState, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { useNetwork } from "@/features/network/NetworkProvider";
-import { api } from "@/lib/api";
 import { isTransportError } from "@/lib/networkError";
+import {
+  ensureAndroidNotificationChannels,
+  ensureNotificationCategories,
+  syncPushTokenIfGranted,
+} from "./notificationPermissions";
+import { safeNotificationPath } from "./notificationRoutes";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -17,130 +21,98 @@ Notifications.setNotificationHandler({
   }),
 });
 
-function safeOutcomePath(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  return /^\/hosting\/listing\/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/outcome$/i.test(value)
-    ? value
-    : null;
-}
-
 export function NotificationBootstrap() {
   const router = useRouter();
-  const { isSignedIn, user } = useAuthSession();
+  const rootNavigationState = useRootNavigationState();
+  const navReady = Boolean(rootNavigationState?.key);
+  const { isSignedIn, isLoading: authLoading, user } = useAuthSession();
   const { isOnline, subscribeReconnect } = useNetwork();
   const lastResponseId = useRef<string | null>(null);
+  const pendingRouteRef = useRef<string | null>(null);
   const pendingPushSyncRef = useRef(false);
+  const navReadyRef = useRef(navReady);
+  const authLoadingRef = useRef(authLoading);
 
+  navReadyRef.current = navReady;
+  authLoadingRef.current = authLoading;
+
+  // Ensure Android 13+ channels & action categories exist on startup,
+  // before any permission dialog or incoming push arrives.
   useEffect(() => {
-    if (!isOnline) {
-      if (isSignedIn && user?.role === "poster") {
-        pendingPushSyncRef.current = true;
-      }
-      return;
-    }
+    void ensureAndroidNotificationChannels().catch(() => {});
+    void ensureNotificationCategories().catch(() => {});
+  }, []);
 
-    if (isSignedIn && user?.role === "poster" && user.expiryPushEnabled === false) {
-      void api
-        .delete("/api/users/me/push-tokens", { data: { all: true } })
-        .then(() => {
-          pendingPushSyncRef.current = false;
-        })
-        .catch((error) => {
-          if (isTransportError(error)) {
-            pendingPushSyncRef.current = true;
-            return;
-          }
-          console.warn("Push token removal failed", error);
-        });
+  const runSilentSync = useCallback(async () => {
+    if (!isSignedIn || !user?.id) return;
+    if (!isOnline) {
+      pendingPushSyncRef.current = true;
       return;
     }
-    if (
-      !isSignedIn ||
-      user?.role !== "poster" ||
-      user.expiryPushEnabled === false
-    ) {
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      await Notifications.setNotificationCategoryAsync('listing-availability', [
-        { identifier: 'still_available', buttonTitle: 'Yes, still available', options: { opensAppToForeground: true } },
-        { identifier: 'rented', buttonTitle: 'Rented', options: { opensAppToForeground: true } },
-      ]);
-      if (!Constants.isDevice) return;
-      const current = await Notifications.getPermissionsAsync();
-      const permission =
-        current.status === "granted"
-          ? current
-          : await Notifications.requestPermissionsAsync();
-      if (permission.status !== "granted") {
-        if (!cancelled) {
-          await api.delete("/api/users/me/push-tokens", { data: { all: true } });
-          pendingPushSyncRef.current = false;
-        }
-        return;
-      }
-      if (cancelled) return;
-      if (Platform.OS === "android") {
-        await Notifications.setNotificationChannelAsync("listing-expiry", {
-          name: "Listing expiry reminders",
-          importance: Notifications.AndroidImportance.DEFAULT,
-        });
-      }
-      const projectId =
-        Constants.expoConfig?.extra?.eas?.projectId ??
-        Constants.easConfig?.projectId;
-      if (!projectId) return;
-      const token = (
-        await Notifications.getExpoPushTokenAsync({ projectId })
-      ).data;
-      if (cancelled) return;
-      await api.post("/api/users/me/push-tokens", {
-        token,
-        platform: Platform.OS,
-      });
+    try {
+      await syncPushTokenIfGranted();
       pendingPushSyncRef.current = false;
-    })().catch((error) => {
+    } catch (error) {
       if (isTransportError(error)) {
         pendingPushSyncRef.current = true;
         return;
       }
-      console.warn("Push registration failed", error);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isOnline, isSignedIn, user?.role, user?.expiryPushEnabled]);
+      console.warn("Silent push token sync failed", error);
+    }
+  }, [isOnline, isSignedIn, user?.id]);
 
+  // Silently sync push token for ANY signed-in user ONLY when OS permission is already granted.
+  // NEVER calls requestPermissionsAsync() on launch or sign-in.
+  useEffect(() => {
+    void runSilentSync();
+  }, [runSilentSync]);
+
+  // Retry deferred token sync once back online.
   useEffect(() => {
     return subscribeReconnect(() => {
       if (!pendingPushSyncRef.current) return;
-      if (isSignedIn && user?.role === "poster" && user.expiryPushEnabled === false) {
-        void api
-          .delete("/api/users/me/push-tokens", { data: { all: true } })
-          .then(() => {
-            pendingPushSyncRef.current = false;
-          })
-          .catch(() => {});
+      void runSilentSync();
+    });
+  }, [subscribeReconnect, runSilentSync]);
+
+  // Re-sync when returning to the foreground (e.g. after toggling permission in OS Settings).
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        void runSilentSync();
       }
     });
-  }, [subscribeReconnect, isSignedIn, user?.role, user?.expiryPushEnabled]);
+    return () => subscription.remove();
+  }, [runSilentSync]);
+
+  // Flush any cold-start notification deep link once navigation and auth bootstrap finish.
+  useEffect(() => {
+    if (!navReady || authLoading) return;
+    const pending = pendingRouteRef.current;
+    if (!pending) return;
+    pendingRouteRef.current = null;
+    router.push(pending as never);
+  }, [navReady, authLoading, router]);
 
   useEffect(() => {
     function open(response: Notifications.NotificationResponse | null) {
       if (!response) return;
       const id = response.notification.request.identifier;
       if (lastResponseId.current === id) return;
-      const path = safeOutcomePath(
-        response.notification.request.content.data?.path,
-      );
-      if (!path) return;
+      const data = response.notification.request.content.data as
+        | Record<string, unknown>
+        | undefined;
+      const target = safeNotificationPath(data?.path, {
+        actionIdentifier: response.actionIdentifier,
+        cycleExpiresAt: data?.cycleExpiresAt,
+      });
+      if (!target) return;
       lastResponseId.current = id;
-      const choice = response.actionIdentifier;
-      const cycle = response.notification.request.content.data?.cycleExpiresAt;
-      const suffix = ['still_available','rented'].includes(choice) && typeof cycle === 'string'
-        ? `?choice=${choice}&cycle=${encodeURIComponent(cycle)}` : '';
-      router.push(`${path}${suffix}` as never);
+      if (navReadyRef.current && !authLoadingRef.current) {
+        router.push(target as never);
+      } else {
+        pendingRouteRef.current = target;
+      }
     }
 
     void Notifications.getLastNotificationResponseAsync()

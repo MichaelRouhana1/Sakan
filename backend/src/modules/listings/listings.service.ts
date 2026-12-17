@@ -36,6 +36,7 @@ import {
   snapshotFromWrite,
 } from "./listing-update-snapshot.js";
 import { recordActivity } from '../listing-activity/listing-activity.service.js';
+import { enqueueSavedPriceDropEvent } from '../notifications/student-notification-events.repository.js';
 import { db } from '../../db/index.js';
 import { SearchResolver, type ResolvedSearchQuery } from '../search/search-resolver.js';
 import { locationCatalogService } from '../search/location-catalog.service.js';
@@ -592,7 +593,21 @@ export class ListingsService {
       },
     });
 
-    return listingsRepository.findById(listingId);
+    const updated = await listingsRepository.findById(listingId);
+    const oldRentUsd = Number(listing.monthlyRentUsd ?? 0);
+    const newRentUsd = Number(updated?.monthlyRentUsd ?? input.monthlyRentUsd ?? 0);
+    if (updated && newRentUsd < oldRentUsd) {
+      await enqueueSavedPriceDropEvent({
+        listingId,
+        oldRentUsd,
+        newRentUsd,
+        listingTitle: String(updated.title ?? ""),
+        listingArea: String(updated.area ?? ""),
+        posterId,
+        now,
+      });
+    }
+    return updated;
   }
 
   async setAvailability(

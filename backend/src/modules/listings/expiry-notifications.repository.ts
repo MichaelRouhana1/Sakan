@@ -1,4 +1,5 @@
 import { promotionLock, stopListingPromotions } from '../promotions/promotions.service.js';
+import { enqueueSavedAvailabilityEvent } from '../notifications/student-notification-events.repository.js';
 import {
   and,
   eq,
@@ -158,7 +159,21 @@ export class ExpiryNotificationsRepository {
         )
         .limit(1);
       if (final) return false;
-      const current=await tx.select({expiresAt:listings.expiresAt,status:listings.status}).from(listings).where(eq(listings.id,candidate.listingId)).for("update").limit(1);
+      const current=await tx
+        .select({
+          expiresAt: listings.expiresAt,
+          status: listings.status,
+          availability: listings.availability,
+          hidden: listings.hidden,
+          unitType: listings.unitType,
+          bedsAvailable: listings.bedsAvailable,
+          title: listings.title,
+          posterId: listings.posterId,
+        })
+        .from(listings)
+        .where(eq(listings.id,candidate.listingId))
+        .for("update")
+        .limit(1);
       if(!current[0] || current[0].status!=="active" || current[0].expiresAt?.getTime()!==candidate.cycleExpiresAt.getTime()) return false;
       await stopListingPromotions(tx,candidate.listingId,"listing_expired",candidate.cycleExpiresAt);
 
@@ -172,6 +187,25 @@ export class ExpiryNotificationsRepository {
             eq(listings.status, "active"),
           ),
         );
+      await enqueueSavedAvailabilityEvent({
+        listingId: candidate.listingId,
+        before: {
+          status: "active",
+          availability: String(current[0].availability),
+          hidden: current[0].hidden,
+          unitType: String(current[0].unitType),
+          bedsAvailable: current[0].bedsAvailable,
+        },
+        after: {
+          status: "archived",
+          availability: String(current[0].availability),
+          hidden: current[0].hidden,
+          unitType: String(current[0].unitType),
+          bedsAvailable: current[0].bedsAvailable,
+        },
+        listingTitle: current[0].title,
+        posterId: current[0].posterId,
+      }, tx);
       const [event] = await tx
         .insert(listingLifecycleEvents)
         .values({

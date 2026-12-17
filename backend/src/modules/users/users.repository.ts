@@ -181,6 +181,10 @@ export class UsersRepository {
       if (accountStatus !== 'active') {
         const owned = await tx.execute(sql`SELECT id FROM listings WHERE poster_id=${id}::uuid`);
         for (const listing of owned) await stopListingPromotions(tx, String(listing.id), 'account_restricted');
+        await tx
+          .update(userPushTokens)
+          .set({ active: false, updatedAt: new Date() })
+          .where(eq(userPushTokens.userId, id));
       }
       return row ?? null;
     });
@@ -191,6 +195,9 @@ export class UsersRepository {
     patch: {
       expiryPushEnabled?: boolean;
       expiryEmailEnabled?: boolean;
+      savedPriceDropPushEnabled?: boolean;
+      savedAvailabilityPushEnabled?: boolean;
+      campusDigestPushEnabled?: boolean;
     },
   ) {
     const [row] = await db
@@ -200,6 +207,9 @@ export class UsersRepository {
       .returning({
         expiryPushEnabled: users.expiryPushEnabled,
         expiryEmailEnabled: users.expiryEmailEnabled,
+        savedPriceDropPushEnabled: users.savedPriceDropPushEnabled,
+        savedAvailabilityPushEnabled: users.savedAvailabilityPushEnabled,
+        campusDigestPushEnabled: users.campusDigestPushEnabled,
       });
     return row ?? null;
   }

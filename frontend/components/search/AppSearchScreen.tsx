@@ -319,6 +319,7 @@ export default function RenterSearchScreen() {
     : activeInst
       ? activeInst.shortName
       : "University";
+  const uniPillActive = activeUni != null || activeInst != null;
 
   useEffect(() => {
     const city = browseFilters.city?.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
@@ -569,15 +570,15 @@ export default function RenterSearchScreen() {
           {/* University */}
           <Pressable
             onPress={openUni}
-            style={[styles.filterPill, activeUniSlug != null && styles.filterPillActive]}
+            style={[styles.filterPill, uniPillActive && styles.filterPillActive]}
           >
             <Ionicons
               name="school-outline"
               size={15}
-              color={activeUniSlug != null ? "#ffffff" : Studently.color.inkMuted}
+              color={uniPillActive ? "#ffffff" : Studently.color.inkMuted}
             />
             <Text
-              style={[styles.filterPillLabel, activeUniSlug != null && styles.filterPillLabelActive]}
+              style={[styles.filterPillLabel, uniPillActive && styles.filterPillLabelActive]}
               numberOfLines={1}
             >
               {uniPillLabel}
@@ -1053,13 +1054,16 @@ export default function RenterSearchScreen() {
           <View style={styles.sheetOptions}>
             <UniversityCampusFilter
               hideHeading
-              selectedCampusSlug={activeUniSlug}
-              selectedInstitutionSlug={browseFilters.institutionSlug}
+              selectedCampusSlug={activeUni?.slug ?? activeUniSlug}
+              selectedInstitutionSlug={
+                browseFilters.institutionSlug ?? activeUni?.institutionSlug ?? null
+              }
               onSelectInstitutionSlug={(slug) => {
                 setBrowseFilters((prev) => ({
                   ...prev,
                   institutionSlug: slug,
                   universitySlugs: [],
+                  campusId: null,
                 }));
                 setMode("university");
               }}
@@ -1068,6 +1072,7 @@ export default function RenterSearchScreen() {
                   ...prev,
                   universitySlugs: [],
                   institutionSlug: null,
+                  campusId: null,
                 }));
                 setMode("university");
                 setUniOpen(false);
@@ -1079,6 +1084,7 @@ export default function RenterSearchScreen() {
                     setBrowseFilters((prev) => ({
                       ...prev,
                       universitySlugs: [slug],
+                      campusId: null,
                     }));
                     setMode("university");
                     if (browse.sort !== "match") setSort("distance");
@@ -1088,6 +1094,7 @@ export default function RenterSearchScreen() {
                     setBrowseFilters((prev) => ({
                       ...prev,
                       universitySlugs: [],
+                      campusId: null,
                     }));
                   });
                 }

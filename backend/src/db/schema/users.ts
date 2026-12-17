@@ -37,6 +37,18 @@ export const users = pgTable("users", {
     .default(0),
   expiryPushEnabled: boolean("expiry_push_enabled").notNull().default(true),
   expiryEmailEnabled: boolean("expiry_email_enabled").notNull().default(true),
+  savedPriceDropPushEnabled: boolean("saved_price_drop_push_enabled")
+    .notNull()
+    .default(true),
+  savedAvailabilityPushEnabled: boolean("saved_availability_push_enabled")
+    .notNull()
+    .default(true),
+  campusDigestPushEnabled: boolean("campus_digest_push_enabled")
+    .notNull()
+    .default(true),
+  campusDigestLastSentAt: timestamp("campus_digest_last_sent_at", {
+    withTimezone: true,
+  }),
   /** Legacy phone-OTP field; unused. Drop when safe (see TODO.md). */
   phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true }),
   gender: userGenderEnum("gender"),

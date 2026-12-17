@@ -35,6 +35,9 @@ export type User = {
   accountStatus: UserAccountStatus;
   expiryPushEnabled?: boolean;
   expiryEmailEnabled?: boolean;
+  savedPriceDropPushEnabled?: boolean;
+  savedAvailabilityPushEnabled?: boolean;
+  campusDigestPushEnabled?: boolean;
   phoneVerifiedAt?: string | null; // legacy unused field; auth is Clerk
   gender: UserGender | null;
   createdAt: string;

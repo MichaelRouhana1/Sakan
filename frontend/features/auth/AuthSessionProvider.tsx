@@ -24,6 +24,7 @@ import { useNetwork } from "@/features/network/NetworkProvider";
 import { classifyRequestError, isTransportError } from "@/lib/networkError";
 import { queryClient } from "@/lib/queryClient";
 import { clearAllFormDraftsOnLogout } from "@/lib/formDraftStorage";
+import { deactivateCurrentDevicePushToken } from "@/features/notifications/notificationPermissions";
 import {
   clearSession,
   consumePendingAuthProvider,
@@ -175,6 +176,10 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
       });
       return;
     }
+    // Deactivate ONLY this device's push token before revoking the Clerk session.
+    await deactivateCurrentDevicePushToken({ timeoutMs: 2500 }).catch(
+      () => false,
+    );
     try {
       if (clerkRef.current?.signOut) {
         await clerkRef.current.signOut();

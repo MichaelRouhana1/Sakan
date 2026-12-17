@@ -19,6 +19,7 @@ import { InstitutionCampusPicker } from "@/components/auth/InstitutionCampusPick
 import { StudentlyAuthModal } from "@/components/auth/StudentlyAuthModal";
 import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
 import { ProfileSkeleton } from "@/components/network/SkeletonPulse";
+import { NotificationSettingsSheet } from "@/components/notifications/NotificationSettingsSheet";
 import { PersonalInfoModal } from "@/components/profile/PersonalInfoModal";
 import { ProfileModePill, type ProfileMode } from "@/components/profile/ProfileModePill";
 import {
@@ -32,6 +33,7 @@ import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { useNetwork } from "@/features/network/NetworkProvider";
 import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
+import { requestSoftAskPrompt } from "@/features/notifications/notificationPromptStore";
 import { useSavedListings } from "@/features/saved/useSavedListings";
 import { api } from "@/lib/api";
 import { classifyRequestError } from "@/lib/networkError";
@@ -99,6 +101,7 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [personalInfoOpen, setPersonalInfoOpen] = useState(false);
   const [campusOpen, setCampusOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [savingCampusId, setSavingCampusId] = useState<string | null>(null);
   const [campusError, setCampusError] = useState<string | null>(null);
@@ -356,6 +359,16 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
                   router.navigate("/(renter)/(tabs)/saved" as never);
                 })
               }
+            />
+            <ProfileRow
+              icon="notifications-outline"
+              label="Notifications"
+              subtitle={
+                mode === "host"
+                  ? "Expiry reminders & saved room alerts"
+                  : "Saved rooms & campus updates"
+              }
+              onPress={() => requireAuth(() => setNotificationsOpen(true))}
               last
             />
           </View>
@@ -439,6 +452,11 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
       <PersonalInfoModal
         visible={personalInfoOpen}
         onClose={() => setPersonalInfoOpen(false)}
+      />
+
+      <NotificationSettingsSheet
+        visible={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
       />
 
       {/* MY CAMPUS SHEET */}
@@ -583,6 +601,17 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
                         Haptics.NotificationFeedbackType.Success,
                       ).catch(() => {});
                       setCampusOpen(false);
+                      if (Platform.OS !== "web" && user?.id) {
+                        const uid = user.id;
+                        const campusLabel = campus.displayName || campus.name;
+                        setTimeout(() => {
+                          requestSoftAskPrompt({
+                            trigger: "campus_selected",
+                            userId: uid,
+                            campusName: campusLabel,
+                          });
+                        }, 450);
+                      }
                     } catch (err) {
                       if (classifyRequestError(err, isOnline) === "offline") {
                         setCampusError("You’re offline. Connect to change your campus.");

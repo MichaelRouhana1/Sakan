@@ -110,6 +110,9 @@ export class UsersService {
     return {
       expiryPushEnabled: user.expiryPushEnabled,
       expiryEmailEnabled: user.expiryEmailEnabled,
+      savedPriceDropPushEnabled: user.savedPriceDropPushEnabled,
+      savedAvailabilityPushEnabled: user.savedAvailabilityPushEnabled,
+      campusDigestPushEnabled: user.campusDigestPushEnabled,
     };
   }
 

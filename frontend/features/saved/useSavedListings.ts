@@ -7,7 +7,9 @@ import {
 import axios from "axios";
 import * as Haptics from "expo-haptics";
 import { useEffect } from "react";
+import { Platform } from "react-native";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
+import { requestSoftAskPrompt } from "@/features/notifications/notificationPromptStore";
 import { api } from "@/lib/api";
 import { shouldRetryQuery } from "@/lib/queryClient";
 import {
@@ -131,7 +133,7 @@ export function useIsSaved(id: string) {
 
 export function useToggleSaved() {
   const queryClient = useQueryClient();
-  const { isSignedIn, isLoading: authLoading } = useAuthSession();
+  const { isSignedIn, isLoading: authLoading, user } = useAuthSession();
 
   const mutation = useMutation<boolean, unknown, ToggleVars, { seq: number }>({
     mutationFn: async ({ listing, wantSaved }) => {
@@ -159,6 +161,19 @@ export function useToggleSaved() {
           : Haptics.ImpactFeedbackStyle.Light,
       ).catch(() => undefined);
       return { seq };
+    },
+    onSuccess: (saved, vars) => {
+      if (Platform.OS !== "web" && saved && vars.wantSaved && user?.id) {
+        const uid = user.id;
+        const listingTitle = vars.listing.title;
+        setTimeout(() => {
+          requestSoftAskPrompt({
+            trigger: "saved_listing",
+            userId: uid,
+            listingTitle,
+          });
+        }, 650);
+      }
     },
     onError: (error, vars) => {
       if (vars.wantSaved) {

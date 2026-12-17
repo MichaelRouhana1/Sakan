@@ -26,6 +26,7 @@ import {
 } from "@/lib/clerkEnabled";
 import { queryClient } from "@/lib/queryClient";
 import { NotificationBootstrap } from "@/features/notifications/NotificationBootstrap";
+import { NotificationSoftAskSheet } from "@/components/notifications/NotificationSoftAskSheet";
 import { SaveAuthPrompt } from "@/features/saved/saveAuthPrompt";
 import { SavedListingToast } from "@/features/saved/SavedListingToast";
 import { InitialLoadingScreen } from "@/components/common/InitialLoadingScreen";
@@ -160,6 +161,7 @@ function RootLayoutNav() {
               <GlobalConnectionToast />
               <GlobalMaintenanceNotice />
               <SavedListingToast />
+              <NotificationSoftAskSheet />
             </GestureHandlerRootView>
           </SearchRecentsProvider>
         </ServiceStatusProvider>

@@ -3,6 +3,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Switch, Text, View } from "react-native";
 import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
 import { ListRowsSkeleton } from "@/components/network/SkeletonPulse";
+import {
+  HostPushStatusBanner,
+  useHostNativePushPermission,
+} from "@/components/notifications/HostPushStatusBanner";
 import { Studently } from "@/constants/theme";
 import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import {
@@ -16,6 +20,7 @@ export function HostNotificationPreferences({ compact = false }: { compact?: boo
   
   const query = useNotificationPreferences();
   const update = useUpdateNotificationPreferences();
+  const nativePush = useHostNativePushPermission();
   const connection = useConnectionLoadState({
     isLoading: query.isLoading,
     isError: query.isError,
@@ -45,29 +50,37 @@ export function HostNotificationPreferences({ compact = false }: { compact?: boo
   }
   if (!query.data) return null;
   return (
-    <View style={[styles.card, compact && styles.cardCompact]}>
-      <View style={styles.heading}>
-        <View style={styles.icon}>
-          <Ionicons name="notifications-outline" size={designSize(18)} color={Studently.color.primary} />
+    <View>
+      <HostPushStatusBanner permissionState={nativePush.state} />
+      <View style={[styles.card, compact && styles.cardCompact]}>
+        <View style={styles.heading}>
+          <View style={styles.icon}>
+            <Ionicons name="notifications-outline" size={designSize(18)} color={Studently.color.primary} />
+          </View>
+          <View style={styles.copy}>
+            <Text style={styles.title}>Expiry reminders</Text>
+            <Text style={styles.body}>Choose how Studently reminds you before a listing closes.</Text>
+          </View>
         </View>
-        <View style={styles.copy}>
-          <Text style={styles.title}>Expiry reminders</Text>
-          <Text style={styles.body}>Choose how Studently reminds you before a listing closes.</Text>
+        <View style={styles.controls}>
+          <PreferenceSwitch
+            label="Push"
+            value={query.data.expiryPushEnabled}
+            disabled={update.isPending}
+            onValueChange={(expiryPushEnabled) => {
+              update.mutate({ expiryPushEnabled });
+              if (expiryPushEnabled && nativePush.state === "off") {
+                void nativePush.ensurePermission();
+              }
+            }}
+          />
+          <PreferenceSwitch
+            label="Email"
+            value={query.data.expiryEmailEnabled}
+            disabled={update.isPending}
+            onValueChange={(expiryEmailEnabled) => update.mutate({ expiryEmailEnabled })}
+          />
         </View>
-      </View>
-      <View style={styles.controls}>
-        <PreferenceSwitch
-          label="Push"
-          value={query.data.expiryPushEnabled}
-          disabled={update.isPending}
-          onValueChange={(expiryPushEnabled) => update.mutate({ expiryPushEnabled })}
-        />
-        <PreferenceSwitch
-          label="Email"
-          value={query.data.expiryEmailEnabled}
-          disabled={update.isPending}
-          onValueChange={(expiryEmailEnabled) => update.mutate({ expiryEmailEnabled })}
-        />
       </View>
     </View>
   );

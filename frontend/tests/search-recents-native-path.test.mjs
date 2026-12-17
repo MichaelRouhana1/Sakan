@@ -19,6 +19,7 @@ const bundle=await build({stdin:{resolveDir:root,loader:'tsx',contents:`import R
   '@/components/useColorScheme':`export const useColorScheme=()=>null;`,
   '@/lib/clerkEnabled':`export const CLERK_PUBLISHABLE_KEY='';export const isClerkEnabled=false;export const ClerkEnabledProvider=({children})=>children;`,
   '@/features/notifications/NotificationBootstrap':`export const NotificationBootstrap=()=>null;`,
+  '@/components/notifications/NotificationSoftAskSheet':`export const NotificationSoftAskSheet=()=>null;`,
   '@/features/saved/saveAuthPrompt':`export const SaveAuthPrompt=()=>null;`,
   '@/features/saved/SavedListingToast':`export const SavedListingToast=()=>null;`,
   '@/components/common/InitialLoadingScreen':`export const InitialLoadingScreen=()=>null;`,
