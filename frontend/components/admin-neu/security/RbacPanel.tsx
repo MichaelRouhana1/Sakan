@@ -1,5 +1,6 @@
 import { Save } from "lucide-react-native";
 import { useMemo, useState } from "react";
+import { SquishSwitch } from "@/components/ui/SquishSwitch";
 import { H } from "../h";
 import { NeuButton, NeuSurface } from "../NeuPrimitives";
 import {
@@ -212,6 +213,13 @@ function groupPermissions() {
   return Array.from(map.entries()).map(([name, items]) => ({ name, items }));
 }
 
+const ADMIN_NEU_SWITCH_COLORS = {
+  track: "#D8D3C9",
+  trackOn: "#4A6B5D",
+  thumb: "#F6F3EC",
+  thumbOn: "#F6F3EC",
+};
+
 function NeuSwitch({
   active,
   locked,
@@ -224,36 +232,12 @@ function NeuSwitch({
   onChange: () => void;
 }) {
   return (
-    <H
-      as="button"
-      type="button"
-      role="switch"
-      aria-checked={active}
-      aria-label={label}
-      aria-disabled={locked || undefined}
+    <SquishSwitch
+      accessibilityLabel={label}
+      value={active}
       disabled={locked}
-      onClick={onChange}
-      className={[
-        "relative h-8 w-14 shrink-0 rounded-full bg-clay-100 p-1 shadow-neu-in-sm",
-        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-moss",
-        locked ? "cursor-not-allowed opacity-70" : "cursor-pointer",
-      ].join(" ")}
-    >
-      <H
-        className={[
-          "pointer-events-none flex h-6 w-6 items-center justify-center rounded-full bg-clay-100 shadow-neu-sm transition-transform duration-panel",
-          active ? "translate-x-6" : "translate-x-0",
-        ].join(" ")}
-      >
-        <H
-          as="span"
-          className={[
-            "h-2 w-2 rounded-full",
-            active ? "bg-moss shadow-dot-moss" : "bg-clay-500",
-          ].join(" ")}
-          aria-hidden
-        />
-      </H>
-    </H>
+      onValueChange={() => onChange()}
+      colors={ADMIN_NEU_SWITCH_COLORS}
+    />
   );
 }

@@ -10,6 +10,7 @@ import {
   pushTokenSchema,
   removePushTokenSchema,
   notificationPreferencesSchema,
+  addAreaAlertSchema,
 } from "./users.schemas.js";
 
 export const usersRouter = Router();
@@ -66,4 +67,19 @@ usersRouter.delete(
   requireAuth,
   validate(removePushTokenSchema),
   (req, res, next) => usersController.removePushToken(req, res, next),
+);
+
+usersRouter.get("/me/area-alerts", requireAuth, (req, res, next) =>
+  usersController.listAreaAlerts(req, res, next),
+);
+
+usersRouter.post(
+  "/me/area-alerts",
+  requireAuth,
+  validate(addAreaAlertSchema),
+  (req, res, next) => usersController.addAreaAlert(req, res, next),
+);
+
+usersRouter.delete("/me/area-alerts/:id", requireAuth, (req, res, next) =>
+  usersController.deleteAreaAlert(req, res, next),
 );

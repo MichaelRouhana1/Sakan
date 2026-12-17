@@ -1,4 +1,5 @@
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
+import { SquishSwitch } from "@/components/ui/SquishSwitch";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -593,32 +594,29 @@ export function TuitionCalculatorPage() {const { size: designSize, styles: resol
               <View style={styles.loadCard}>
                 <View style={styles.loadHead}>
                   <Text style={styles.loadTitle}>Credit load</Text>
-                  <Pressable
-                    onPress={toggleCustomLoad}
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: customLoad }}
-                    accessibilityLabel="Customize credit load"
-                    style={({ hovered, pressed }) => [
-                      styles.customToggle,
-                      (hovered || pressed) && styles.customToggleHover,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.switchTrack,
-                        customLoad && styles.switchTrackOn,
+                  <View style={styles.customToggle}>
+                    <SquishSwitch
+                      accessibilityLabel="Customize credit load"
+                      value={customLoad}
+                      onValueChange={() => toggleCustomLoad()}
+                      colors={{
+                        track: Studently.color.border,
+                        trackOn: Studently.color.primary,
+                        thumb: Studently.color.surface,
+                        thumbOn: Studently.color.surface,
+                      }}
+                    />
+                    <Pressable
+                      onPress={toggleCustomLoad}
+                      accessibilityRole="button"
+                      accessibilityLabel="Customize credit load"
+                      style={({ hovered, pressed }) => [
+                        (hovered || pressed) && styles.customToggleHover,
                       ]}
                     >
-                      <View
-                        style={[
-                          styles.switchThumb,
-                          customLoad && styles.switchThumbOn,
-                          !reduced && styles.switchThumbMotion,
-                        ]}
-                      />
-                    </View>
-                    <Text style={styles.customToggleLabel}>Customize</Text>
-                  </Pressable>
+                      <Text style={styles.customToggleLabel}>Customize</Text>
+                    </Pressable>
+                  </View>
                 </View>
 
                 {customLoad ? (
@@ -888,32 +886,29 @@ export function TuitionCalculatorPage() {const { size: designSize, styles: resol
                   {period === "degree" ? " in this major" : " this semester"}
                 </Text>
               </View>
-              <Pressable
-                onPress={toggleCustomLoad}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: customLoad }}
-                accessibilityLabel="Customize credit load"
-                style={({ hovered, pressed }) => [
-                  styles.customToggle,
-                  (hovered || pressed) && styles.customToggleHover,
-                ]}
-              >
-                <View
-                  style={[
-                    styles.switchTrack,
-                    customLoad && styles.switchTrackOn,
+              <View style={styles.customToggle}>
+                <SquishSwitch
+                  accessibilityLabel="Customize credit load"
+                  value={customLoad}
+                  onValueChange={() => toggleCustomLoad()}
+                  colors={{
+                    track: Studently.color.border,
+                    trackOn: Studently.color.primary,
+                    thumb: Studently.color.surface,
+                    thumbOn: Studently.color.surface,
+                  }}
+                />
+                <Pressable
+                  onPress={toggleCustomLoad}
+                  accessibilityRole="button"
+                  accessibilityLabel="Customize credit load"
+                  style={({ hovered, pressed }) => [
+                    (hovered || pressed) && styles.customToggleHover,
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.switchThumb,
-                      customLoad && styles.switchThumbOn,
-                      !reduced && styles.switchThumbMotion,
-                    ]}
-                  />
-                </View>
-                <Text style={styles.customToggleLabel}>Customize</Text>
-              </Pressable>
+                  <Text style={styles.customToggleLabel}>Customize</Text>
+                </Pressable>
+              </View>
             </View>
             {customLoad ? (
               <View style={styles.stepperRow}>

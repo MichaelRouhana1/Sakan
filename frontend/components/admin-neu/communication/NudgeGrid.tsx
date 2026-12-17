@@ -1,6 +1,7 @@
 import { Bell, ExternalLink, Mail, MessageCircle } from "lucide-react-native";
 import { Link, type Href } from "expo-router";
 import { useEffect } from "react";
+import { SquishSwitch } from "@/components/ui/SquishSwitch";
 import { H } from "../h";
 import { NeuSurface } from "../NeuPrimitives";
 import { ADMIN_MUTED } from "../theme";
@@ -134,6 +135,13 @@ function ChannelChip({ channel }: { channel: BroadcastChannel }) {
   );
 }
 
+const ADMIN_NEU_SWITCH_COLORS = {
+  track: "#D8D3C9",
+  trackOn: "#4A6B5D",
+  thumb: "#F6F3EC",
+  thumbOn: "#F6F3EC",
+};
+
 function NeuSwitch({
   active,
   label,
@@ -144,30 +152,11 @@ function NeuSwitch({
   onChange: (active: boolean) => void;
 }) {
   return (
-    <H
-      as="button"
-      type="button"
-      role="switch"
-      aria-checked={active}
-      aria-label={label}
-      onClick={() => onChange(!active)}
-      className="relative h-8 w-14 shrink-0 cursor-pointer rounded-full bg-clay-100 p-1 shadow-neu-in-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-moss"
-    >
-      <H
-        className={[
-          "pointer-events-none flex h-6 w-6 items-center justify-center rounded-full bg-clay-100 shadow-neu-sm transition-transform duration-panel",
-          active ? "translate-x-6" : "translate-x-0",
-        ].join(" ")}
-      >
-        <H
-          as="span"
-          className={[
-            "h-2 w-2 rounded-full",
-            active ? "bg-moss shadow-dot-moss" : "bg-clay-500",
-          ].join(" ")}
-          aria-hidden
-        />
-      </H>
-    </H>
+    <SquishSwitch
+      accessibilityLabel={label}
+      value={active}
+      onValueChange={onChange}
+      colors={ADMIN_NEU_SWITCH_COLORS}
+    />
   );
 }

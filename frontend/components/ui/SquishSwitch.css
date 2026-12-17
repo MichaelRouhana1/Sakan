@@ -54,11 +54,6 @@
   height: var(--ss-h);
   border-radius: var(--ss-r);
   background: var(--ss-track);
-  transition: background-color var(--ss-fade) ease;
-}
-
-.studently-squish-switch[data-on] .studently-squish-switch__track {
-  background: var(--ss-track-on);
 }
 
 .studently-squish-switch__thumb {
@@ -69,11 +64,7 @@
   height: var(--ss-thumb);
   border-radius: var(--ss-thumb-r);
   background: var(--ss-thumb-color);
-  transition: background-color var(--ss-fade) ease;
-}
-
-.studently-squish-switch[data-on] .studently-squish-switch__thumb {
-  background: var(--ss-thumb-on);
+  will-change: transform, background-color;
 }
 
 .studently-squish-switch__label {

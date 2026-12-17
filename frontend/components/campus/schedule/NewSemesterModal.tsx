@@ -7,13 +7,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
+import { SquishSwitch } from "@/components/ui/SquishSwitch";
 import { MaintenanceReadOnlyNotice } from "@/components/network/MaintenanceNotice";
 import { Studently } from "@/constants/theme";
 import { WEB_NAV_HEIGHT } from "@/constants/webLayout";
@@ -351,13 +351,18 @@ export function NewSemesterModal({
               Active semester courses appear in your Campus Calendar. Previous semesters stay saved as view-only.
             </Text>
           </View>
-          <Switch
+          <SquishSwitch
             testID="semester-set-active-switch"
+            accessibilityLabel="Make this my active semester"
             value={setActive}
             onValueChange={setSetActive}
             disabled={isMaintenance || busy}
-            trackColor={{ false: "#D1D5DB", true: "#C92A35" }}
-            thumbColor="#FFFFFF"
+            colors={{
+              track: "#D1D5DB",
+              trackOn: "#C92A35",
+              thumb: "#FFFFFF",
+              thumbOn: "#FFFFFF",
+            }}
           />
         </View>
 

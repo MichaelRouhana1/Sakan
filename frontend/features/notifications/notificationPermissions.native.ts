@@ -24,13 +24,19 @@ export const ANDROID_NOTIFICATION_CHANNELS = [
   {
     id: "saved-listings",
     name: "Saved listing updates",
-    description: "Price drops and availability updates for rooms you saved.",
+    description: "Price drops and availability updates for listings you saved.",
     importance: Notifications.AndroidImportance.HIGH,
   },
   {
     id: "campus-digest",
-    name: "New rooms near your campus",
-    description: "Daily summary when new listings open near your pinned campus.",
+    name: "New listings near your campus",
+    description: "Alerts when new listings open near your campus.",
+    importance: Notifications.AndroidImportance.DEFAULT,
+  },
+  {
+    id: "area-alerts",
+    name: "New listings in your areas",
+    description: "Alerts when new listings open in your chosen areas.",
     importance: Notifications.AndroidImportance.DEFAULT,
   },
   {

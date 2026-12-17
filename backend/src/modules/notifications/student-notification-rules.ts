@@ -2,6 +2,7 @@ import type { StudentNotificationEventKind } from "../../db/schema/student-notif
 
 export const STUDENT_EVENT_DEBOUNCE_MS = 15 * 60 * 1000;
 export const STUDENT_DAILY_PUSH_CAP = 3;
+export const MAX_AREA_ALERTS = 3;
 export const PRICE_DROP_MIN_USD = 10;
 export const PRICE_DROP_MIN_RATIO = 0.05;
 export const BEIRUT_TIME_ZONE = "Asia/Beirut";
@@ -11,6 +12,7 @@ export const QUIET_HOURS_END_MINUTES_BEIRUT = 8 * 60 + 30;
 
 export const ANDROID_CHANNEL_SAVED_LISTINGS = "saved-listings";
 export const ANDROID_CHANNEL_CAMPUS_DIGEST = "campus-digest";
+export const ANDROID_CHANNEL_AREA_ALERTS = "area-alerts";
 export const SAVED_SHORTLIST_PATH = "/(renter)/(tabs)/saved";
 
 export function buildListingDetailPath(listingId: string): string {
@@ -19,6 +21,10 @@ export function buildListingDetailPath(listingId: string): string {
 
 export function buildCampusDigestPath(campusId: string, radiusKm: number): string {
   return `/(renter)/(tabs)/(explore)/search?campusId=${campusId.toLowerCase()}&radiusKm=${radiusKm}&sort=newest`;
+}
+
+export function buildAreaAlertPath(canonicalArea: string): string {
+  return `/(renter)/(tabs)/(explore)/search?areas=${encodeURIComponent(canonicalArea)}&sort=newest`;
 }
 
 /**

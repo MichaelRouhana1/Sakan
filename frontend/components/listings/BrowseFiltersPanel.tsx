@@ -1,4 +1,5 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
+import { SquishSwitch } from "@/components/ui/SquishSwitch";
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -159,6 +160,13 @@ export function browseFilterBadgeCount(
   );
 }
 
+const FILTER_SWITCH_COLORS = {
+  track: Studently.color.border,
+  trackOn: Studently.color.primary,
+  thumb: Studently.color.surface,
+  thumbOn: Studently.color.surface,
+};
+
 function FilterToggle({
   label,
   value,
@@ -168,26 +176,31 @@ function FilterToggle({
   value: boolean;
   onToggle: () => void;
 }) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  
+
   return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityState={{ checked: value }}
-      onPress={onToggle}
-      style={[styles.toggle, value && styles.toggleOn]}
-    >
-      <LText
-        variant="caption"
-        style={value ? styles.toggleLabelOn : styles.toggleLabel}
+    <View style={[styles.toggle, value && styles.toggleOn]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onToggle}
+        style={{ flex: 1, justifyContent: "center" }}
       >
-        {label}
-      </LText>
-      <View style={[styles.switchTrack, value && styles.switchTrackOn]}>
-        <View style={[styles.switchKnob, value && styles.switchKnobOn]} />
-      </View>
-    </Pressable>
+        <LText
+          variant="caption"
+          style={value ? styles.toggleLabelOn : styles.toggleLabel}
+        >
+          {label}
+        </LText>
+      </Pressable>
+      <SquishSwitch
+        accessibilityLabel={label}
+        value={value}
+        onValueChange={() => onToggle()}
+        colors={FILTER_SWITCH_COLORS}
+      />
+    </View>
   );
 }
 

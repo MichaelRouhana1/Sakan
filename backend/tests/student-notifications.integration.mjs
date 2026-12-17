@@ -631,7 +631,7 @@ try {
       digestMsgs[0].data.path,
       `/(renter)/(tabs)/(explore)/search?campusId=${campus2.id}&radiusKm=2.5&sort=newest`,
     );
-    assert.match(digestMsgs[0].title, /^2 new rooms near /);
+    assert.match(digestMsgs[0].title, /^2 new listings near /);
     assert.match(digestMsgs[0].body, /\$360/);
     assert.ok(d1.digestSent >= 1);
 
@@ -664,7 +664,7 @@ try {
     const day2After = expo.sent.filter((m) => m.to === digestToken);
     assert.equal(day2After.length, 1);
     assert.equal(day2After[0].data.count, 1);
-    assert.match(day2After[0].title, /^1 new room near /);
+    assert.match(day2After[0].title, /^1 new listing near /);
   });
 
   // 9. Quiet hours (22:00-08:30 Asia/Beirut): price drops are DELAYED until 08:30, NOT dropped

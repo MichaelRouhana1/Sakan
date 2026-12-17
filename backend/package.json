@@ -48,6 +48,7 @@
     "dev:feature": "node scripts/dev-feature-listing.mjs",
     "test:security": "node --import tsx --test tests/security-unit.test.ts",
     "test:notifications": "npm run build && node tests/student-notifications.integration.mjs",
+    "test:area-alerts": "npm run build && node tests/student-area-alerts.integration.mjs",
     "security:check": "node scripts/security-check.mjs"
   },
   "engines": {

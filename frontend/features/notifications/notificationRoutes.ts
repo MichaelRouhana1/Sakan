@@ -22,7 +22,36 @@ function isSafeIsoTimestamp(value: unknown): value is string {
   return !Number.isNaN(Date.parse(trimmed));
 }
 
-function parseSafeCampusSearchPath(rawPath: string): string | null {
+const SAFE_AREA_RE = /^[\p{L}\p{N} .'’\-()]+$/u;
+
+function parseSafeAreaSearchPath(params: URLSearchParams): string | null {
+  const allowedKeys = new Set(["areas", "sort"]);
+  for (const key of params.keys()) {
+    if (!allowedKeys.has(key)) return null;
+  }
+
+  const areas = params.getAll("areas");
+  if (areas.length !== 1) return null;
+  const area = areas[0]!.trim();
+  if (
+    area.length === 0 ||
+    area.length > 128 ||
+    area.includes(",") ||
+    area.includes("..") ||
+    !SAFE_AREA_RE.test(area)
+  ) {
+    return null;
+  }
+
+  const sorts = params.getAll("sort");
+  if (sorts.length > 1) return null;
+  const sort = sorts[0] ?? "newest";
+  if (sort !== "newest") return null;
+
+  return `${RENTER_SEARCH_BASE}?areas=${encodeURIComponent(area)}&sort=newest`;
+}
+
+function parseSafeSearchPath(rawPath: string): string | null {
   if (!rawPath.startsWith(`${RENTER_SEARCH_BASE}?`)) return null;
   const queryString = rawPath.slice(RENTER_SEARCH_BASE.length + 1);
   if (!queryString || queryString.includes("#") || queryString.includes("?")) {
@@ -30,6 +59,10 @@ function parseSafeCampusSearchPath(rawPath: string): string | null {
   }
 
   const params = new URLSearchParams(queryString);
+  if (params.has("areas") && !params.has("campusId")) {
+    return parseSafeAreaSearchPath(params);
+  }
+
   const allowedKeys = new Set(["campusId", "radiusKm", "sort"]);
   for (const key of params.keys()) {
     if (!allowedKeys.has(key)) return null;
@@ -104,5 +137,5 @@ export function safeNotificationPath(
     return RENTER_SAVED_PATH;
   }
 
-  return parseSafeCampusSearchPath(rawPath);
+  return parseSafeSearchPath(rawPath);
 }

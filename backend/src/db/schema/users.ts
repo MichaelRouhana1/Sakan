@@ -46,6 +46,9 @@ export const users = pgTable("users", {
   campusDigestPushEnabled: boolean("campus_digest_push_enabled")
     .notNull()
     .default(true),
+  areaAlertsPushEnabled: boolean("area_alerts_push_enabled")
+    .notNull()
+    .default(true),
   campusDigestLastSentAt: timestamp("campus_digest_last_sent_at", {
     withTimezone: true,
   }),

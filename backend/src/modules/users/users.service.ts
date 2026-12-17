@@ -1,5 +1,6 @@
-import { AppError } from "../../lib/errors.js";
+import { AppError, NotFoundError, ValidationError } from "../../lib/errors.js";
 import { getClerkClient } from "../../lib/clerk.js";
+import { MAX_AREA_ALERTS } from "../notifications/student-notification-rules.js";
 import { universitiesRepository } from "../universities/universities.repository.js";
 import { universitiesService } from "../universities/universities.service.js";
 import { toPublicUser } from "./users.public.js";
@@ -11,6 +12,7 @@ import type {
   PushTokenInput,
   RemovePushTokenInput,
   NotificationPreferencesInput,
+  AddAreaAlertInput,
 } from "./users.schemas.js";
 
 export class UsersService {
@@ -113,6 +115,7 @@ export class UsersService {
       savedPriceDropPushEnabled: user.savedPriceDropPushEnabled,
       savedAvailabilityPushEnabled: user.savedAvailabilityPushEnabled,
       campusDigestPushEnabled: user.campusDigestPushEnabled,
+      areaAlertsPushEnabled: user.areaAlertsPushEnabled,
     };
   }
 
@@ -139,6 +142,53 @@ export class UsersService {
       await usersRepository.deactivatePushToken(userId, input.token);
     }
     return { removed: true };
+  }
+
+  async listAreaAlerts(userId: string) {
+    return usersRepository.listAreaAlerts(userId);
+  }
+
+  async addAreaAlert(userId: string, input: AddAreaAlertInput, now?: Date) {
+    const location = await usersRepository.findSelectableAreaLocation(
+      input.locationId,
+    );
+    if (!location) {
+      throw new ValidationError(
+        "Pick a valid town or neighborhood from the list.",
+      );
+    }
+    const result = await usersRepository.addAreaAlert({
+      userId,
+      locationId: location.id,
+      maxAreas: MAX_AREA_ALERTS,
+      now,
+    });
+    if (result.status === "limit_exceeded") {
+      throw new ValidationError(
+        `You can save up to ${MAX_AREA_ALERTS} areas.`,
+      );
+    }
+    return {
+      created: result.status === "created",
+      alert: {
+        id: result.id,
+        locationId: location.id,
+        canonicalArea: location.canonicalArea,
+        nameEn: location.nameEn,
+        nameAr: location.nameAr,
+        contextEn: location.contextEn,
+        contextAr: location.contextAr,
+        createdAt: result.createdAt.toISOString(),
+      },
+    };
+  }
+
+  async deleteAreaAlert(userId: string, alertId: string) {
+    const deleted = await usersRepository.deleteAreaAlert(userId, alertId);
+    if (!deleted) {
+      throw new NotFoundError("Area alert not found");
+    }
+    return { deleted: true };
   }
 }
 

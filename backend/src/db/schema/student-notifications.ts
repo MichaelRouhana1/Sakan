@@ -5,6 +5,8 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
+  text,
   timestamp,
   uniqueIndex,
   uuid,
@@ -12,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { notificationDeliveryStatusEnum } from "./enums.js";
 import { listings } from "./listings.js";
+import { searchLocations } from "./search.js";
 import { users } from "./users.js";
 
 export const STUDENT_NOTIFICATION_EVENT_KINDS = [
@@ -28,6 +31,7 @@ export const STUDENT_NOTIFICATION_DELIVERY_KINDS = [
   "saved_reopened",
   "saved_grouped",
   "campus_digest",
+  "area_new_listing",
 ] as const;
 export type StudentNotificationDeliveryKind =
   (typeof STUDENT_NOTIFICATION_DELIVERY_KINDS)[number];
@@ -135,7 +139,76 @@ export const studentNotificationDeliveries = pgTable(
     ),
     check(
       "student_notif_delivery_kind_chk",
-      sql`${table.kind} IN ('saved_price_drop', 'saved_unavailable', 'saved_reopened', 'saved_grouped', 'campus_digest')`,
+      sql`${table.kind} IN ('saved_price_drop', 'saved_unavailable', 'saved_reopened', 'saved_grouped', 'campus_digest', 'area_new_listing')`,
+    ),
+  ],
+);
+
+export const STUDENT_NOTIFIED_LISTING_SOURCES = [
+  "area_alert",
+  "campus_digest",
+] as const;
+export type StudentNotifiedListingSource =
+  (typeof STUDENT_NOTIFIED_LISTING_SOURCES)[number];
+
+/**
+ * Saved alert areas (towns/neighborhoods from `search_locations`) watched by a student.
+ * Capped at 3 areas per student in v1; `last_notified_at` starts at `now()` so newly
+ * added areas never send historical listings.
+ */
+export const userAreaAlerts = pgTable(
+  "user_area_alerts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => searchLocations.id, { onDelete: "cascade" }),
+    lastNotifiedAt: timestamp("last_notified_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("user_area_alerts_user_loc_uq").on(
+      table.userId,
+      table.locationId,
+    ),
+    index("user_area_alerts_user_idx").on(table.userId, table.createdAt),
+    index("user_area_alerts_location_idx").on(table.locationId),
+  ],
+);
+
+/**
+ * Per-(user, listing) notification ledger preventing double alerts when a listing
+ * matches both a student's saved area and their campus digest radius (or multiple areas).
+ */
+export const studentNotifiedListings = pgTable(
+  "student_notified_listings",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => listings.id, { onDelete: "cascade" }),
+    source: varchar("source", { length: 24 })
+      .$type<StudentNotifiedListingSource>()
+      .notNull(),
+    notifiedAt: timestamp("notified_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.listingId] }),
+    index("student_notified_listings_notified_idx").on(table.notifiedAt),
+    check(
+      "student_notified_listings_source_chk",
+      sql`${table.source} IN ('area_alert', 'campus_digest')`,
     ),
   ],
 );

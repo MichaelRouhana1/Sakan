@@ -47,9 +47,16 @@ export const notificationPreferencesSchema = z
     savedPriceDropPushEnabled: z.boolean().optional(),
     savedAvailabilityPushEnabled: z.boolean().optional(),
     campusDigestPushEnabled: z.boolean().optional(),
+    areaAlertsPushEnabled: z.boolean().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, "No preferences supplied");
+
+export const addAreaAlertSchema = z
+  .object({
+    locationId: z.string().trim().min(1, "Select an area").max(128),
+  })
+  .strict();
 
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
 export type SetGenderInput = z.infer<typeof setGenderSchema>;
@@ -59,3 +66,4 @@ export type RemovePushTokenInput = z.infer<typeof removePushTokenSchema>;
 export type NotificationPreferencesInput = z.infer<
   typeof notificationPreferencesSchema
 >;
+export type AddAreaAlertInput = z.infer<typeof addAreaAlertSchema>;

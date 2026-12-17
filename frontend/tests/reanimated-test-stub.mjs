@@ -38,6 +38,11 @@ export function interpolate(value, input, output) {
   }
   return output[last];
 }
+export function cancelAnimation() {}
+export function interpolateColor(value, input, output) {
+  if (!output.length) return '#000000';
+  return value >= 0.5 ? output[output.length - 1] : output[0];
+}
 export const Extrapolation = { CLAMP: 'clamp', EXTEND: 'extend', IDENTITY: 'identity' };
 export const Easing = {
   bezier: () => (t) => t,

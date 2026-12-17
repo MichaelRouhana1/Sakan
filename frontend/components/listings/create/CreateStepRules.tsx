@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState, type ComponentProps } from "react";
 import { Platform, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
+import { SquishSwitch } from "@/components/ui/SquishSwitch";
 import { Enter } from "@/components/lister/Enter";
 import { LText } from "@/components/lister/Typography";
 import { LockedCluster } from "@/components/listings/create/LockedCluster";
@@ -669,51 +670,51 @@ export function CreateStepRules({
             </View>
 
             <View style={styles.shell}>
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityLabel="Quiet study hours"
-                accessibilityState={{ checked: draft.quietHours }}
-                onPress={() => patch({ quietHours: !draft.quietHours })}
-                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+              <View
+                style={[
                   styles.switchRow,
                   !reducedMotion && webTransition,
-                  hovered && styles.cellHover,
-                  pressed && styles.pressed,
                 ]}
               >
-                <View style={[styles.iconBox, draft.quietHours && styles.iconBoxOn]}>
-                  <Ionicons
-                    name="moon-outline"
-                    size={designSize(17)}
-                    color={draft.quietHours ? Lister.color.primary : Lister.color.inkMuted}
-                  />
-                </View>
-                <View style={styles.rowCopy}>
-                  <LText variant="caption" style={styles.switchTitle}>
-                    Quiet study hours
-                  </LText>
-                  <LText variant="caption" style={styles.cellSub}>
-                    {draft.quietHours
-                      ? "Enforced quiet hours in the evening."
-                      : "No enforced quiet hours in the evening."}
-                  </LText>
-                </View>
-                <View
-                  style={[
-                    styles.switchTrack,
-                    draft.quietHours && styles.switchTrackOn,
-                    !reducedMotion && webSwitchTransition,
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Quiet study hours"
+                  onPress={() => patch({ quietHours: !draft.quietHours })}
+                  style={({ pressed }: { pressed: boolean }) => [
+                    styles.switchRowTrigger,
+                    pressed && styles.pressed,
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.switchThumb,
-                      draft.quietHours && styles.switchThumbOn,
-                      !reducedMotion && webThumbTransition,
-                    ]}
-                  />
-                </View>
-              </Pressable>
+                  <View style={[styles.iconBox, draft.quietHours && styles.iconBoxOn]}>
+                    <Ionicons
+                      name="moon-outline"
+                      size={designSize(17)}
+                      color={draft.quietHours ? Lister.color.primary : Lister.color.inkMuted}
+                    />
+                  </View>
+                  <View style={styles.rowCopy}>
+                    <LText variant="caption" style={styles.switchTitle}>
+                      Quiet study hours
+                    </LText>
+                    <LText variant="caption" style={styles.cellSub}>
+                      {draft.quietHours
+                        ? "Enforced quiet hours in the evening."
+                        : "No enforced quiet hours in the evening."}
+                    </LText>
+                  </View>
+                </Pressable>
+                <SquishSwitch
+                  accessibilityLabel="Quiet study hours"
+                  value={draft.quietHours}
+                  onValueChange={(quietHours) => patch({ quietHours })}
+                  colors={{
+                    track: Lister.color.border,
+                    trackOn: Lister.color.primary,
+                    thumb: Lister.color.surface,
+                    thumbOn: Lister.color.surface,
+                  }}
+                />
+              </View>
             </View>
           </View>
         </>
@@ -1026,6 +1027,14 @@ const baseStyles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 18,
     color: Lister.color.ink,
+  },
+  switchRowTrigger: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    ...webPointer,
   },
   switchTrack: {
     width: 40,

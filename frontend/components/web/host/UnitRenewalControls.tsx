@@ -1,6 +1,7 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { useEffect, useState } from 'react';
-import { AppState, Modal, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppState, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SquishSwitch } from '@/components/ui/SquishSwitch';
 import { useMutation, useQuery, useQueryClient, onlineManager } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import axios from 'axios';
@@ -74,7 +75,7 @@ export function UnitRenewalControls({ listing }: { listing: Listing }) {
       {expired && <Pressable accessibilityRole="button" onPress={(e) => { e.stopPropagation(); router.push(`/hosting/listing/${listing.id}/outcome` as never); }}><Text style={s.link}>Was it rented?</Text></Pressable>}
       <View style={{ flex: 1 }} />
       <Pressable accessibilityRole="button" accessibilityLabel="How auto-renew works" onPress={(e) => { e.stopPropagation(); setInfo(!info); }}><Text style={s.info}>ⓘ</Text></Pressable>
-      <Switch accessibilityLabel={`Auto-renew ${listing.title || 'unit'}`} value={enabled} disabled={toggle.isPending || !state.data || expired} onValueChange={value => toggle.mutate(value)} trackColor={{ true: Studently.color.primary }} />
+      <SquishSwitch accessibilityLabel={`Auto-renew ${listing.title || 'unit'}`} value={enabled} disabled={toggle.isPending || !state.data || expired} onValueChange={value => toggle.mutate(value)} />
     </View>
     <Text numberOfLines={1} style={[s.caption, enabled && blocked ? s.warning : null]}>{line}</Text>
     {error ? <Text accessibilityRole="alert" style={s.warning}>{error}</Text> : null}

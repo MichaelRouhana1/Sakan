@@ -1,6 +1,7 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
+import { SquishSwitch } from "@/components/ui/SquishSwitch";
 import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
 import { ListRowsSkeleton } from "@/components/network/SkeletonPulse";
 import {
@@ -86,25 +87,31 @@ export function HostNotificationPreferences({ compact = false }: { compact?: boo
   );
 }
 
+const HOST_PREF_SWITCH_COLORS = {
+  track: Studently.color.border,
+  trackOn: Studently.color.primarySoft,
+  thumb: "#FFFFFF",
+  thumbOn: Studently.color.primary,
+};
+
 function PreferenceSwitch(props: {
   label: string;
   value: boolean;
   disabled: boolean;
   onValueChange: (value: boolean) => void;
 }) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  
+
   return (
     <View style={styles.switchRow}>
       <Text style={styles.switchLabel}>{props.label}</Text>
-      <Switch
+      <SquishSwitch
         accessibilityLabel={`${props.label} expiry reminders`}
         value={props.value}
         disabled={props.disabled}
         onValueChange={props.onValueChange}
-        trackColor={{ false: Studently.color.border, true: Studently.color.primarySoft }}
-        thumbColor={props.value ? Studently.color.primary : "#FFFFFF"}
+        colors={HOST_PREF_SWITCH_COLORS}
       />
     </View>
   );

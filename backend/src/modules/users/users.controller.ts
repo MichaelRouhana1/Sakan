@@ -1,4 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
+import { z } from "zod";
+import { ValidationError } from "../../lib/errors.js";
 import { isStaffAdmin } from "../../middleware/auth.js";
 import { usersService } from "./users.service.js";
 import type {
@@ -8,6 +10,7 @@ import type {
   PushTokenInput,
   RemovePushTokenInput,
   NotificationPreferencesInput,
+  AddAreaAlertInput,
 } from "./users.schemas.js";
 
 export class UsersController {
@@ -110,6 +113,43 @@ export class UsersController {
       const data = await usersService.removePushToken(
         req.user!.id,
         req.body as RemovePushTokenInput,
+      );
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async listAreaAlerts(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = await usersService.listAreaAlerts(req.user!.id);
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async addAreaAlert(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await usersService.addAreaAlert(
+        req.user!.id,
+        req.body as AddAreaAlertInput,
+      );
+      res.status(result.created ? 201 : 200).json({ data: result.alert });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async deleteAreaAlert(req: Request, res: Response, next: NextFunction) {
+    try {
+      const parsedId = z.string().uuid().safeParse(req.params.id);
+      if (!parsedId.success) {
+        throw new ValidationError("Invalid area alert id");
+      }
+      const data = await usersService.deleteAreaAlert(
+        req.user!.id,
+        parsedId.data,
       );
       res.json({ data });
     } catch (err) {

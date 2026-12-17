@@ -1,19 +1,25 @@
 import React from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { SquishSwitch } from "@/components/ui/SquishSwitch";
 import { Studently } from "@/constants/theme";
 import type {
   NotificationPermissionState,
   SoftAskTrigger,
 } from "@/features/notifications/notificationCooldown";
+import type { AreaAlertItem } from "@/features/notifications/useAreaAlerts";
 import type { NotificationPreferences } from "@/features/notifications/useNotificationPreferences";
+import type { SearchLocationOption } from "@/features/search/types";
+
+const MAX_AREA_ALERTS = 3;
 
 const SURFACE = {
   ground: "#FFFFFF",
@@ -48,9 +54,9 @@ export function softAskCopy(input: {
     return {
       icon: "school-outline",
       title: campusLabel
-        ? `New rooms near ${campusLabel}`
-        : "New rooms near your campus",
-      body: "Get one calm daily summary at 6:00 PM when new listings open near your campus. Never spam.",
+        ? `New listings near ${campusLabel}`
+        : "New listings near your campus",
+      body: "Get notified when new listings open near your campus. Never spam.",
       footnote: "Change or turn off alerts anytime in Profile → Notifications.",
     };
   }
@@ -64,8 +70,8 @@ export function softAskCopy(input: {
   }
   return {
     icon: "heart-outline",
-    title: "Know if this room changes",
-    body: "Get a quick alert if the rent drops or if it’s marked rented before you message on WhatsApp.",
+    title: "Know if this listing changes",
+    body: "Get a quick alert if the rent drops or if it’s taken before you message on WhatsApp.",
     footnote: "Change or turn off alerts anytime in Profile → Notifications.",
   };
 }
@@ -271,29 +277,34 @@ export function NotificationSettingsView({
   preferences,
   isPoster,
   campusName,
+  areaAlerts = [],
   requestingPermission = false,
-  updating = false,
   disabled = false,
+  errorMessage,
   statusHint,
   onTurnOn,
   onOpenSettings,
   onToggle,
+  onOpenAreaPicker,
+  onRemoveArea,
 }: {
   permissionState: NotificationPermissionState;
   preferences: NotificationPreferences;
   isPoster: boolean;
   campusName?: string | null;
+  areaAlerts?: AreaAlertItem[];
   requestingPermission?: boolean;
-  updating?: boolean;
   disabled?: boolean;
+  errorMessage?: string | null;
   statusHint?: string | null;
   onTurnOn: () => void;
   onOpenSettings: () => void;
   onToggle: (patch: Partial<NotificationPreferences>) => void;
+  onOpenAreaPicker?: () => void;
+  onRemoveArea?: (alertId: string) => void;
 }) {
-  const baseDisabled = disabled || updating;
   const pushPermissionGranted = permissionState === "granted";
-  const pushSwitchesDisabled = baseDisabled || !pushPermissionGranted;
+  const pushSwitchesDisabled = disabled || !pushPermissionGranted;
   const pushRowsDimmed = !pushPermissionGranted;
 
   return (
@@ -370,7 +381,7 @@ export function NotificationSettingsView({
                 Notifications are off on this phone
               </Text>
               <Text style={styles.statusBody}>
-                Turn them on to receive alerts for saved rooms and campus
+                Turn them on to receive alerts for saved listings and campus
                 updates.
               </Text>
             </View>
@@ -399,6 +410,21 @@ export function NotificationSettingsView({
         </View>
       )}
 
+      {errorMessage ? (
+        <View
+          style={styles.saveErrorBanner}
+          accessibilityRole="alert"
+          testID="notif-save-error"
+        >
+          <Ionicons
+            name="alert-circle-outline"
+            size={16}
+            color="#B91C1C"
+          />
+          <Text style={styles.saveErrorText}>{errorMessage}</Text>
+        </View>
+      ) : null}
+
       {statusHint ? (
         <Text style={styles.statusHintText} accessibilityRole="text">
           {statusHint}
@@ -410,7 +436,7 @@ export function NotificationSettingsView({
       <View style={styles.toggleList}>
         <NotificationToggleRow
           label="Saved listing price drops"
-          subtitle="Alert me when rent drops on a room I saved."
+          subtitle="When rent drops on a listing you saved."
           value={preferences.savedPriceDropPushEnabled}
           disabled={pushSwitchesDisabled}
           dimmed={pushRowsDimmed}
@@ -421,7 +447,7 @@ export function NotificationSettingsView({
         />
         <NotificationToggleRow
           label="Saved listing availability"
-          subtitle="Alert me if a saved room is rented, under offer, or opens back up."
+          subtitle="When a listing you saved gets taken, or becomes available again."
           value={preferences.savedAvailabilityPushEnabled}
           disabled={pushSwitchesDisabled}
           dimmed={pushRowsDimmed}
@@ -431,11 +457,11 @@ export function NotificationSettingsView({
           }
         />
         <NotificationToggleRow
-          label="New rooms near my campus"
+          label="New listings near my campus"
           subtitle={
             campusName?.trim()
-              ? `At most once daily at 6:00 PM near ${campusName.trim()}.`
-              : "Daily 6:00 PM summary once you pick My campus in Profile."
+              ? `New listings near ${campusName.trim()}.`
+              : "New listings near your campus once you pick one in Profile."
           }
           value={preferences.campusDigestPushEnabled}
           disabled={pushSwitchesDisabled}
@@ -444,8 +470,86 @@ export function NotificationSettingsView({
           onValueChange={(campusDigestPushEnabled) =>
             onToggle({ campusDigestPushEnabled })
           }
-          last
         />
+        <View style={styles.areaAlertBlock}>
+          <NotificationToggleRow
+            label="New listings in my areas"
+            subtitle={
+              areaAlerts.length > 0
+                ? "New listings in your chosen areas."
+                : `Pick up to ${MAX_AREA_ALERTS} areas to watch.`
+            }
+            value={preferences.areaAlertsPushEnabled}
+            disabled={pushSwitchesDisabled}
+            dimmed={pushRowsDimmed}
+            testID="notif-toggle-area-alerts"
+            onValueChange={(areaAlertsPushEnabled) =>
+              onToggle({ areaAlertsPushEnabled })
+            }
+            last
+          />
+          <View
+            style={[
+              styles.areaChipsWrap,
+              pushRowsDimmed && styles.toggleCopyDimmed,
+            ]}
+            pointerEvents={pushSwitchesDisabled ? "none" : "auto"}
+            testID="notif-area-chips"
+          >
+            <View style={styles.areaChipsRow}>
+              {areaAlerts.map((area) => (
+                <View
+                  key={area.id}
+                  style={styles.areaChip}
+                  testID={`notif-area-chip-${area.locationId}`}
+                >
+                  <Text style={styles.areaChipText} numberOfLines={1}>
+                    {area.nameEn}
+                  </Text>
+                  <Pressable
+                    onPress={() => onRemoveArea?.(area.id)}
+                    disabled={pushSwitchesDisabled}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${area.nameEn}`}
+                    testID={`notif-area-remove-${area.locationId}`}
+                    style={({ pressed }) => [
+                      styles.areaChipRemoveBtn,
+                      pressed && styles.pressedOpacity,
+                    ]}
+                  >
+                    <Ionicons name="close" size={14} color={SURFACE.muted} />
+                  </Pressable>
+                </View>
+              ))}
+              {areaAlerts.length < MAX_AREA_ALERTS ? (
+                <Pressable
+                  onPress={onOpenAreaPicker}
+                  disabled={pushSwitchesDisabled}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add area"
+                  testID="notif-add-area-btn"
+                  style={({ pressed }) => [
+                    styles.addAreaBtn,
+                    pressed && !pushSwitchesDisabled && styles.addAreaBtnPressed,
+                  ]}
+                >
+                  <Ionicons
+                    name="add"
+                    size={15}
+                    color={Studently.color.primary}
+                  />
+                  <Text style={styles.addAreaBtnText}>Add area</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {areaAlerts.length > 0 ? (
+              <Text style={styles.areaCountText} testID="notif-area-count">
+                {areaAlerts.length} of {MAX_AREA_ALERTS} areas
+              </Text>
+            ) : null}
+          </View>
+        </View>
       </View>
 
       {/* Host alerts */}
@@ -470,7 +574,7 @@ export function NotificationSettingsView({
               label="Expiry reminders (Email)"
               subtitle="Same expiry and renewal updates sent to your email."
               value={preferences.expiryEmailEnabled}
-              disabled={baseDisabled}
+              disabled={disabled}
               dimmed={false}
               testID="notif-toggle-expiry-email"
               onValueChange={(expiryEmailEnabled) =>
@@ -509,28 +613,174 @@ function NotificationToggleRow({
       style={[
         styles.toggleRow,
         !last && styles.toggleRowBorder,
-        dimmed && styles.toggleRowDimmed,
       ]}
       pointerEvents={disabled ? "none" : "auto"}
     >
-      <View style={styles.toggleCopy}>
+      <View style={[styles.toggleCopy, dimmed && styles.toggleCopyDimmed]}>
         <Text style={styles.toggleLabel}>{label}</Text>
         <Text style={styles.toggleSubtitle}>{subtitle}</Text>
       </View>
-      <Switch
-        testID={testID}
-        accessibilityLabel={label}
-        accessibilityState={{ disabled, checked: value }}
-        value={value}
-        disabled={disabled}
-        onValueChange={onValueChange}
-        ios_backgroundColor={SURFACE.border}
-        trackColor={{
-          false: SURFACE.border,
-          true: Studently.color.primary,
-        }}
-        thumbColor="#FFFFFF"
-      />
+      <View testID={testID}>
+        <SquishSwitch
+          accessibilityLabel={label}
+          value={value}
+          disabled={disabled}
+          onValueChange={onValueChange}
+        />
+      </View>
+    </View>
+  );
+}
+
+const SELECTABLE_AREA_KINDS = new Set(["area", "locality", "neighborhood"]);
+
+export function AreaAlertPickerView({
+  query,
+  onChangeQuery,
+  items,
+  selectedLocationIds,
+  loading = false,
+  onSelect,
+  onClose,
+}: {
+  query: string;
+  onChangeQuery: (next: string) => void;
+  items: SearchLocationOption[];
+  selectedLocationIds: readonly string[];
+  loading?: boolean;
+  onSelect: (item: SearchLocationOption) => void;
+  onClose: () => void;
+}) {
+  const selectedSet = new Set(selectedLocationIds);
+  const filtered = items.filter((item) => SELECTABLE_AREA_KINDS.has(item.kind));
+
+  return (
+    <View style={styles.pickerRoot} testID="area-alert-picker">
+      <View style={styles.pickerTopBar}>
+        <View style={styles.pickerHeadCopy}>
+          <Text style={styles.pickerTitle} accessibilityRole="header">
+            Add an area
+          </Text>
+          <Text style={styles.pickerSubtitle}>
+            Pick a town or neighborhood in Lebanon.
+          </Text>
+        </View>
+        <Pressable
+          onPress={onClose}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Close area picker"
+          testID="area-picker-close"
+          style={({ pressed }) => [
+            styles.pickerCloseBtn,
+            pressed && styles.pressedOpacity,
+          ]}
+        >
+          <Ionicons name="close" size={20} color={SURFACE.ink} />
+        </Pressable>
+      </View>
+
+      <View style={styles.pickerSearchWrap}>
+        <Ionicons name="search-outline" size={18} color={SURFACE.faint} />
+        <TextInput
+          value={query}
+          onChangeText={onChangeQuery}
+          placeholder="Search Rawda, Hamra, Jounieh…"
+          placeholderTextColor={SURFACE.faint}
+          autoCorrect={false}
+          autoCapitalize="words"
+          returnKeyType="search"
+          accessibilityLabel="Search towns and neighborhoods"
+          testID="area-picker-search-input"
+          style={styles.pickerSearchInput}
+        />
+        {query.length > 0 ? (
+          <Pressable
+            onPress={() => onChangeQuery("")}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            style={({ pressed }) => [
+              styles.pickerClearBtn,
+              pressed && styles.pressedOpacity,
+            ]}
+          >
+            <Ionicons name="close-circle" size={18} color={SURFACE.faint} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      {loading && filtered.length === 0 ? (
+        <View style={styles.pickerEmptyWrap}>
+          <ActivityIndicator size="small" color={Studently.color.primary} />
+          <Text style={styles.pickerEmptyText}>Searching areas…</Text>
+        </View>
+      ) : filtered.length === 0 ? (
+        <View style={styles.pickerEmptyWrap}>
+          <Text style={styles.pickerEmptyText}>
+            No matching towns or neighborhoods found.
+          </Text>
+        </View>
+      ) : (
+        <FlatList
+          data={filtered}
+          keyExtractor={(item) => item.id}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.pickerListContent}
+          renderItem={({ item, index }) => {
+            const added = selectedSet.has(item.id);
+            const isLast = index === filtered.length - 1;
+            return (
+              <Pressable
+                onPress={() => {
+                  if (!added) onSelect(item);
+                }}
+                disabled={added}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.label.en}, ${item.context.en}`}
+                accessibilityState={{ disabled: added, selected: added }}
+                testID={`area-picker-row-${item.id}`}
+                style={({ pressed }) => [
+                  styles.pickerRow,
+                  !isLast && styles.pickerRowBorder,
+                  pressed && !added && styles.pickerRowPressed,
+                ]}
+              >
+                <View style={styles.pickerRowIcon}>
+                  <Ionicons
+                    name="location-outline"
+                    size={17}
+                    color={added ? SURFACE.okIcon : SURFACE.muted}
+                  />
+                </View>
+                <View style={styles.pickerRowCopy}>
+                  <Text style={styles.pickerRowTitle} numberOfLines={1}>
+                    {item.label.en}
+                  </Text>
+                  {item.context.en ? (
+                    <Text style={styles.pickerRowSub} numberOfLines={1}>
+                      {item.context.en}
+                    </Text>
+                  ) : null}
+                </View>
+                {added ? (
+                  <View style={styles.pickerAddedBadge}>
+                    <Ionicons name="checkmark" size={14} color={SURFACE.okIcon} />
+                    <Text style={styles.pickerAddedText}>Added</Text>
+                  </View>
+                ) : (
+                  <Ionicons
+                    name="add-circle-outline"
+                    size={22}
+                    color={Studently.color.primary}
+                  />
+                )}
+              </Pressable>
+            );
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -893,6 +1143,26 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#FFFFFF",
   },
+  saveErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: "#FEF2F2",
+    marginTop: -10,
+    marginBottom: 16,
+  },
+  saveErrorText: {
+    flex: 1,
+    fontFamily: Studently.type.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: "#B91C1C",
+  },
   statusHintText: {
     fontFamily: Studently.type.body,
     fontSize: 13,
@@ -928,7 +1198,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: SURFACE.divider,
   },
-  toggleRowDimmed: {
+  toggleCopyDimmed: {
     opacity: 0.45,
   },
   toggleCopy: {
@@ -946,5 +1216,209 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: SURFACE.muted,
+  },
+  pressedOpacity: {
+    opacity: 0.65,
+  },
+  areaAlertBlock: {
+    paddingBottom: 14,
+  },
+  areaChipsWrap: {
+    gap: 8,
+    marginTop: 2,
+  },
+  areaChipsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  areaChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 36,
+    paddingLeft: 12,
+    paddingRight: 8,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: SURFACE.subtle,
+    borderWidth: 1,
+    borderColor: SURFACE.border,
+    maxWidth: "100%",
+  },
+  areaChipText: {
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: SURFACE.ink,
+    flexShrink: 1,
+  },
+  areaChipRemoveBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#EAE7E1",
+  },
+  addAreaBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minHeight: 36,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: Studently.color.primaryMist,
+    borderWidth: 1,
+    borderColor: "#F5C6CA",
+  },
+  addAreaBtnPressed: {
+    backgroundColor: "#FCE4E6",
+  },
+  addAreaBtnText: {
+    fontFamily: Studently.type.bodySemi,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Studently.color.primary,
+  },
+  areaCountText: {
+    fontFamily: Studently.type.body,
+    fontSize: 12,
+    lineHeight: 16,
+    color: SURFACE.faint,
+  },
+
+  // Area alert searchable picker
+  pickerRoot: {
+    flex: 1,
+    backgroundColor: SURFACE.ground,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+  },
+  pickerTopBar: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+    marginBottom: 16,
+  },
+  pickerHeadCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  pickerTitle: {
+    fontFamily: Studently.type.display,
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: -0.4,
+    color: SURFACE.ink,
+  },
+  pickerSubtitle: {
+    fontFamily: Studently.type.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: SURFACE.muted,
+  },
+  pickerCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: SURFACE.subtle,
+  },
+  pickerSearchWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: SURFACE.border,
+    backgroundColor: SURFACE.subtle,
+    marginBottom: 12,
+  },
+  pickerSearchInput: {
+    flex: 1,
+    fontFamily: Studently.type.body,
+    fontSize: 15,
+    color: SURFACE.ink,
+    paddingVertical: 10,
+  },
+  pickerClearBtn: {
+    padding: 2,
+  },
+  pickerListContent: {
+    paddingBottom: 28,
+  },
+  pickerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 58,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+  },
+  pickerRowBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: SURFACE.divider,
+  },
+  pickerRowPressed: {
+    backgroundColor: SURFACE.subtle,
+  },
+  pickerRowIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: SURFACE.subtle,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  pickerRowCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  pickerRowTitle: {
+    fontFamily: Studently.type.bodySemi,
+    fontSize: 15,
+    lineHeight: 20,
+    color: SURFACE.ink,
+  },
+  pickerRowSub: {
+    fontFamily: Studently.type.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: SURFACE.muted,
+  },
+  pickerAddedBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: SURFACE.okBg,
+    borderWidth: 1,
+    borderColor: SURFACE.okBorder,
+  },
+  pickerAddedText: {
+    fontFamily: Studently.type.bodySemi,
+    fontSize: 12,
+    color: SURFACE.okInk,
+  },
+  pickerEmptyWrap: {
+    paddingVertical: 36,
+    alignItems: "center",
+    gap: 10,
+  },
+  pickerEmptyText: {
+    fontFamily: Studently.type.body,
+    fontSize: 14,
+    color: SURFACE.muted,
+    textAlign: "center",
   },
 });

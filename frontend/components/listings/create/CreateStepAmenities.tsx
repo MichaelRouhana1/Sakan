@@ -1,4 +1,5 @@
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
+import { SquishSwitch } from "@/components/ui/SquishSwitch";
 import { BuildingAccessFields } from "./CreateStepSpecs";
 import { patchOverride, resetOverride } from "@/features/listings/create/unitDrafts";
 import type { CreateListingDraft } from "@/features/listings/create/draft";
@@ -218,6 +219,13 @@ function IncludedInRent({ children }: { children: ReactNode }) {
   );
 }
 
+const WIZARD_SWITCH_COLORS = {
+  track: Lister.color.border,
+  trackOn: Lister.color.primary,
+  thumb: Lister.color.surface,
+  thumbOn: Lister.color.surface,
+};
+
 function SwitchRow({
   icon,
   title,
@@ -246,64 +254,59 @@ function SwitchRow({
 
   return (
     <View style={[divided && styles.switchRowDivided, indented && styles.switchRowIndentedWrap]}>
-      <Pressable
-        accessibilityRole="switch"
-        accessibilityLabel={title}
-        accessibilityState={{ checked }}
-        onPress={onToggle}
-        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+      <View
+        style={[
           styles.switchRow,
           indented && styles.switchRowIndented,
           !reducedMotion && webTransition,
-          hovered && styles.switchRowHover,
-          pressed && styles.pressed,
         ]}
       >
-        <View style={[styles.switchIconBox, checked && styles.switchIconBoxOn]}>
-          <Ionicons
-            name={icon}
-            size={designSize(17)}
-            color={checked ? Lister.color.primary : Lister.color.inkMuted}
-          />
-        </View>
-        <View style={styles.switchCopy}>
-          <View style={styles.switchTitleRow}>
-            <LText variant="caption" style={styles.switchTitle}>
-              {title}
-            </LText>
-            {badge ? (
-              <View style={[styles.rentTag, checked && styles.rentTagOn]}>
-                <LText
-                  variant="caption"
-                  style={[styles.rentTagText, checked && styles.rentTagTextOn]}
-                >
-                  {badge}
-                </LText>
-              </View>
-            ) : null}
-          </View>
-          {subtitle ? (
-            <LText variant="caption" style={styles.switchSub}>
-              {subtitle}
-            </LText>
-          ) : null}
-        </View>
-        <View
-          style={[
-            styles.switchTrack,
-            checked && styles.switchTrackOn,
-            !reducedMotion && webSwitchTransition,
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          onPress={onToggle}
+          style={({ pressed }: { pressed: boolean }) => [
+            styles.switchRowTrigger,
+            pressed && styles.pressed,
           ]}
         >
-          <View
-            style={[
-              styles.switchThumb,
-              checked && styles.switchThumbOn,
-              !reducedMotion && webThumbTransition,
-            ]}
-          />
-        </View>
-      </Pressable>
+          <View style={[styles.switchIconBox, checked && styles.switchIconBoxOn]}>
+            <Ionicons
+              name={icon}
+              size={designSize(17)}
+              color={checked ? Lister.color.primary : Lister.color.inkMuted}
+            />
+          </View>
+          <View style={styles.switchCopy}>
+            <View style={styles.switchTitleRow}>
+              <LText variant="caption" style={styles.switchTitle}>
+                {title}
+              </LText>
+              {badge ? (
+                <View style={[styles.rentTag, checked && styles.rentTagOn]}>
+                  <LText
+                    variant="caption"
+                    style={[styles.rentTagText, checked && styles.rentTagTextOn]}
+                  >
+                    {badge}
+                  </LText>
+                </View>
+              ) : null}
+            </View>
+            {subtitle ? (
+              <LText variant="caption" style={styles.switchSub}>
+                {subtitle}
+              </LText>
+            ) : null}
+          </View>
+        </Pressable>
+        <SquishSwitch
+          accessibilityLabel={title}
+          value={checked}
+          onValueChange={() => onToggle()}
+          colors={WIZARD_SWITCH_COLORS}
+        />
+      </View>
       {footer ? <View style={styles.switchFooter}>{footer}</View> : null}
     </View>
   );
@@ -2063,6 +2066,14 @@ const baseStyles = StyleSheet.create({
   rentTagTextOn: {
     fontFamily: Lister.type.bodySemi,
     color: Lister.color.primary,
+  },
+  switchRowTrigger: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    ...webPointer,
   },
   switchTrack: {
     width: 40,

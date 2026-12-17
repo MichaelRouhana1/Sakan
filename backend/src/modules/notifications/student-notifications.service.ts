@@ -3,14 +3,18 @@ import { db, sqlClient } from "../../db/index.js";
 import {
   institutions,
   savedListings,
+  searchLocations,
   studentNotificationDeliveries,
   studentNotificationEvents,
+  studentNotifiedListings,
   universities,
+  userAreaAlerts,
   userPushTokens,
   users,
   type StudentNotificationDeliveryKind,
   type StudentNotificationEventKind,
   type StudentNotificationEventPayload,
+  type StudentNotifiedListingSource,
 } from "../../db/schema/index.js";
 import { campusHousingRadiusMeters } from "../campus/campus.repository.js";
 import {
@@ -18,11 +22,14 @@ import {
   type ExpoPushTransport,
 } from "./expo-push.service.js";
 import {
+  ANDROID_CHANNEL_AREA_ALERTS,
   ANDROID_CHANNEL_CAMPUS_DIGEST,
   ANDROID_CHANNEL_SAVED_LISTINGS,
   SAVED_SHORTLIST_PATH,
   STUDENT_DAILY_PUSH_CAP,
+  STUDENT_EVENT_DEBOUNCE_MS,
   beirutDayStartUtc,
+  buildAreaAlertPath,
   buildCampusDigestPath,
   buildListingDetailPath,
   getBeirutDateParts,
@@ -44,6 +51,9 @@ export type StudentNotificationsSummary = {
   savedSent: number;
   savedSkippedCap: number;
   savedSkippedDedupe: number;
+  areaSent: number;
+  areaSkippedCap: number;
+  areaDeferredQuietHours: number;
   digestSent: number;
   digestSkippedEmpty: number;
   digestSkippedCap: number;
@@ -711,20 +721,245 @@ export class StudentNotificationsService {
     }
   }
 
+  private async recordNotifiedListings(
+    userId: string,
+    listingIds: string[],
+    source: StudentNotifiedListingSource,
+    now: Date,
+  ) {
+    if (listingIds.length === 0) return;
+    await db
+      .insert(studentNotifiedListings)
+      .values(
+        listingIds.map((listingId) => ({
+          userId,
+          listingId,
+          source,
+          notifiedAt: now,
+        })),
+      )
+      .onConflictDoNothing({
+        target: [
+          studentNotifiedListings.userId,
+          studentNotifiedListings.listingId,
+        ],
+      });
+  }
+
+  private async findNewListingsForAreaAlert(input: {
+    userId: string;
+    canonicalArea: string;
+    since: Date;
+    debounceCutoff: Date;
+    now: Date;
+  }): Promise<{
+    count: number;
+    minRentUsd: number | null;
+    maxPublishedAt: Date | null;
+    listingIds: string[];
+  }> {
+    const rows = await db.execute(sql`
+      SELECT
+        l.id,
+        l.monthly_rent_usd::int AS "monthlyRentUsd",
+        COALESCE(l.published_at, l.created_at) AS "publishedAt"
+      FROM listing_resolved l
+      WHERE l.status = 'active'
+        AND l.availability <> 'rented'
+        AND l.hidden = false
+        AND l.hidden_reason IS NULL
+        AND l.expires_at > ${input.now.toISOString()}::timestamptz
+        AND l.poster_id <> ${input.userId}::uuid
+        AND l.area = ${input.canonicalArea}
+        AND COALESCE(l.published_at, l.created_at) > ${input.since.toISOString()}::timestamptz
+        AND COALESCE(l.published_at, l.created_at) <= ${input.debounceCutoff.toISOString()}::timestamptz
+        AND NOT EXISTS (
+          SELECT 1
+          FROM student_notified_listings snl
+          WHERE snl.user_id = ${input.userId}::uuid
+            AND snl.listing_id = l.id
+        )
+      ORDER BY COALESCE(l.published_at, l.created_at) ASC, l.id ASC
+    `);
+
+    const items = rows as unknown as Array<{
+      id: string;
+      monthlyRentUsd: number | null;
+      publishedAt: string | Date;
+    }>;
+    if (items.length === 0) {
+      return { count: 0, minRentUsd: null, maxPublishedAt: null, listingIds: [] };
+    }
+
+    let minRentUsd: number | null = null;
+    let maxPublishedAt: Date | null = null;
+    const listingIds: string[] = [];
+    for (const item of items) {
+      listingIds.push(String(item.id));
+      const rent = item.monthlyRentUsd != null ? Number(item.monthlyRentUsd) : null;
+      if (rent != null && Number.isFinite(rent)) {
+        minRentUsd = minRentUsd == null ? rent : Math.min(minRentUsd, rent);
+      }
+      const pub = new Date(String(item.publishedAt));
+      if (!maxPublishedAt || pub.getTime() > maxPublishedAt.getTime()) {
+        maxPublishedAt = pub;
+      }
+    }
+
+    return {
+      count: listingIds.length,
+      minRentUsd,
+      maxPublishedAt,
+      listingIds,
+    };
+  }
+
+  private async runAreaAlerts(
+    now: Date,
+    expo: ExpoPushTransport,
+    summary: StudentNotificationsSummary,
+  ) {
+    const candidates = await db
+      .select({
+        id: userAreaAlerts.id,
+        userId: userAreaAlerts.userId,
+        locationId: userAreaAlerts.locationId,
+        lastNotifiedAt: userAreaAlerts.lastNotifiedAt,
+        canonicalArea: searchLocations.canonicalArea,
+        nameEn: searchLocations.nameEn,
+      })
+      .from(userAreaAlerts)
+      .innerJoin(users, eq(users.id, userAreaAlerts.userId))
+      .innerJoin(
+        searchLocations,
+        eq(searchLocations.id, userAreaAlerts.locationId),
+      )
+      .where(
+        and(
+          eq(users.accountStatus, "active"),
+          eq(users.areaAlertsPushEnabled, true),
+          eq(searchLocations.active, true),
+          eq(searchLocations.selectable, true),
+          sql`${searchLocations.canonicalArea} IS NOT NULL`,
+          sql`${searchLocations.kind} IN ('area', 'locality', 'neighborhood')`,
+        ),
+      )
+      .orderBy(asc(userAreaAlerts.createdAt), asc(userAreaAlerts.id));
+
+    if (candidates.length === 0) return;
+
+    const tokensByUser = await this.activeTokensByUsers([
+      ...new Set(candidates.map((c) => c.userId)),
+    ]);
+    const debounceCutoff = new Date(now.getTime() - STUDENT_EVENT_DEBOUNCE_MS);
+    const quiet = isInBeirutQuietHours(now);
+    const beirut = getBeirutDateParts(now);
+    const dayStart = beirutDayStartUtc(now);
+
+    for (const candidate of candidates) {
+      if (!candidate.canonicalArea) continue;
+      const tokens = tokensByUser.get(candidate.userId) ?? [];
+      if (tokens.length === 0) continue;
+
+      const matched = await this.findNewListingsForAreaAlert({
+        userId: candidate.userId,
+        canonicalArea: candidate.canonicalArea,
+        since: candidate.lastNotifiedAt,
+        debounceCutoff,
+        now,
+      });
+      if (matched.count <= 0 || !matched.maxPublishedAt) continue;
+
+      // 22:00-08:30 Asia/Beirut quiet hours: defer without advancing watermark so
+      // overnight listings are delivered in one grouped push after 08:30.
+      if (quiet) {
+        summary.areaDeferredQuietHours += 1;
+        continue;
+      }
+
+      const logicalKey = `${candidate.userId}:${candidate.locationId}:area_new_listing:${beirut.dateKey}:${matched.maxPublishedAt.toISOString()}`;
+      if (await this.hasSentLogicalKey(logicalKey)) continue;
+
+      const sentToday = await this.countSentLogicalToday(
+        candidate.userId,
+        dayStart,
+      );
+      if (sentToday >= STUDENT_DAILY_PUSH_CAP) {
+        summary.areaSkippedCap += 1;
+        continue;
+      }
+
+      const areaLabel = candidate.nameEn.trim() || candidate.canonicalArea;
+      const title =
+        matched.count === 1
+          ? `1 new listing in ${areaLabel}`
+          : `${matched.count} new listings in ${areaLabel}`;
+      const body =
+        matched.minRentUsd != null
+          ? `Starting from $${matched.minRentUsd}/mo. Tap to browse.`
+          : "Tap to browse new listings in this area.";
+      const path = buildAreaAlertPath(candidate.canonicalArea);
+
+      const result = await this.sendToUserTokens({
+        expo,
+        userId: candidate.userId,
+        tokens,
+        kind: "area_new_listing",
+        entityId: candidate.id,
+        logicalKey,
+        title,
+        body,
+        channelId: ANDROID_CHANNEL_AREA_ALERTS,
+        data: {
+          path,
+          locationId: candidate.locationId,
+          canonicalArea: candidate.canonicalArea,
+          count: matched.count,
+          kind: "area_new_listing",
+        },
+        now,
+      });
+
+      if (result.sentAny) {
+        summary.areaSent += 1;
+        await this.recordNotifiedListings(
+          candidate.userId,
+          matched.listingIds,
+          "area_alert",
+          now,
+        );
+        await db
+          .update(userAreaAlerts)
+          .set({ lastNotifiedAt: matched.maxPublishedAt })
+          .where(eq(userAreaAlerts.id, candidate.id));
+      }
+      summary.failed += result.failed;
+    }
+  }
+
   /**
    * Counts new listings matching the EXACT same active/visibility/proximity criteria
    * as `listingsRepository.listActiveNearUniversities` with `campusHousingRadiusMeters` (2500m),
-   * restricted to listings published after `since`.
+   * restricted to listings published after `since` and not already notified to `userId`.
    */
   async countNewListingsNearCampus(input: {
     campusId: string;
     since: Date;
     now: Date;
-  }): Promise<{ count: number; minRentUsd: number | null }> {
+    userId?: string;
+  }): Promise<{ count: number; minRentUsd: number | null; listingIds: string[] }> {
+    const dedupeClause = input.userId
+      ? sql`AND NOT EXISTS (
+          SELECT 1
+          FROM student_notified_listings snl
+          WHERE snl.user_id = ${input.userId}::uuid
+            AND snl.listing_id = l.id
+        )`
+      : sql``;
     const rows = await db.execute(sql`
       SELECT
-        COUNT(*)::int AS count,
-        MIN(l.monthly_rent_usd)::int AS "minRentUsd"
+        l.id,
+        l.monthly_rent_usd::int AS "monthlyRentUsd"
       FROM listing_resolved l
       JOIN universities c ON c.id = ${input.campusId}::uuid AND c.active = true
       WHERE l.status = 'active'
@@ -736,12 +971,25 @@ export class StudentNotificationsService {
         AND c.location IS NOT NULL
         AND ST_DWithin(l.location, c.location, ${campusHousingRadiusMeters})
         AND COALESCE(l.published_at, l.created_at) > ${input.since.toISOString()}::timestamptz
+        ${dedupeClause}
     `);
-    const row = rows[0] as { count?: number; minRentUsd?: number | null } | undefined;
-    const count = Number(row?.count ?? 0);
+    const items = rows as unknown as Array<{
+      id: string;
+      monthlyRentUsd: number | null;
+    }>;
+    let minRentUsd: number | null = null;
+    const listingIds: string[] = [];
+    for (const item of items) {
+      listingIds.push(String(item.id));
+      const rent = item.monthlyRentUsd != null ? Number(item.monthlyRentUsd) : null;
+      if (rent != null && Number.isFinite(rent)) {
+        minRentUsd = minRentUsd == null ? rent : Math.min(minRentUsd, rent);
+      }
+    }
     return {
-      count,
-      minRentUsd: count > 0 && row?.minRentUsd != null ? Number(row.minRentUsd) : null,
+      count: listingIds.length,
+      minRentUsd,
+      listingIds,
     };
   }
 
@@ -803,6 +1051,7 @@ export class StudentNotificationsService {
         campusId: candidate.campusId,
         since,
         now,
+        userId: candidate.userId,
       });
 
       if (stats.count <= 0) {
@@ -814,8 +1063,8 @@ export class StudentNotificationsService {
         candidate.institutionShortName?.trim() || candidate.campusName.trim();
       const title =
         stats.count === 1
-          ? `1 new room near ${campusLabel}`
-          : `${stats.count} new rooms near ${campusLabel}`;
+          ? `1 new listing near ${campusLabel}`
+          : `${stats.count} new listings near ${campusLabel}`;
       const body =
         stats.minRentUsd != null
           ? `Starting from $${stats.minRentUsd}/mo. Tap to browse.`
@@ -843,6 +1092,12 @@ export class StudentNotificationsService {
 
       if (result.sentAny) {
         summary.digestSent += 1;
+        await this.recordNotifiedListings(
+          candidate.userId,
+          stats.listingIds,
+          "campus_digest",
+          now,
+        );
         await db
           .update(users)
           .set({ campusDigestLastSentAt: now, updatedAt: now })
@@ -924,6 +1179,9 @@ export class StudentNotificationsService {
       savedSent: 0,
       savedSkippedCap: 0,
       savedSkippedDedupe: 0,
+      areaSent: 0,
+      areaSkippedCap: 0,
+      areaDeferredQuietHours: 0,
       digestSent: 0,
       digestSkippedEmpty: 0,
       digestSkippedCap: 0,
@@ -934,6 +1192,7 @@ export class StudentNotificationsService {
     const lockedRun = await this.withAdvisoryLock(async () => {
       summary.locked = true;
       await this.drainSavedEvents(now, expo, summary);
+      await this.runAreaAlerts(now, expo, summary);
       await this.runCampusDigest(now, expo, summary);
       if (!options?.skipReceipts) {
         try {

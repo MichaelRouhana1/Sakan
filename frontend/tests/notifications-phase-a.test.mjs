@@ -77,6 +77,23 @@ test("safeNotificationPath allows only exact allowlisted routes", () => {
     ),
     `/(renter)/(tabs)/(explore)/search?campusId=${CAMPUS_UUID}&sort=newest`,
   );
+  // Student area alerts search (single canonical area + sort=newest)
+  assert.equal(
+    safeNotificationPath(
+      "/(renter)/(tabs)/(explore)/search?areas=Hamra&sort=newest",
+    ),
+    "/(renter)/(tabs)/(explore)/search?areas=Hamra&sort=newest",
+  );
+  assert.equal(
+    safeNotificationPath(
+      "/(renter)/(tabs)/(explore)/search?areas=Sin%20el%20Fil&sort=newest",
+    ),
+    "/(renter)/(tabs)/(explore)/search?areas=Sin%20el%20Fil&sort=newest",
+  );
+  assert.equal(
+    safeNotificationPath("/(renter)/(tabs)/(explore)/search?areas=Rawda"),
+    "/(renter)/(tabs)/(explore)/search?areas=Rawda&sort=newest",
+  );
 });
 
 test("safeNotificationPath rejects external URLs, traversal, and unexpected params", () => {
@@ -96,6 +113,11 @@ test("safeNotificationPath rejects external URLs, traversal, and unexpected para
     `/(renter)/(tabs)/(explore)/search?campusId=${CAMPUS_UUID}&radiusKm=500&sort=newest`,
     `/(renter)/(tabs)/(explore)/search?campusId=${CAMPUS_UUID}&sort=rent_asc`,
     `/(renter)/(tabs)/(explore)/search?campusId=bad-id&sort=newest`,
+    "/(renter)/(tabs)/(explore)/search?areas=Hamra,Rawda&sort=newest",
+    "/(renter)/(tabs)/(explore)/search?areas=Hamra&sort=rent_asc",
+    "/(renter)/(tabs)/(explore)/search?areas=Hamra&q=evil&sort=newest",
+    "/(renter)/(tabs)/(explore)/search?areas=javascript:alert(1)&sort=newest",
+    "/(renter)/(tabs)/(explore)/search?areas=&sort=newest",
     `/campus/schedule`, // Not in v1 (class reminders excluded)
   ];
   for (const input of rejected) {
@@ -255,4 +277,70 @@ test("Phase A bug-fix invariants hold in native notification modules", async () 
   assert.match(appConfigSrc, /notification-icon\.png/);
   assert.match(appConfigSrc, /#EA3F4A/);
   assert.match(appConfigSrc, /NSAllowsArbitraryLoads:\s*true/, "NSAllowsArbitraryLoads must remain untouched");
+});
+
+test("Notification settings use SquishSwitch, optimistic per-key saving, and updated copy", async () => {
+  const viewsSrc = await readFile(
+    path.join(FRONTEND_ROOT, "components/notifications/NotificationViews.tsx"),
+    "utf8",
+  );
+  const sheetSrc = await readFile(
+    path.join(FRONTEND_ROOT, "components/notifications/NotificationSettingsSheet.native.tsx"),
+    "utf8",
+  );
+  const prefsSrc = await readFile(
+    path.join(FRONTEND_ROOT, "features/notifications/useNotificationPreferences.ts"),
+    "utf8",
+  );
+  const permsSrc = await readFile(
+    path.join(FRONTEND_ROOT, "features/notifications/notificationPermissions.native.ts"),
+    "utf8",
+  );
+
+  // Uses shared SquishSwitch instead of RN Switch
+  assert.match(viewsSrc, /import \{ SquishSwitch \} from "@\/components\/ui\/SquishSwitch"/);
+  assert.match(viewsSrc, /<SquishSwitch\b/);
+  assert.doesNotMatch(viewsSrc, /<Switch\b/);
+
+  // Never disables all switches while saving (prevents untouched switches fading pale pink)
+  assert.doesNotMatch(sheetSrc, /updating=\{updatePrefs\.isPending\}/);
+  assert.match(sheetSrc, /onError:\s*\(\) =>/);
+  assert.match(prefsSrc, /onMutate:/);
+  assert.match(prefsSrc, /onError:/);
+  assert.doesNotMatch(prefsSrc, /await refreshUser\(\)/);
+
+  // Exact updated labels & short one-line descriptions; no 6:00 PM or once daily in UI
+  assert.match(viewsSrc, /label="Saved listing price drops"/);
+  assert.match(viewsSrc, /subtitle="When rent drops on a listing you saved\."/);
+  assert.match(viewsSrc, /label="Saved listing availability"/);
+  assert.match(
+    viewsSrc,
+    /subtitle="When a listing you saved gets taken, or becomes available again\."/,
+  );
+  assert.match(viewsSrc, /label="New listings near my campus"/);
+  assert.match(viewsSrc, /New listings near \$\{campusName\.trim\(\)\}\./);
+  assert.doesNotMatch(viewsSrc, /6:00 PM/i);
+  assert.doesNotMatch(viewsSrc, /once daily/i);
+  assert.doesNotMatch(viewsSrc, /New rooms near/);
+  assert.doesNotMatch(permsSrc, /New rooms near/);
+  assert.doesNotMatch(permsSrc, /Daily summary/i);
+
+  // Part 2 area alerts UI + Android channel invariants
+  assert.match(viewsSrc, /label="New listings in my areas"/);
+  assert.match(viewsSrc, /export function AreaAlertPickerView/);
+  assert.match(viewsSrc, /SELECTABLE_AREA_KINDS = new Set\(\["area", "locality", "neighborhood"\]\)/);
+  assert.match(permsSrc, /id: "area-alerts"/);
+
+  // Unified SquishSwitch shared timing & zero-overshoot invariants
+  const squishTypes = await readFile(path.join(FRONTEND_ROOT, "components/ui/SquishSwitch.types.ts"), "utf8");
+  const squishNative = await readFile(path.join(FRONTEND_ROOT, "components/ui/SquishSwitch.tsx"), "utf8");
+  const squishWeb = await readFile(path.join(FRONTEND_ROOT, "components/ui/ReactBitsSquishSwitch.web.tsx"), "utf8");
+  assert.match(squishTypes, /export const squishTiming =/);
+  assert.match(squishNative, /react-native-reanimated/);
+  assert.match(squishNative, /squishTiming/);
+  assert.match(squishNative, /if \(targetRef\.current === value\)/);
+  assert.doesNotMatch(squishNative, /Animated\.spring/);
+  assert.match(squishWeb, /squishTiming/);
+  assert.match(squishWeb, /if \(targetRef\.current === on\) return;/);
+  assert.doesNotMatch(squishWeb, /type:\s*'spring'/);
 });
