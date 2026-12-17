@@ -205,6 +205,11 @@ export class ListingsService {
     return listingsRepository.findPublicByIds(unique);
   }
 
+  private homeAreasCache: {
+    expiresAt: number;
+    value: Awaited<ReturnType<typeof listingsRepository.listHomeAreasByCampusPopularity>>;
+  } | null = null;
+
   /** Home discover: top areas by pins + top campuses by nearby pins. */
   async homePopular(limit = 10) {
     const [areas, universities] = await Promise.all([
@@ -212,6 +217,24 @@ export class ListingsService {
       listingsRepository.topCampusesByNearbyPins(limit),
     ]);
     return { areas, universities };
+  }
+
+  /** Home discover Areas tab: top 20 well-known student areas ranked by campus proximity. */
+  async homeAreas(limit = 20) {
+    const now = Date.now();
+    if (this.homeAreasCache && this.homeAreasCache.expiresAt > now) {
+      return this.homeAreasCache.value.slice(0, limit);
+    }
+    const value = await listingsRepository.listHomeAreasByCampusPopularity(limit);
+    this.homeAreasCache = {
+      expiresAt: now + 60_000,
+      value,
+    };
+    return value;
+  }
+
+  clearHomeAreasCache() {
+    this.homeAreasCache = null;
   }
 
   async recordView(id: string, viewer?: { id: string; role: "renter" | "poster" }, input: ActivityInput = {platform:'unknown'}, ip?: string) {

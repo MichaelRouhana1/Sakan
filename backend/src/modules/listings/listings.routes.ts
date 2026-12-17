@@ -104,6 +104,10 @@ listingsRouter.get("/home-popular", (req, res, next) =>
   listingsController.homePopular(req, res, next),
 );
 
+listingsRouter.get("/home-areas", (req, res, next) =>
+  listingsController.homeAreas(req, res, next),
+);
+
 listingsRouter.get("/batch", (req, res, next) =>
   listingsController.listByIds(req, res, next),
 );

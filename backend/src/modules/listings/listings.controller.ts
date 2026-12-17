@@ -221,6 +221,15 @@ export class ListingsController {
     }
   }
 
+  async homeAreas(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = await listingsService.homeAreas();
+      res.json({ data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async recordView(req: Request, res: Response, next: NextFunction) {
     try {
       const data = await listingsService.recordView(

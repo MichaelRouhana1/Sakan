@@ -78,6 +78,32 @@ export function buildHomeUniversityTiles(
   }));
 }
 
+/**
+ * Compute live private university and campus counts from `/api/institutions` data.
+ * Uses the same active private university filter and slug deduplication as the Unis tab.
+ * Returns null while data is not yet loaded so callers can fall back cleanly.
+ */
+export function summarizeHomeUniversityCatalog(
+  institutions: readonly Institution[] | undefined,
+): { universities: number; campuses: number } | null {
+  if (!institutions || institutions.length === 0) return null;
+  const seen = new Set<string>();
+  let universities = 0;
+  let campuses = 0;
+
+  for (const inst of institutions) {
+    if (isPublicLebaneseUniversity(inst)) continue;
+    if (!inst.campuses || inst.campuses.length === 0) continue;
+    const key = inst.slug.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    universities += 1;
+    campuses += inst.campuses.length;
+  }
+
+  return universities > 0 ? { universities, campuses } : null;
+}
+
 /** Split university tiles into pages of 10 (e.g., 10, 10, 10, 6 for 36 universities). */
 export function paginateHomeUniversities(
   tiles: readonly HomeUniversityTile[],

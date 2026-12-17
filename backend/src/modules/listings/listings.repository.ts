@@ -1208,7 +1208,7 @@ export class ListingsRepository {
     return rows.length;
   }
 
-  /** Top areas by active listing pin count (home discover grid). */
+  /** Top areas by active listing pin count (home discover grid & rail pills). */
   async topAreasByPinCount(limit = 10) {
     const rows = await db
       .select({
@@ -1226,6 +1226,134 @@ export class ListingsRepository {
       name: String(r.name),
       count: Number(r.count ?? 0),
     }));
+  }
+
+  /**
+   * Top 20 well-known Lebanese student areas ordered by real campus popularity
+   * for the Homepage "Popular across Lebanon" → Areas tab (2 pages of 10).
+   *
+   * Curated pool: 20 real selectable `search_locations` rows covering Beirut,
+   * Baabda, Matn, Keserwan, Byblos, Tripoli, Saida, and Zahle (including all
+   * 10 areas with curated photos).
+   *
+   * Ranking rule:
+   * 1. Active private university campuses within 1.5 km of each area's `center`
+   *    point — measured consistently from `center` for all 20 areas (never
+   *    mixing boundary polygons for some areas with center points for others).
+   * 2. Tie-breaker: active, non-rented, non-hidden, unexpired listings in that
+   *    `canonical_area`.
+   * 3. Deterministic alphabetical order by `canonical_area`.
+   */
+  async listHomeAreasByCampusPopularity(limit = 20): Promise<
+    {
+      id: string;
+      canonicalArea: string;
+      name: string;
+      district: string;
+      imageUrl: string | null;
+      campusCount: number;
+      activeCount: number;
+    }[]
+  > {
+    const curatedNames = [
+      "Achrafieh",
+      "Hamra",
+      "Badaro",
+      "Verdun",
+      "Ras Beirut",
+      "Mar Mikhael",
+      "Gemmayzeh",
+      "Furn El Chebbak",
+      "Hadath",
+      "Baabda",
+      "Dekwaneh",
+      "Sin El Fil",
+      "Mansouriyet El-Matn",
+      "Jounieh",
+      "Kaslik",
+      "Zouk Mosbeh",
+      "Byblos",
+      "Tripoli",
+      "Saida",
+      "Zahle",
+    ];
+    const campusProximityMeters = 1500;
+    const curatedNameList = sql.join(
+      curatedNames.map((name) => sql`${name}`),
+      sql`, `,
+    );
+    const result = await db.execute(sql`
+      WITH curated_areas AS MATERIALIZED (
+        SELECT id, canonical_area, district_en, image_url, center
+        FROM search_locations
+        WHERE active = true
+          AND selectable = true
+          AND canonical_area IN (${curatedNameList})
+      ),
+      private_campuses AS MATERIALIZED (
+        SELECT u.id, u.location
+        FROM universities u
+        LEFT JOIN institutions i ON i.id = u.institution_id
+        WHERE u.active = true
+          AND u.location IS NOT NULL
+          AND COALESCE(LOWER(u.slug), '') NOT IN ('lu', 'lu-fanar')
+          AND COALESCE(LOWER(i.slug), '') NOT IN ('lu')
+          AND COALESCE(LOWER(u.name), '') NOT LIKE '%lebanese university%'
+          AND COALESCE(LOWER(i.name), '') NOT LIKE '%lebanese university%'
+      ),
+      campus_counts AS (
+        SELECT
+          ca.id AS location_id,
+          COUNT(pc.id)::int AS campus_count
+        FROM curated_areas ca
+        LEFT JOIN private_campuses pc
+          ON ca.center IS NOT NULL
+         AND ST_DWithin(ca.center, pc.location, ${campusProximityMeters})
+        GROUP BY ca.id
+      ),
+      live_listings AS (
+        SELECT area, COUNT(*)::int AS active_count
+        FROM listing_resolved
+        WHERE status = 'active'
+          AND availability <> 'rented'
+          AND hidden = false
+          AND hidden_reason IS NULL
+          AND expires_at > now()
+          AND area IN (${curatedNameList})
+        GROUP BY area
+      )
+      SELECT
+        ca.id,
+        ca.canonical_area::text AS "canonicalArea",
+        ca.district_en AS district,
+        ca.image_url AS "imageUrl",
+        COALESCE(cc.campus_count, 0)::int AS "campusCount",
+        COALESCE(ll.active_count, 0)::int AS "activeCount"
+      FROM curated_areas ca
+      LEFT JOIN campus_counts cc ON cc.location_id = ca.id
+      LEFT JOIN live_listings ll ON ll.area = ca.canonical_area
+      ORDER BY
+        COALESCE(cc.campus_count, 0) DESC,
+        COALESCE(ll.active_count, 0) DESC,
+        LOWER(ca.canonical_area) ASC,
+        ca.canonical_area ASC
+      LIMIT ${limit}
+    `);
+    const rows = Array.isArray(result)
+      ? result
+      : ((result as { rows?: Record<string, unknown>[] }).rows ?? []);
+    return rows.map((row) => {
+      const canonicalArea = String(row.canonicalArea);
+      return {
+        id: String(row.id),
+        canonicalArea,
+        name: canonicalArea,
+        district: row.district != null ? String(row.district) : "",
+        imageUrl: row.imageUrl != null ? String(row.imageUrl) : null,
+        campusCount: Number(row.campusCount ?? 0),
+        activeCount: Number(row.activeCount ?? 0),
+      };
+    });
   }
 
   /**

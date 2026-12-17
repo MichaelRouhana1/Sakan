@@ -45,6 +45,7 @@ import {
   buildHomeUniversityTiles,
   HOME_UNIVERSITY_PAGE_SIZE,
   paginateHomeUniversities,
+  summarizeHomeUniversityCatalog,
 } from "@/features/universities/homeUniversities";
 import {
   AREA_REGIONS,
@@ -57,13 +58,21 @@ import {
   STEPS,
   TESTIMONIALS,
   VALUE_PROPS,
-  areaTileImage,
   type HomeDiscoverTabId,
 } from "@/components/web/home/homeData";
 import { HomePropertyCardNative } from "@/components/listings/detail/HomePropertyCardNative";
 import { InstitutionLogo } from "@/components/universities/InstitutionLogo";
+import { useHomeAreas } from "@/features/listings/useHomeAreas";
+import {
+  formatAreaCardMeta,
+  HOME_AREA_MAX_ITEMS,
+  HOME_AREA_PAGE_SIZE,
+  paginateHomeAreas,
+  type HomeAreaTile,
+} from "@/features/listings/homeAreas";
 import { useHomePopular } from "@/features/listings/useHomePopular";
 import { useListings } from "@/features/listings/useListings";
+import { resolveMediaUrl } from "@/lib/mediaUrl";
 import { ConnectionErrorState } from "@/components/network/ConnectionErrorState";
 import { ContentFadeReveal, ExploreRailSkeleton } from "@/components/network/SkeletonPulse";
 import { useNetwork } from "@/features/network/NetworkProvider";
@@ -113,6 +122,98 @@ function pushSearch(params?: BrowseDestination) {
   } as never);
 }
 
+function AreaCityCardMobile({
+  name,
+  meta,
+  image,
+  width,
+  height,
+  onPress,
+}: {
+  name: string;
+  meta: string | null;
+  image: string | null;
+  width: number;
+  height: number;
+  onPress: () => void;
+}) {
+  const uri = resolveMediaUrl(image);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [uri]);
+  const hasImage = !!uri && !failed;
+  const iconWellSize = Math.min(54, Math.round(width * 0.34));
+
+  return (
+    <Pressable
+      onPress={onPress}
+      testID={`mobile-home-area-card-${name}`}
+      accessibilityRole="button"
+      accessibilityLabel={meta ? `${name} — ${meta}` : name}
+      style={[areaCardStyles.card, { width, height }]}
+    >
+      {hasImage ? (
+        <View style={areaCardStyles.photoFrame}>
+          <Image
+            source={{ uri: uri! }}
+            onError={() => setFailed(true)}
+            style={{ width, height }}
+            contentFit="cover"
+          />
+          <LinearGradient
+            colors={["rgba(18,24,38,0)", "rgba(18,24,38,0.34)", "rgba(18,24,38,0.82)"]}
+            locations={[0.25, 0.62, 1]}
+            style={areaCardStyles.photoOverlay}
+          />
+          <View style={areaCardStyles.photoTextWrap}>
+            <Text style={areaCardStyles.photoName} numberOfLines={2}>
+              {name}
+            </Text>
+            {meta ? (
+              <Text style={areaCardStyles.photoMeta} numberOfLines={1}>
+                {meta}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      ) : (
+        <LinearGradient
+          colors={["#FFF6F7", "#FFFFFF", "#FDF9FA"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={areaCardStyles.fallbackFill}
+        >
+          <View
+            style={[
+              areaCardStyles.iconWell,
+              {
+                width: iconWellSize,
+                height: iconWellSize,
+                borderRadius: iconWellSize / 2,
+              },
+            ]}
+          >
+            <Ionicons
+              name="location-outline"
+              size={Math.round(iconWellSize * 0.46)}
+              color={Studently.color.primary}
+            />
+          </View>
+          <View style={areaCardStyles.textStack}>
+            <Text style={areaCardStyles.fallbackName} numberOfLines={2}>
+              {name}
+            </Text>
+            {meta ? (
+              <Text style={areaCardStyles.fallbackMeta} numberOfLines={1}>
+                {meta}
+              </Text>
+            ) : null}
+          </View>
+        </LinearGradient>
+      )}
+    </Pressable>
+  );
+}
+
 export default function RenterNewHomeScreen() {
   const { user, isSignedIn, isLoading: authLoading, refreshUser } =
     useAuthSession();
@@ -138,6 +239,8 @@ export default function RenterNewHomeScreen() {
     extrapolate: "clamp",
   });
   const [discoverTab, setDiscoverTab] = useState<HomeDiscoverTabId>("areas");
+  const [areaPage, setAreaPage] = useState(0);
+  const areaScrollRef = useRef<ScrollView>(null);
   const [uniPage, setUniPage] = useState(0);
   const uniScrollRef = useRef<ScrollView>(null);
   const [railPill, setRailPill] = useState<string>("All areas");
@@ -150,6 +253,7 @@ export default function RenterNewHomeScreen() {
   const [campusError, setCampusError] = useState<string | null>(null);
   const { isOnline, reportOfflineFailure } = useNetwork();
   const institutions = useInstitutions();
+  const homeAreas = useHomeAreas();
   const homePopular = useHomePopular();
   const homeListings = useListings({
     sort: "newest",
@@ -169,23 +273,56 @@ export default function RenterNewHomeScreen() {
     railScrollRef.current?.scrollTo({ x: 0, animated: false });
   }, [railPill]);
 
-  const areaTiles = useMemo(() => {
+  const areaTiles: HomeAreaTile[] = useMemo(() => {
+    const ranked = homeAreas.data ?? [];
+    if (ranked.length > 0) {
+      return ranked.slice(0, HOME_AREA_MAX_ITEMS).map((a) => ({
+        key: a.id,
+        label: a.name,
+        canonicalArea: a.canonicalArea,
+        district: a.district,
+        image: a.imageUrl ?? null,
+        campusCount: a.campusCount,
+        activeCount: a.activeCount,
+        kind: "area" as const,
+      }));
+    }
     const live = homePopular.data?.areas ?? [];
     if (live.length > 0) {
-      return live.slice(0, 10).map((a) => ({
+      return live.slice(0, HOME_AREA_MAX_ITEMS).map((a) => ({
         key: a.name,
         label: a.name,
-        image: areaTileImage(a.name),
+        canonicalArea: a.name,
+        district: "",
+        image: null,
+        campusCount: 0,
+        activeCount: a.count,
         kind: "area" as const,
       }));
     }
     return (AREA_REGIONS[0]?.areas ?? []).slice(0, 10).map((a) => ({
       key: a.name,
       label: a.name,
-      image: a.image,
+      canonicalArea: a.name,
+      district: "",
+      image: null,
+      campusCount: 0,
+      activeCount: 0,
       kind: "area" as const,
     }));
-  }, [homePopular.data?.areas]);
+  }, [homeAreas.data, homePopular.data?.areas]);
+
+  const areaPages = useMemo(
+    () => paginateHomeAreas(areaTiles, HOME_AREA_PAGE_SIZE),
+    [areaTiles],
+  );
+
+  const catalogSummary = useMemo(
+    () => summarizeHomeUniversityCatalog(institutions.data),
+    [institutions.data],
+  );
+  const campusCount = catalogSummary?.campuses ?? CAMPUS_CATALOG.campuses;
+  const universityCount = catalogSummary?.universities ?? CAMPUS_CATALOG.universities;
 
   const uniTiles = useMemo(
     () => buildHomeUniversityTiles(institutions.data ?? []),
@@ -197,10 +334,21 @@ export default function RenterNewHomeScreen() {
   );
 
   useEffect(() => {
-    if (discoverTab !== "unis") return;
-    setUniPage(0);
-    uniScrollRef.current?.scrollTo({ x: 0, animated: false });
+    if (discoverTab === "unis") {
+      setUniPage(0);
+      uniScrollRef.current?.scrollTo({ x: 0, animated: false });
+    } else {
+      setAreaPage(0);
+      areaScrollRef.current?.scrollTo({ x: 0, animated: false });
+    }
   }, [discoverTab]);
+
+  useEffect(() => {
+    if (areaPages.length > 0 && areaPage >= areaPages.length) {
+      setAreaPage(0);
+      areaScrollRef.current?.scrollTo({ x: 0, animated: false });
+    }
+  }, [areaPages.length, areaPage]);
 
   const railPills = useMemo(
     () => [
@@ -258,7 +406,34 @@ export default function RenterNewHomeScreen() {
     : handleBecomeAHost;
 
   const fitTileWidth = (width - 40 - 12) / 2; // two column with padding 20 and gap 12
-  const uniPageGap = 12;
+  const carouselPageGap = 12;
+
+  const areaPagePeek = areaPages.length > 1 ? 20 : 0;
+  const areaPageWidth = Math.max(240, Math.floor(width - 40 - areaPagePeek));
+  const areaCardWidth = Math.floor((areaPageWidth - 12) / 2);
+  const areaCardHeight = Math.round(areaCardWidth * 0.96);
+  const areaPageStep = areaPageWidth + carouselPageGap;
+  const areaRangeStart =
+    areaTiles.length === 0 ? 0 : areaPage * HOME_AREA_PAGE_SIZE + 1;
+  const areaRangeEnd = Math.min(
+    areaTiles.length,
+    (areaPage + 1) * HOME_AREA_PAGE_SIZE,
+  );
+
+  const scrollToAreaPage = (nextPage: number) => {
+    const clamped = Math.max(0, Math.min(areaPages.length - 1, nextPage));
+    setAreaPage(clamped);
+    const totalW =
+      areaPages.length * areaPageWidth +
+      Math.max(0, areaPages.length - 1) * carouselPageGap +
+      40;
+    const maxOffset = Math.max(0, totalW - width);
+    const targetX =
+      clamped === areaPages.length - 1 ? maxOffset : clamped * areaPageStep;
+    areaScrollRef.current?.scrollTo({ x: targetX, animated: true });
+  };
+
+  const uniPageGap = carouselPageGap;
   const uniPagePeek = uniPages.length > 1 ? 20 : 0;
   const uniPageWidth = Math.max(240, Math.floor(width - 40 - uniPagePeek));
   const uniCardWidth = Math.floor((uniPageWidth - 12) / 2);
@@ -398,13 +573,13 @@ export default function RenterNewHomeScreen() {
         <View style={styles.compactStatsBand}>
           <View style={styles.statColumn}>
             <Ionicons name="school-outline" size={24} color={Studently.color.primary} />
-            <Text style={styles.statColValue}>{CAMPUS_CATALOG.universities}</Text>
+            <Text style={styles.statColValue}>{universityCount}</Text>
             <Text style={styles.statColLabel}>Universities</Text>
           </View>
           
           <View style={styles.statColumn}>
             <Ionicons name="location-outline" size={24} color={Studently.color.primary} />
-            <Text style={styles.statColValue}>{CAMPUS_CATALOG.campuses}</Text>
+            <Text style={styles.statColValue}>{campusCount}</Text>
             <Text style={styles.statColLabel}>Campuses</Text>
           </View>
           
@@ -429,10 +604,13 @@ export default function RenterNewHomeScreen() {
             <LText variant="title" style={styles.sectionTitle}>
               Popular across Lebanon
             </LText>
-            <LText variant="body" tone="muted" style={styles.sectionSub}>
-              Browse student housing near {CAMPUS_CATALOG.campuses} campuses
-              {" "}at {CAMPUS_CATALOG.universities} universities, in{" "}
-              {CAMPUS_CATALOG.campusTowns} towns.
+            <LText
+              variant="body"
+              tone="muted"
+              style={styles.sectionSub}
+              testID="mobile-home-popular-subtitle"
+            >
+              {campusCount} campuses at {universityCount} private universities.
             </LText>
           </View>
 
@@ -458,7 +636,53 @@ export default function RenterNewHomeScreen() {
                 );
               })}
             </View>
-            {discoverTab === "unis" && uniPages.length > 1 ? (
+            {discoverTab === "areas" && areaPages.length > 1 ? (
+              <View style={uniPagerStyles.headerPager}>
+                <Text
+                  style={uniPagerStyles.rangeText}
+                  numberOfLines={1}
+                  testID="mobile-home-areas-range"
+                >
+                  {areaRangeStart.toLocaleString("en-US")}–{areaRangeEnd.toLocaleString("en-US")} of {areaTiles.length.toLocaleString("en-US")}
+                </Text>
+                <Pressable
+                  onPress={() => scrollToAreaPage(areaPage - 1)}
+                  disabled={areaPage === 0}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous areas page"
+                  testID="mobile-home-areas-prev"
+                  style={[
+                    uniPagerStyles.navBtn,
+                    areaPage === 0 && uniPagerStyles.navBtnDisabled,
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={16}
+                    color={areaPage === 0 ? "#9CA3AF" : "#111928"}
+                  />
+                </Pressable>
+                <Pressable
+                  onPress={() => scrollToAreaPage(areaPage + 1)}
+                  disabled={areaPage >= areaPages.length - 1}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next areas page"
+                  testID="mobile-home-areas-next"
+                  style={[
+                    uniPagerStyles.navBtn,
+                    areaPage >= areaPages.length - 1 && uniPagerStyles.navBtnDisabled,
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-forward"
+                    size={16}
+                    color={areaPage >= areaPages.length - 1 ? "#9CA3AF" : "#111928"}
+                  />
+                </Pressable>
+              </View>
+            ) : discoverTab === "unis" && uniPages.length > 1 ? (
               <View style={uniPagerStyles.headerPager}>
                 <Text style={uniPagerStyles.rangeText} testID="mobile-home-unis-range">
                   {uniRangeStart}–{uniRangeEnd} of {uniTiles.length}
@@ -504,28 +728,115 @@ export default function RenterNewHomeScreen() {
           </View>
 
           {discoverTab === "areas" ? (
-            <View style={styles.cityGrid}>
-              {areaTiles.slice(0, 10).map((tile) => (
-                <Pressable
-                  key={tile.key}
-                  onPress={() => handleSearchQuick(tile.label, "area")}
-                  style={[
-                    styles.cityCard,
-                    { width: fitTileWidth, height: fitTileWidth * 1.15 },
-                  ]}
-                >
-                  <Image
-                    source={{ uri: tile.image }}
-                    style={{ width: fitTileWidth, height: fitTileWidth * 1.15 }}
-                    contentFit="cover"
-                  />
-                  <LinearGradient
-                    colors={["transparent", "rgba(18,24,38,0.75)"]}
-                    style={styles.cityOverlay}
-                  />
-                  <Text style={styles.cityName}>{tile.label}</Text>
-                </Pressable>
-              ))}
+            <View>
+              <ScrollView
+                ref={areaScrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                decelerationRate="fast"
+                snapToInterval={areaPageStep}
+                snapToAlignment="start"
+                scrollEventThrottle={16}
+                testID="mobile-home-areas-scroller"
+                onScroll={(event) => {
+                  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                  if (areaPageStep <= 0) return;
+                  const atEnd = contentOffset.x + layoutMeasurement.width >= contentSize.width - 10;
+                  const nextIdx = atEnd
+                    ? areaPages.length - 1
+                    : Math.max(0, Math.min(areaPages.length - 1, Math.round(contentOffset.x / areaPageStep)));
+                  setAreaPage((prev) => (prev === nextIdx ? prev : nextIdx));
+                }}
+                style={[
+                  uniPagerStyles.scroller,
+                  Platform.OS === "web"
+                    ? ({
+                        scrollSnapType: "x mandatory",
+                        scrollBehavior: "smooth",
+                      } as object)
+                    : null,
+                ]}
+                contentContainerStyle={[
+                  uniPagerStyles.scrollerContent,
+                  { gap: carouselPageGap },
+                ]}
+              >
+                {areaPages.map((pageTiles, pageIndex) => (
+                  <View
+                    key={`mobile-area-page-${pageIndex}`}
+                    testID={`mobile-home-areas-page-${pageIndex}`}
+                    style={[
+                      uniPagerStyles.pageGrid,
+                      { width: areaPageWidth },
+                      Platform.OS === "web"
+                        ? ({
+                            scrollSnapAlign:
+                              pageIndex === areaPages.length - 1 ? "end" : "start",
+                            scrollSnapStop: "always",
+                          } as object)
+                        : null,
+                    ]}
+                  >
+                    {pageTiles.map((tile) => (
+                      <AreaCityCardMobile
+                        key={tile.key}
+                        name={tile.label}
+                        meta={formatAreaCardMeta(tile.district)}
+                        image={tile.image}
+                        width={areaCardWidth}
+                        height={areaCardHeight}
+                        onPress={() =>
+                          handleSearchQuick(tile.canonicalArea, "area")
+                        }
+                      />
+                    ))}
+                  </View>
+                ))}
+              </ScrollView>
+              {areaPages.length > 1 ? (
+                <View style={uniPagerStyles.footerRow}>
+                  <View style={uniPagerStyles.dotsRow}>
+                    {areaPages.map((_, idx) => {
+                      const active = idx === areaPage;
+                      return (
+                        <Pressable
+                          key={`mobile-area-dot-${idx}`}
+                          onPress={() => scrollToAreaPage(idx)}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Areas page ${idx + 1} of ${areaPages.length}`}
+                          accessibilityState={{ selected: active }}
+                          testID={`mobile-home-areas-dot-${idx}`}
+                          style={uniPagerStyles.dotHit}
+                        >
+                          <View
+                            style={[
+                              uniPagerStyles.dot,
+                              active && uniPagerStyles.dotActive,
+                            ]}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {areaPage < areaPages.length - 1 ? (
+                    <Pressable
+                      onPress={() => scrollToAreaPage(areaPage + 1)}
+                      hitSlop={6}
+                      style={uniPagerStyles.swipeHint}
+                    >
+                      <Text style={uniPagerStyles.swipeHintText}>
+                        Swipe for more
+                      </Text>
+                      <Ionicons
+                        name="arrow-forward"
+                        size={13}
+                        color={Studently.color.primary}
+                      />
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
           ) : (
             <View>
@@ -1779,5 +2090,89 @@ const uniPagerStyles = StyleSheet.create({
     fontFamily: Studently.type.bodyMedium,
     fontSize: 12,
     color: Studently.color.primary,
+  },
+});
+
+const areaCardStyles = StyleSheet.create({
+  card: {
+    borderRadius: Studently.radius.lg,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#D5DCE7",
+    backgroundColor: Studently.color.surface,
+    ...studentlyShadow({ y: 3, blur: 10, opacity: 0.05 }),
+  },
+  fallbackFill: {
+    flex: 1,
+    width: "100%",
+    height: "100%",
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  iconWell: {
+    backgroundColor: "#FFF0F2",
+    borderWidth: 1,
+    borderColor: "#F5D0D6",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  textStack: {
+    alignItems: "center",
+    gap: 2,
+    width: "100%",
+  },
+  fallbackName: {
+    fontFamily: Studently.type.bodySemi,
+    fontSize: 14,
+    lineHeight: 18,
+    color: "#111928",
+    fontWeight: "600",
+    textAlign: "center",
+    paddingHorizontal: 4,
+  },
+  fallbackMeta: {
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 11,
+    lineHeight: 15,
+    color: "#525E70",
+    textAlign: "center",
+  },
+  photoFrame: {
+    flex: 1,
+    width: "100%",
+    height: "100%",
+    position: "relative",
+  },
+  photoOverlay: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  photoTextWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 10,
+    paddingBottom: 10,
+    paddingTop: 8,
+    alignItems: "center",
+    gap: 2,
+  },
+  photoName: {
+    fontFamily: Studently.type.bodySemi,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: "600",
+    color: "#FFFFFF",
+    textAlign: "center",
+  },
+  photoMeta: {
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 11,
+    lineHeight: 15,
+    color: "rgba(255, 255, 255, 0.88)",
+    textAlign: "center",
   },
 });
