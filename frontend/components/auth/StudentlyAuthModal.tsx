@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -17,6 +16,7 @@ import type { AnalyticsEvents } from "@/features/analytics/events";
 import * as WebBrowser from "expo-web-browser";
 
 import { StudentlyLogo } from "@/components/common/StudentlyLogo";
+import { LButton } from "@/components/lister/Button";
 import { PasswordStrengthMeter } from "@/components/auth/PasswordStrengthMeter";
 import { DesktopDesignProvider } from "@/components/ui/DesktopDesign";
 import { DesktopScaleToggle } from "@/components/ui/DesktopScaleToggle";
@@ -329,7 +329,7 @@ function ClerkOAuthSection({
             ]}
             onPress={() => handleOAuth("google")}
           >
-            <Ionicons name="logo-google" size={18} color="#EA4335" />
+            <Ionicons name="logo-google" size={20} color="#EA4335" />
             <Text style={styles.socialBtnText}>Continue with Google</Text>
           </Pressable>
           {renderLastUsedBadge("google")}
@@ -345,7 +345,7 @@ function ClerkOAuthSection({
             ]}
             onPress={() => handleOAuth("apple")}
           >
-            <Ionicons name="logo-apple" size={18} color="#000000" />
+            <Ionicons name="logo-apple" size={20} color="#000000" />
             <Text style={styles.socialBtnText}>Continue with Apple</Text>
           </Pressable>
           {renderLastUsedBadge("apple")}
@@ -361,7 +361,7 @@ function ClerkOAuthSection({
             ]}
             onPress={() => handleOAuth("facebook")}
           >
-            <Ionicons name="logo-facebook" size={18} color="#1877F2" />
+            <Ionicons name="logo-facebook" size={20} color="#1877F2" />
             <Text style={styles.socialBtnText}>Continue with Facebook</Text>
           </Pressable>
           {renderLastUsedBadge("facebook")}
@@ -1390,7 +1390,7 @@ function StudentlyAuthModalClerk({
                             hitSlop={8}
                           >
                             <Text style={styles.showHideText}>
-                              {showPassword ? "HIDE" : "SHOW"}
+                              {showPassword ? "Hide" : "Show"}
                             </Text>
                           </Pressable>
                         </View>
@@ -1424,7 +1424,7 @@ function StudentlyAuthModalClerk({
                               hitSlop={8}
                             >
                               <Text style={styles.showHideText}>
-                                {showPassword ? "HIDE" : "SHOW"}
+                                {showPassword ? "Hide" : "Show"}
                               </Text>
                             </Pressable>
                           </View>
@@ -1501,7 +1501,9 @@ function StudentlyAuthModalClerk({
 
                 {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
-                <Pressable
+                <LButton
+                  label={primaryLabel}
+                  loading={loading}
                   onPress={() => {
                     if (showOfflineState) return;
                     if (resetStep === "email") { void sendResetCode(); return; }
@@ -1522,21 +1524,8 @@ function StudentlyAuthModalClerk({
                     void handleEmailSignIn();
                   }}
                   disabled={primaryDisabled || showOfflineState}
-                  style={({ pressed }) => [
-                    styles.primaryBtn,
-                    (primaryDisabled || showOfflineState) && styles.btnDisabled,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  {loading || !clerkReady ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
-                  ) : (
-                    <View style={styles.btnRow}>
-                      <Text style={styles.primaryBtnText}>{primaryLabel}</Text>
-                      <Text style={styles.btnChevron}>▸</Text>
-                    </View>
-                  )}
-                </Pressable>
+                  style={styles.primaryBtn}
+                />
 
                 {!resetStep && authMode === "signIn" && signInStep === "credentials" ? (
                   <Pressable accessibilityRole="button" style={styles.backLinkWrap} onPress={openPasswordReset}>
@@ -1717,7 +1706,7 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: Studently.type.bodyBold,
     fontSize: 24,
-    color: "#09090B",
+    color: Studently.color.ink,
     letterSpacing: -0.5,
     textAlign: "center",
   },
@@ -1751,7 +1740,7 @@ const styles = StyleSheet.create({
   socialBtnText: {
     fontFamily: Studently.type.bodyMedium,
     fontSize: 14,
-    color: "#18181B",
+    color: Studently.color.ink,
   },
   lastUsedBadge: {
     position: "absolute",
@@ -1808,7 +1797,7 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 14,
-    color: "#09090B",
+    color: Studently.color.ink,
   },
   passwordLabelRow: {
     flexDirection: "row",
@@ -1818,13 +1807,13 @@ const styles = StyleSheet.create({
   showHideText: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 12,
-    color: "#18181B",
+    color: Studently.color.ink,
     letterSpacing: 0.6,
   },
   input: {
     fontFamily: Studently.type.body,
     fontSize: 14,
-    color: "#09090B",
+    color: Studently.color.ink,
     height: 44,
     borderRadius: 10,
     borderWidth: 1,
@@ -1847,30 +1836,12 @@ const styles = StyleSheet.create({
     marginTop: -2,
   },
   primaryBtn: {
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: "#18181B",
-    alignItems: "center",
-    justifyContent: "center",
+    minHeight: 52,
+    borderRadius: Studently.radius.md,
     marginTop: 4,
-  },
-  btnRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  btnChevron: {
-    fontSize: 12,
-    color: "#FFFFFF",
-    marginTop: 1,
   },
   btnDisabled: {
     opacity: 0.65,
-  },
-  primaryBtnText: {
-    fontFamily: Studently.type.bodyBold,
-    fontSize: 14,
-    color: "#FFFFFF",
   },
   pressed: {
     opacity: 0.88,
@@ -1886,7 +1857,7 @@ const styles = StyleSheet.create({
   },
   backLinkEmphasis: {
     fontFamily: Studently.type.bodyBold,
-    color: "#09090B",
+    color: Studently.color.ink,
   },
   footerCard: {
     backgroundColor: "#FAFAFA",
@@ -1903,7 +1874,7 @@ const styles = StyleSheet.create({
   },
   signUpLink: {
     fontFamily: Studently.type.bodySemi,
-    color: "#09090B",
+    color: Studently.color.ink,
     textDecorationLine: "underline",
   },
 });

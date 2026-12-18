@@ -10,6 +10,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
+import { LButton } from "@/components/lister/Button";
 import { LText } from "@/components/lister/Typography";
 import { Lister } from "@/constants/listerTheme";
 import { Studently } from "@/constants/theme";
@@ -145,7 +146,7 @@ export function ReviewUnitsLedger({
   onRemove: (id: string) => void;
   onAdd: () => void;
 }) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const layoutWidth = useLayoutWidth();
   const compact = layoutWidth < 600;
@@ -175,18 +176,18 @@ export function ReviewUnitsLedger({
             addDisabled && styles.disabled,
           ]}
         >
-          <Ionicons name="add" size={designSize(16)} color={Lister.color.ink} />
+          <Ionicons name="add" size={20} color={Lister.color.ink} />
           <Text style={styles.addUnitText}>Add unit</Text>
         </Pressable>
       </View>
 
       {units.length === 0 ? (
         <View style={styles.emptyBox}>
-          <Ionicons name="home-outline" size={designSize(22)} color={Lister.color.inkMuted} />
+          <Ionicons name="home-outline" size={24} color={Lister.color.inkMuted} />
           <Text style={styles.emptyTitle}>No units yet. Add a unit to continue.</Text>
         </View>
       ) : (
-        <View accessibilityLabel="Units to review" style={styles.ledger}>
+        <View accessibilityLabel="Units to review" style={baseStyles.ledger}>
           {units.map((unit, index) => {
             const complete = isComplete(unit);
             const credits = creditsFor(index);
@@ -216,7 +217,7 @@ export function ReviewUnitsLedger({
                     />
                   ) : (
                     <View style={[styles.thumbEmpty, compact && styles.thumbCompact]}>
-                      <Ionicons name="image-outline" size={designSize(20)} color={Lister.color.inkFaint} />
+                      <Ionicons name="image-outline" size={20} color={Lister.color.inkFaint} />
                     </View>
                   )}
 
@@ -264,7 +265,7 @@ export function ReviewUnitsLedger({
                         state.pressed && styles.editBtnPressed,
                       ]}
                     >
-                      <Ionicons name="create-outline" size={designSize(15)} color={Lister.color.ink} />
+                      <Ionicons name="create-outline" size={20} color={Lister.color.ink} />
                       <Text style={styles.editBtnText}>Edit</Text>
                     </Pressable>
                     <Pressable
@@ -280,7 +281,7 @@ export function ReviewUnitsLedger({
                       {(state) => (
                         <Ionicons
                           name="trash-outline"
-                          size={designSize(16)}
+                          size={20}
                           color={state.hovered ? Lister.color.danger : Lister.color.inkMuted}
                         />
                       )}
@@ -317,7 +318,7 @@ export function ReviewCostLedger({
   onRetry: () => void;
   onBuyCredits: () => void;
 }) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const remaining = quoteReady && quote ? quote.balance - quote.total : 0;
 
@@ -342,14 +343,7 @@ export function ReviewCostLedger({
           <Text accessibilityRole="alert" style={styles.costErrorText}>
             Couldn’t load the credit total.
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Retry credit total"
-            onPress={onRetry}
-            style={(state) => [styles.secondaryBtn, state.hovered && styles.secondaryBtnHover]}
-          >
-            <Text style={styles.secondaryBtnText}>Retry credit total</Text>
-          </Pressable>
+          <LButton label="Retry credit total" onPress={onRetry} style={baseStyles.primary} />
         </View>
       ) : quoteReady && quote ? (
         <View style={styles.costRows}>
@@ -379,23 +373,12 @@ export function ReviewCostLedger({
           ) : (
             <View style={styles.insufficientBox}>
               <View style={styles.insufficientCopy}>
-                <Ionicons name="alert-circle-outline" size={designSize(18)} color={Lister.color.danger} />
+                <Ionicons name="alert-circle-outline" size={20} color={Lister.color.danger} />
                 <Text accessibilityRole="alert" style={styles.insufficientText}>
                   You need more credits to publish this batch.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Buy credits"
-                onPress={onBuyCredits}
-                style={(state) => [
-                  styles.buyBtn,
-                  state.hovered && styles.buyBtnHover,
-                  state.pressed && styles.buyBtnPressed,
-                ]}
-              >
-                <Text style={styles.buyBtnText}>Buy credits</Text>
-              </Pressable>
+              <LButton label="Buy credits" onPress={onBuyCredits} style={baseStyles.primary} />
             </View>
           )}
 
@@ -427,8 +410,8 @@ const baseStyles = StyleSheet.create({
     padding: 3,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#E4E1DC",
-    backgroundColor: "#F6F5F3",
+    borderColor: Studently.color.border,
+    backgroundColor: Studently.color.surfaceMuted,
     gap: 2,
   },
   toggleItem: {
@@ -442,7 +425,7 @@ const baseStyles = StyleSheet.create({
     ...webTransition,
   },
   toggleItemActive: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: Studently.color.surface,
     ...(Platform.OS === "web"
       ? ({ boxShadow: "0 1px 2px rgba(28, 25, 23, 0.10)" } as unknown as ViewStyle)
       : {}),
@@ -451,10 +434,10 @@ const baseStyles = StyleSheet.create({
     fontFamily: Lister.type.bodySemi,
     fontSize: 12,
     lineHeight: 16,
-    color: "#6B6460",
+    color: Studently.color.inkMuted,
   },
   toggleLabelActive: {
-    color: "#1C1917",
+    color: Studently.color.ink,
   },
 
   section: {
@@ -477,19 +460,19 @@ const baseStyles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     letterSpacing: -0.2,
-    color: "#1C1917",
+    color: Studently.color.ink,
   },
   countChip: {
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,
-    backgroundColor: "#F4F2EE",
+    backgroundColor: Studently.color.surfaceMuted,
   },
   countChipText: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 12,
     lineHeight: 16,
-    color: "#5C5752",
+    color: Studently.color.inkMuted,
     fontVariant: ["tabular-nums"],
   },
 
@@ -502,23 +485,23 @@ const baseStyles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 9,
     borderWidth: 1,
-    borderColor: "#DEDAD5",
-    backgroundColor: "#FFFFFF",
+    borderColor: Studently.color.border,
+    backgroundColor: Studently.color.surface,
     ...webCursor,
     ...webTransition,
   },
   addUnitBtnHover: {
-    borderColor: "#1C1917",
-    backgroundColor: "#FAF9F7",
+    borderColor: Studently.color.ink,
+    backgroundColor: Studently.color.surface,
   },
   addUnitBtnPressed: {
-    backgroundColor: "#F2EFEA",
+    backgroundColor: Studently.color.bgWash,
   },
   addUnitText: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 13,
     lineHeight: 18,
-    color: "#1C1917",
+    color: Studently.color.ink,
   },
   disabled: {
     opacity: 0.45,
@@ -530,23 +513,23 @@ const baseStyles = StyleSheet.create({
     gap: 12,
     paddingVertical: 22,
     paddingHorizontal: 18,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#E5E2DD",
-    backgroundColor: "#FAF9F7",
+    borderColor: Studently.color.border,
+    backgroundColor: Studently.color.surface,
   },
   emptyTitle: {
     fontFamily: Studently.type.body,
     fontSize: 14,
     lineHeight: 20,
-    color: "#5C5752",
+    color: Studently.color.inkMuted,
   },
 
   ledger: {
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#E5E2DD",
-    backgroundColor: "#FFFFFF",
+    borderColor: Studently.color.border,
+    backgroundColor: Studently.color.surface,
     overflow: "hidden",
   },
   unitRow: {
@@ -556,11 +539,11 @@ const baseStyles = StyleSheet.create({
     gap: 16,
     paddingVertical: 16,
     paddingHorizontal: 18,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: Studently.color.surface,
   },
   unitRowBorder: {
     borderTopWidth: 1,
-    borderTopColor: "#ECEAE6",
+    borderTopColor: Studently.color.border,
   },
   unitRowCompact: {
     flexDirection: "column",
@@ -580,9 +563,9 @@ const baseStyles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 10,
-    backgroundColor: "#F4F2EE",
+    backgroundColor: Studently.color.surfaceMuted,
     borderWidth: 1,
-    borderColor: "#ECEAE6",
+    borderColor: Studently.color.border,
     flexShrink: 0,
   },
   thumbCompact: {
@@ -593,9 +576,9 @@ const baseStyles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 10,
-    backgroundColor: "#F6F5F3",
+    backgroundColor: Studently.color.surfaceMuted,
     borderWidth: 1,
-    borderColor: "#E7E5E2",
+    borderColor: Studently.color.border,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
@@ -615,7 +598,7 @@ const baseStyles = StyleSheet.create({
     fontFamily: Studently.type.bodySemi,
     fontSize: 12,
     lineHeight: 16,
-    color: "#5C5752",
+    color: Studently.color.inkMuted,
   },
   statusPill: {
     flexDirection: "row",
@@ -651,26 +634,26 @@ const baseStyles = StyleSheet.create({
     color: "#166534",
   },
   statusTextNeeds: {
-    color: "#B42318",
+    color: Studently.color.danger,
   },
   creditPill: {
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 999,
-    backgroundColor: "#F4F2EE",
+    backgroundColor: Studently.color.surfaceMuted,
   },
   creditPillText: {
     fontFamily: Studently.type.bodyMedium,
     fontSize: 11,
     lineHeight: 15,
-    color: "#5C5752",
+    color: Studently.color.inkMuted,
     fontVariant: ["tabular-nums"],
   },
   unitTitle: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 15,
     lineHeight: 21,
-    color: "#1C1917",
+    color: Studently.color.ink,
   },
   unitDetailRow: {
     flexDirection: "row",
@@ -682,18 +665,18 @@ const baseStyles = StyleSheet.create({
     fontFamily: Studently.type.bodySemi,
     fontSize: 14,
     lineHeight: 20,
-    color: "#1C1917",
+    color: Studently.color.ink,
     fontVariant: ["tabular-nums"],
   },
   unitBasis: {
     fontFamily: Studently.type.body,
-    color: "#6B6460",
+    color: Studently.color.inkMuted,
   },
   unitSpecs: {
     fontFamily: Studently.type.body,
     fontSize: 13,
     lineHeight: 19,
-    color: "#6B6460",
+    color: Studently.color.inkMuted,
   },
 
   unitActions: {
@@ -706,7 +689,7 @@ const baseStyles = StyleSheet.create({
     justifyContent: "flex-end",
     paddingTop: 4,
     borderTopWidth: 1,
-    borderTopColor: "#F2F0EC",
+    borderTopColor: Studently.color.border,
   },
   editBtn: {
     minHeight: 38,
@@ -717,23 +700,23 @@ const baseStyles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#DEDAD5",
-    backgroundColor: "#FFFFFF",
+    borderColor: Studently.color.border,
+    backgroundColor: Studently.color.surface,
     ...webCursor,
     ...webTransition,
   },
   editBtnHover: {
-    borderColor: "#1C1917",
-    backgroundColor: "#FAF9F7",
+    borderColor: Studently.color.ink,
+    backgroundColor: Studently.color.surface,
   },
   editBtnPressed: {
-    backgroundColor: "#F2EFEA",
+    backgroundColor: Studently.color.bgWash,
   },
   editBtnText: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 13,
     lineHeight: 18,
-    color: "#1C1917",
+    color: Studently.color.ink,
   },
   removeBtn: {
     width: 38,
@@ -758,16 +741,16 @@ const baseStyles = StyleSheet.create({
     fontFamily: Studently.type.body,
     fontSize: 13,
     lineHeight: 19,
-    color: "#6B6460",
+    color: Studently.color.inkMuted,
   },
 
   costCard: {
     marginTop: 32,
     padding: 20,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#E5E2DD",
-    backgroundColor: "#FAF9F7",
+    borderColor: Studently.color.border,
+    backgroundColor: Studently.color.surface,
     gap: 14,
   },
   costHeader: {
@@ -789,32 +772,32 @@ const baseStyles = StyleSheet.create({
   },
   costRowHairline: {
     borderTopWidth: 1,
-    borderTopColor: "#EAE7E2",
+    borderTopColor: Studently.color.border,
   },
   costLabel: {
     fontFamily: Studently.type.bodyMedium,
     fontSize: 14,
     lineHeight: 20,
-    color: "#1C1917",
+    color: Studently.color.ink,
   },
   costTotalValue: {
     fontFamily: Studently.type.bodyBold,
     fontSize: 18,
     lineHeight: 24,
-    color: "#1C1917",
+    color: Studently.color.ink,
     fontVariant: ["tabular-nums"],
   },
   costMutedLabel: {
     fontFamily: Studently.type.body,
     fontSize: 14,
     lineHeight: 20,
-    color: "#5C5752",
+    color: Studently.color.inkMuted,
   },
   costMutedValue: {
     fontFamily: Studently.type.bodySemi,
     fontSize: 14,
     lineHeight: 20,
-    color: "#37332F",
+    color: Studently.color.ink,
     fontVariant: ["tabular-nums"],
   },
   costRemainingValue: {
@@ -828,14 +811,14 @@ const baseStyles = StyleSheet.create({
     fontFamily: Studently.type.body,
     fontSize: 14,
     lineHeight: 20,
-    color: "#5C5752",
+    color: Studently.color.inkMuted,
   },
   costFootnote: {
     marginTop: 6,
     fontFamily: Studently.type.body,
     fontSize: 12,
     lineHeight: 18,
-    color: "#6B6460",
+    color: Studently.color.inkMuted,
   },
   costErrorRow: {
     flexDirection: "row",
@@ -848,31 +831,9 @@ const baseStyles = StyleSheet.create({
     fontFamily: Studently.type.bodyMedium,
     fontSize: 14,
     lineHeight: 20,
-    color: "#B42318",
+    color: Studently.color.danger,
   },
-  secondaryBtn: {
-    minHeight: 40,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: "#DEDAD5",
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-    ...webCursor,
-    ...webTransition,
-  },
-  secondaryBtnHover: {
-    borderColor: "#1C1917",
-  },
-  secondaryBtnText: {
-    fontFamily: Studently.type.bodySemi,
-    fontSize: 13,
-    lineHeight: 18,
-    color: "#1C1917",
-  },
-
+  primary: { minHeight: 52, borderRadius: Studently.radius.md, paddingHorizontal: 16 },
   insufficientBox: {
     marginTop: 8,
     padding: 14,
@@ -898,29 +859,6 @@ const baseStyles = StyleSheet.create({
     fontFamily: Studently.type.bodyMedium,
     fontSize: 13,
     lineHeight: 19,
-    color: "#B42318",
-  },
-  buyBtn: {
-    minHeight: 40,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 9,
-    backgroundColor: "#EA3F4A",
-    alignItems: "center",
-    justifyContent: "center",
-    ...webCursor,
-    ...webTransition,
-  },
-  buyBtnHover: {
-    backgroundColor: "#D6333E",
-  },
-  buyBtnPressed: {
-    backgroundColor: "#C12833",
-  },
-  buyBtnText: {
-    fontFamily: Studently.type.bodySemi,
-    fontSize: 13,
-    lineHeight: 18,
-    color: "#FFFFFF",
+    color: Studently.color.danger,
   },
 });

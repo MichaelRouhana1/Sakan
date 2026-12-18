@@ -50,6 +50,8 @@ import { ListingDetailUnitSpecs } from "@/components/listings/detail/ListingDeta
 import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabilityBadge";
 import { ListingAvailabilityControl } from "@/components/listings/ListingAvailabilityControl";
 import { ListingContactCard } from "@/components/listings/detail/ListingContactCard";
+import { ListingSectionNav, LISTING_SECTION_OFFSET, type ListingSection } from "./ListingSectionNav";
+import { detailLabels } from "@/lib/listingDetailOwnership";
 import { ReportListingDialog } from "@/components/web/ReportListingDialog";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
@@ -319,6 +321,23 @@ export function ListingDetailWeb({ listingId }: Props) {
   const hasPin = listing.lat != null && listing.lng != null;
   const siblings = nearby.data ?? [];
   const multiUnit = listing.placeContext?.isMultiUnit === true;
+  const hasPlace = placeExtras(listing).visible;
+  const hasOtherUnits = !multiUnit && siblings.length > 0;
+  const sections: ListingSection[] = [
+    { id: "listing-utilities", label: "Utilities" },
+    { id: "listing-unit", label: hasRooms ? "Room types" : "The unit" },
+  ];
+  if (description) sections.push({ id: "listing-about", label: "About" });
+  if (hasPlace) sections.push({ id: "listing-place", label: detailLabels(listing).placeTitle });
+  if (hasAmenities) sections.push({ id: "listing-amenities", label: "Amenities" });
+  if (hasRules) sections.push({ id: "listing-rules", label: "House rules" });
+  if (hasNearbyCampuses) sections.push({ id: "listing-campus", label: "Near campus" });
+  if (multiUnit) sections.push({ id: "listing-other-units", label: "Other units" });
+  if (hasPin) sections.push({ id: "listing-map", label: "Map" });
+  if (hasOtherUnits) sections.push({ id: "listing-other-units", label: "Other units" });
+  if (discovery.visible) {
+    sections.push({ id: "listing-similar", label: discovery.hasSimilar ? "Similar" : "Recent" });
+  }
 
   const elec =
     listing.infrastructure?.electricity.status ?? listing.electricity;
@@ -615,7 +634,9 @@ export function ListingDetailWeb({ listingId }: Props) {
             ))}
           </View>
 
-          <View nativeID="listing-utilities" testID="listing-utilities" style={[styles.section, styles.anchor, styles.stack]}>
+          <ListingSectionNav key={`sections-${listing.id}`} sections={sections} />
+
+          <View nativeID="listing-utilities" testID="listing-utilities" style={[styles.section, styles.anchor]}>
             <View style={styles.sectionHead}>
               <LText variant="title" style={styles.sectionTitle}>
                 Utilities on this listing
@@ -722,7 +743,7 @@ export function ListingDetailWeb({ listingId }: Props) {
             </View>
           ) : null}
 
-          {placeExtras(listing).visible ? (
+          {hasPlace ? (
             <PlaceListingIntro key={listing.id} listing={listing} />
           ) : null}
 
@@ -770,8 +791,8 @@ export function ListingDetailWeb({ listingId }: Props) {
             </View>
           ) : null}
 
-          {!multiUnit && siblings.length > 0 ? (
-            <View style={styles.stackRoomy}>
+          {hasOtherUnits ? (
+            <View nativeID="listing-other-units" style={[styles.anchor, styles.stackRoomy]}>
               <CoincidentListingsSection listings={siblings} />
             </View>
           ) : null}
@@ -1141,11 +1162,6 @@ const baseStyles = StyleSheet.create({
   section: {
     gap: 14,
   },
-  stack: {
-    borderTopWidth: 3,
-    borderTopColor: "#D0D7E1",
-    paddingTop: 24,
-  },
   stackRoomy: {
     borderTopWidth: 3,
     borderTopColor: "#D0D7E1",
@@ -1155,7 +1171,7 @@ const baseStyles = StyleSheet.create({
   anchor: {
     borderRadius: Studently.radius.lg,
     ...(IS_WEB
-      ? ({ scrollMarginTop: WEB_NAV_HEIGHT + 16 } as object)
+      ? ({ scrollMarginTop: LISTING_SECTION_OFFSET } as object)
       : null),
   },
   sectionHead: {

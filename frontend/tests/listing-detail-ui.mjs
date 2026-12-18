@@ -321,6 +321,25 @@ try {
       checks.push(`${key}: ${width}px effective elevator only, building contents, unit-first order, matching navigation and sticky tabs`);
     }
   }
+  await page.setViewportSize({ width: 980, height: 760 });
+  await page.goto(base + '/listing/rooms');
+  const sectionNav = page.getByRole('navigation', { name: 'Listing sections' });
+  await expect(sectionNav).toBeVisible({ timeout: 30000 });
+  const currentSection = sectionNav.locator('[aria-current="location"]');
+  await sectionNav.getByRole('link', { name: 'Utilities' }).click();
+  await expect.poll(() => sectionNav.evaluate(nav =>
+    Math.abs(nav.getBoundingClientRect().top - document.querySelector('[data-desktop-header]').getBoundingClientRect().bottom)
+  )).toBeLessThan(1);
+  await sectionNav.getByRole('button', { name: 'Scroll sections right' }).click();
+  await expect(sectionNav.getByRole('button', { name: 'Scroll sections left' })).toBeEnabled();
+  await sectionNav.getByRole('link', { name: 'Other units' }).click();
+  await expect(currentSection).toHaveText('Other units');
+  await expect(page.getByTestId('other-place-units').getByRole('heading').first()).toBeInViewport();
+  await page.locator('#listing-unit').evaluate(el => el.scrollIntoView());
+  await expect(currentSection).toHaveText('The unit');
+  await expect(currentSection).toBeInViewport({ ratio: 0.99 });
+  checks.push('sticky section navigation, horizontal overflow and active section on manual scroll');
+
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(base + '/listing/rooms');
   await page.getByRole('button', { name: 'Under offer', exact: true }).click();

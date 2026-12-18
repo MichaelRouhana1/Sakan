@@ -46,7 +46,7 @@ async function setup(page: Page, overrides: Record<string, unknown> = {}, analyt
 }
 
 const dialog = (page: Page) => page.getByTestId("whatsapp-inquiry-dialog");
-const contact = (page: Page) => page.getByRole("button", { name: /^(WhatsApp the poster|Contact on WhatsApp)$/ });
+const contact = (page: Page) => page.getByRole("button", { name: /^(WhatsApp|Contact on WhatsApp)$/ });
 const opened = (page: Page) => page.evaluate(() => window.inquiryTest.opened);
 const openButton = (page: Page) => page.getByRole("button", { name: "Open WhatsApp", exact: true });
 const next = (page: Page) => dialog(page).getByRole("button", { name: "Next", exact: true }).click();
@@ -178,7 +178,7 @@ for (const viewport of [{ width: 1440, height: 1100 }, { width: 390, height: 844
 
     test("room-card contact shows the pending notice separately from the message", async ({ page }) => {
       const taps = await setup(page, { availability: "pending", isPbsa: true, pbsaRoomTypes: [{ id: "room-1", name: "Ensuite room", category: "ensuite", monthlyRentUsd: 450, photos: [], features: [] }] });
-      await page.getByRole("button", { name: "WhatsApp", exact: true }).click();
+      await page.getByText("Ensuite room", { exact: true }).locator("..").getByRole("button", { name: "WhatsApp", exact: true }).click();
       await expect(dialog(page)).toBeVisible();
       await expect(page.getByText("This listing is under offer. You can still contact the host.")).toBeVisible();
       await advanceToPreview(page);

@@ -155,9 +155,9 @@ function ScrollDownCue({ reduced, onPress }: { reduced: boolean; onPress: () => 
     <Pressable accessibilityRole="button" accessibilityLabel="Scroll down to building photos" hitSlop={6} onPress={onPress}
       style={({ pressed }) => [s.scrollCue, pressed && s.scrollCuePressed]}>
       <Animated.View testID="building-photos-scroll-bounce" style={[s.scrollCueGroup, bounce]} pointerEvents="none">
-        <Text style={s.scrollCueText}>Scroll Down</Text>
+        <Text style={s.scrollCueText}>Scroll down</Text>
         <View testID="building-photos-scroll-arrow" aria-hidden>
-          <Ionicons name="arrow-down" size={size(16)} color={Lister.color.inkMuted} />
+          <Ionicons name="arrow-down" size={20} color={Lister.color.inkMuted} />
         </View>
       </Animated.View>
     </Pressable>
@@ -169,7 +169,7 @@ const base_s = StyleSheet.create({
   scroll: { flex: 1, minWidth: 0 },
   scrollContent: { flexGrow: 1, paddingBottom: 0 },
   bodyContent: { width: '100%', alignItems: 'center' },
-  introContent: { flexGrow: 1, backgroundColor: '#FFFFFF' },
+  introContent: { flexGrow: 1 },
   scrollCueOverlay: { position: 'absolute', left: 0, right: 0, bottom: 10, alignItems: 'center', zIndex: 5 },
   scrollCue: { maxWidth: '100%', alignItems: 'center', justifyContent: 'center', ...(Platform.OS === 'web' ? { cursor: 'pointer' as const } : null) },
   scrollCueGroup: { alignItems: 'center', gap: 3 },

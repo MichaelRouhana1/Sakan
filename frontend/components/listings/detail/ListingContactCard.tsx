@@ -3,20 +3,14 @@ import { FavoriteButton } from '@/components/ui/FavoriteButton';
 import { Ionicons } from "@expo/vector-icons";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { ListingMoreMenu } from "@/components/listings/detail/ListingMoreMenu";
-import { ListingMoneyStack } from "@/components/listings/detail/ListingMoneyStack";
-import { ListingTocRail, type ListingTocItem } from "@/components/listings/detail/ListingTocRail";
+import { listingMoveInRows } from "@/components/listings/detail/listingMoveIn";
 import { LText } from "@/components/lister/Typography";
 import { Studently } from "@/constants/theme";
 import { useNetwork } from "@/features/network/NetworkProvider";
-import { WHATSAPP_GREEN } from "@/lib/whatsapp";
-import { useUniversities } from "@/features/universities/useUniversities";
+import { LButton } from "@/components/lister/Button";
 import { labelPosterRole } from "@/lib/listingLabels";
-import { nearbyCampusesForListing } from "@/lib/nearbyCampuses";
 import { rentPriceType } from "@/lib/rentPriceType";
 import type { Listing } from "@/types/listing";
-import { detailLabels } from '@/lib/listingDetailOwnership';
-import { placeExtras } from '@/lib/listingDetailDisplay';
-import { listingAmenityLabels } from '@/components/listings/detail/ListingDetailAmenities';
 
 type Props = {
   listing: Listing;
@@ -38,66 +32,11 @@ type Props = {
 
 const IS_WEB = Platform.OS === "web";
 
-function listingToc(listing: Listing, hasNearby: boolean): ListingTocItem[] {
-  const items: ListingTocItem[] = [];
-  const multiUnit = listing.placeContext?.isMultiUnit === true;
-  items.push({
-    id: "listing-utilities",
-    icon: "flash-outline",
-    title: "Utilities",
-  });
-  const hasRooms = Boolean(listing.pbsaRoomTypes?.length);
-  items.push({
-    id: "listing-unit",
-    icon: hasRooms ? "bed-outline" : "home-outline",
-    title: hasRooms ? "Rooms" : "The unit",
-  });
-  if (listing.description?.trim()) {
-    items.push({
-      id: "listing-about",
-      icon: "document-text-outline",
-      title: "About",
-    });
-  }
-  if (placeExtras(listing).visible) {
-    items.push({ id: 'listing-place', icon: 'business-outline', title: detailLabels(listing).placeTitle });
-  }
-  if (listingAmenityLabels(listing).length > 0) {
-    items.push({
-      id: "listing-amenities",
-      icon: "grid-outline",
-      title: "Amenities",
-    });
-  }
-  if (
-    listing.cancellationPolicy?.trim() ||
-    listing.houseRules?.some((rule) => rule.trim())
-  ) {
-    items.push({
-      id: "listing-rules",
-      icon: "shield-checkmark-outline",
-      title: "House rules",
-    });
-  }
-  if (hasNearby) {
-    items.push({
-      id: "listing-campus",
-      icon: "school-outline",
-      title: "Near campus",
-    });
-  }
-  if (multiUnit) {
-    items.push({ id: 'listing-other-units', icon: 'layers-outline', title: 'Other units' });
-  }
-  if (listing.lat != null && listing.lng != null) {
-    items.push({
-      id: "listing-map",
-      icon: "map-outline",
-      title: "Map",
-    });
-  }
-  return items;
-}
+const TERM_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+  Deposit: "wallet-outline",
+  "Min stay": "calendar-outline",
+  Available: "key-outline",
+};
 
 function hostInitial(name: string | null): string {
   const letter = name?.trim().charAt(0);
@@ -120,13 +59,11 @@ export function ListingContactCard({
   reported,
   onReport,
   canReport = true,
-}: Props) {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+}: Props) {
+  const { size, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  
+
   const { isOffline } = useNetwork();
-  const campuses = useUniversities();
-  const nearby = nearbyCampusesForListing(listing, campuses.data ?? []);
-  const toc = listingToc(listing, nearby.length > 0);
 
   const role = listing.listingPosterRole
     ? labelPosterRole(listing.listingPosterRole)
@@ -134,155 +71,139 @@ export function ListingContactCard({
   const contactName = listing.contactName?.trim() || null;
   const hostCaption = [role, "No booking fee"].filter(Boolean).join(" · ");
   const showFrom = priceLabel.toLowerCase() === "from";
+  const terms = listingMoveInRows(listing);
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.cardTop}>
-        <View style={styles.head}>
-          <LText variant="subtitle" style={styles.title} numberOfLines={2}>
-            {title}
+    <View style={[styles.cardTop, baseStyles.cardRadius]}>
+      <View style={styles.head}>
+        <LText variant="subtitle" style={styles.title} numberOfLines={2}>
+          {title}
+        </LText>
+        <View style={styles.iconBtns}>
+          <ListingMoreMenu
+            linkCopied={linkCopied}
+            reported={reported}
+            onShare={onShare}
+            onReport={onReport}
+            canReport={canReport}
+          />
+          <FavoriteButton saved={saved} onPress={onSave} iconSize={20}
+            accessibilityLabel={saved ? 'Unsave listing' : 'Save listing'} style={styles.iconBtn}/>
+        </View>
+      </View>
+
+      <View style={styles.pricing}>
+        <View style={styles.rentRow}>
+          {showFrom && <LText tone="muted" style={styles.rentUnit}>From</LText>}
+          <LText variant="body" style={[rentPriceType, styles.rent]}>
+            {price}
           </LText>
-          <View style={styles.iconBtns}>
-            <ListingMoreMenu
-              linkCopied={linkCopied}
-              reported={reported}
-              onShare={onShare}
-              onReport={onReport}
-              canReport={canReport}
-            />
-            <FavoriteButton saved={saved} onPress={onSave} iconSize={16}
-              accessibilityLabel={saved ? 'Unsave listing' : 'Save listing'} style={styles.iconBtn}/>
+          <LText tone="muted" style={styles.rentUnit}>
+            / month
+          </LText>
+        </View>
+        {terms.length > 0 && (
+          <View style={styles.terms}>
+            {terms.map(({ label, value }) => (
+              <View key={label} style={styles.termRow}>
+                <Ionicons name={TERM_ICONS[label]} size={size(16)} color={Studently.color.inkMuted} aria-hidden />
+                <LText tone="muted" style={styles.termLabel}>
+                  {label === "Min stay" ? "Minimum stay" : label}
+                </LText>
+                <LText style={styles.termValue}>{value}</LText>
+              </View>
+            ))}
           </View>
-        </View>
+        )}
+      </View>
 
-        <View style={styles.ticket}>
-          <View style={styles.ticketRail} />
-          <View style={styles.ticketBody}>
-            {showFrom ? (
-              <LText variant="caption" style={styles.fareKicker}>
-                From
-              </LText>
-            ) : null}
-            <View style={styles.fareRow}>
-              <LText variant="body" style={[rentPriceType, styles.fareAmt]}>
-                {price}
-              </LText>
-              <LText variant="caption" style={styles.fareUnit}>
-                / month
-              </LText>
-            </View>
-            <View style={styles.ticketSplit} />
-            <ListingMoneyStack listing={listing} layout="ledger" />
-          </View>
-        </View>
-
-        <View style={styles.actions}>
-          {listing.availability === "rented" ? null : canContact ? (
-            <Pressable
-              onPress={onWhatsApp}
-              disabled={isOffline}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isOffline
-                  ? "WhatsApp the poster, unavailable while offline"
-                  : "WhatsApp the poster"
-              }
-              accessibilityState={{ disabled: isOffline }}
-              style={({ hovered, pressed }) => [
-                styles.outline,
-                !isOffline && (hovered || pressed) && styles.outlineHover,
-                isOffline && styles.disabled,
-              ]}
-            >
-              <Ionicons name="logo-whatsapp" size={designSize(18)} color={WHATSAPP_GREEN} />
-              <LText variant="subtitle" style={styles.outlineText}>
-                WhatsApp
-              </LText>
-            </Pressable>
-          ) : (
-            <View style={[styles.outline, styles.disabled]}>
-              <LText variant="subtitle" style={styles.outlineText}>
-                WhatsApp soon
-              </LText>
-            </View>
-          )}
-          {isOffline && canContact && listing.availability !== "rented" ? (
-            <LText variant="caption" tone="muted" testID="contact-card-offline-hint">
-              Connect to message on WhatsApp
-            </LText>
-          ) : null}
-
-          {canCall ? (
-            <Pressable
-              onPress={onCall}
-              accessibilityRole="button"
-              accessibilityLabel="Call the poster"
-              style={({ hovered, pressed }) => [
-                canContact ? styles.outline : styles.solid,
-                (hovered || pressed) &&
-                  (canContact ? styles.outlineHover : styles.solidHover),
-              ]}
-            >
-              <Ionicons
-                name="call-outline"
-                size={designSize(17)}
-                color={canContact ? Studently.color.primary : "#fff"}
-              />
-              <LText
-                variant="subtitle"
-                style={canContact ? styles.outlineText : styles.solidText}
-              >
-                Call
-              </LText>
-            </Pressable>
-          ) : null}
-        </View>
-
-        <View style={styles.host}>
-          <View style={styles.avatar} accessibilityElementsHidden>
-            <LText variant="body" style={styles.avatarLetter}>
-              {hostInitial(contactName)}
+      <View style={styles.actions}>
+        {listing.availability === "rented" ? null : canContact ? (
+          <LButton
+            label="WhatsApp"
+            icon={<Ionicons name="logo-whatsapp" size={20} color={Studently.color.surface} accessible={false} importantForAccessibility="no" aria-hidden />}
+            onPress={onWhatsApp}
+            disabled={isOffline}
+            accessibilityHint={isOffline ? "Unavailable while offline" : undefined}
+            style={baseStyles.contactButton}
+          />
+        ) : (
+          <View style={[styles.outline, styles.disabled]}>
+            <LText variant="subtitle" style={styles.outlineText}>
+              WhatsApp soon
             </LText>
           </View>
-          <View style={styles.hostCopy}>
-            <LText variant="body" style={styles.hostName} numberOfLines={1}>
-              {contactName ?? "Host"}
-            </LText>
-            <LText variant="caption" tone="muted" style={styles.hostMeta}>
-              {hostCaption}
-            </LText>
-          </View>
-        </View>
+        )}
+        {isOffline && canContact && listing.availability !== "rented" ? (
+          <LText variant="caption" tone="muted" testID="contact-card-offline-hint">
+            Connect to message on WhatsApp
+          </LText>
+        ) : null}
 
-        {canReport ? (
-          <View style={styles.footer}>
-            {reported ? (
-              <LText variant="caption" tone="muted">
-                You reported this listing
-              </LText>
-            ) : (
-              <Pressable
-                onPress={onReport}
-                accessibilityRole="button"
-                accessibilityLabel="Report this listing"
-                style={styles.report}
-              >
-                {({ hovered }) => (
-                  <LText
-                    variant="caption"
-                    tone="muted"
-                    style={[styles.reportText, hovered && styles.reportHover]}
-                  >
-                    Report this listing
-                  </LText>
-                )}
-              </Pressable>
-            )}
-          </View>
+        {canCall && !canContact ? (
+          <LButton
+            label="Call the poster"
+            onPress={onCall}
+            icon={<Ionicons name="call-outline" size={20} color={Studently.color.surface} aria-hidden />}
+            style={baseStyles.contactButton}
+          />
+        ) : canCall ? (
+          <Pressable
+            onPress={onCall}
+            accessibilityRole="button"
+            accessibilityLabel="Call the poster"
+            style={({ hovered, pressed }) => [baseStyles.outline, (hovered || pressed) && styles.outlineHover]}
+          >
+            <Ionicons name="call-outline" size={20} color={Studently.color.ink} />
+            <LText variant="subtitle" style={styles.outlineText}>
+              Call
+            </LText>
+          </Pressable>
         ) : null}
       </View>
 
-      {toc.length > 0 ? <ListingTocRail items={toc} /> : null}
+      <View style={styles.host}>
+        <View style={styles.avatar} accessibilityElementsHidden>
+          <LText variant="body" style={styles.avatarLetter}>
+            {hostInitial(contactName)}
+          </LText>
+        </View>
+        <View style={styles.hostCopy}>
+          <LText variant="body" style={styles.hostName} numberOfLines={1}>
+            {contactName ?? "Host"}
+          </LText>
+          <LText variant="caption" tone="muted" style={styles.hostMeta}>
+            {hostCaption}
+          </LText>
+        </View>
+      </View>
+
+      {canReport ? (
+        <View style={styles.footer}>
+          {reported ? (
+            <LText variant="caption" tone="muted">
+              You reported this listing
+            </LText>
+          ) : (
+            <Pressable
+              onPress={onReport}
+              accessibilityRole="button"
+              accessibilityLabel="Report this listing"
+              style={styles.report}
+            >
+              {({ hovered }) => (
+                <LText
+                  variant="caption"
+                  tone="muted"
+                  style={[styles.reportText, hovered && styles.reportHover]}
+                >
+                  Report this listing
+                </LText>
+              )}
+            </Pressable>
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -300,12 +221,14 @@ const CARD_SHADOW = IS_WEB
     };
 
 const baseStyles = StyleSheet.create({
-  wrap: {
-    gap: 10,
+  contactButton: {
+    minHeight: 52,
+    borderRadius: Studently.radius.md,
+    paddingHorizontal: 12,
   },
+  cardRadius: { borderRadius: 16 },
   cardTop: {
     backgroundColor: Studently.color.surface,
-    borderRadius: 16,
     borderWidth: 1,
     borderColor: "#E5EAF1",
     padding: 16,
@@ -347,85 +270,55 @@ const baseStyles = StyleSheet.create({
   iconBtnHover: {
     borderColor: Studently.color.ink,
   },
-  ticket: {
-    flexDirection: "row",
-    backgroundColor: Studently.color.bg,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E5EAF1",
-    overflow: "hidden",
+  pricing: {
+    gap: 12,
+    paddingBottom: 4,
   },
-  ticketRail: {
-    width: 4,
-    backgroundColor: Studently.color.primary,
-  },
-  ticketBody: {
-    flex: 1,
-    minWidth: 0,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    gap: 10,
-  },
-  fareKicker: {
-    fontFamily: Studently.type.bodyMedium,
-    fontSize: 10,
-    lineHeight: 13,
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
-    color: Studently.color.inkMuted,
-  },
-  fareRow: {
+  rentRow: {
     flexDirection: "row",
     alignItems: "baseline",
     gap: 6,
   },
-  fareAmt: {
-    fontFamily: Studently.type.bodyBold,
-    fontSize: 28,
-    lineHeight: 32,
-    color: Studently.color.ink,
-    letterSpacing: -0.6,
+  rent: {
+    fontSize: 32,
+    lineHeight: 36,
+    letterSpacing: -1,
   },
-  fareUnit: {
+  rentUnit: {
     fontFamily: Studently.type.bodyMedium,
-    fontSize: 13,
-    lineHeight: 18,
-    color: Studently.color.inkMuted,
+    fontSize: 14,
+    lineHeight: 20,
   },
-  ticketSplit: {
-    height: 1,
+  terms: {
     borderTopWidth: 1,
-    borderStyle: "dashed",
-    borderColor: "#B7C6DC",
+    borderTopColor: "#E5EAF1",
+    paddingTop: 12,
+    gap: 9,
+  },
+  termRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+  },
+  termLabel: {
+    flexGrow: 1,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  termValue: {
+    flexShrink: 1,
+    textAlign: "right",
+    fontFamily: Studently.type.bodySemi,
+    fontSize: 14,
+    lineHeight: 20,
+    fontVariant: ["tabular-nums"],
   },
   actions: {
     gap: 8,
   },
-  solid: {
-    minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: Studently.color.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    ...(IS_WEB
-      ? ({
-          cursor: "pointer",
-          transitionProperty: "background-color",
-          transitionDuration: "160ms",
-        } as object)
-      : null),
-  },
-  solidHover: { backgroundColor: Studently.color.primaryPressed },
-  solidText: {
-    color: "#fff",
-    fontFamily: Studently.type.bodySemi,
-    fontSize: 15,
-  },
   outline: {
-    minHeight: 44,
-    borderRadius: 12,
+    minHeight: 52,
+    borderRadius: Studently.radius.md,
     borderWidth: 1.5,
     borderColor: Studently.color.ink,
     backgroundColor: Studently.color.surface,

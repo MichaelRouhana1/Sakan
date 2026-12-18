@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LButton } from "@/components/lister/Button";
 import { LText } from "@/components/lister/Typography";
 import { listingMoveInRows } from "@/components/listings/detail/listingMoveIn";
 import { Studently } from "@/constants/theme";
@@ -10,7 +11,6 @@ import { formatFreshUsd } from "@/lib/format";
 import { rentPriceType } from "@/lib/rentPriceType";
 import { studentlyShadow } from "@/lib/studentlyShadow";
 import {
-  WHATSAPP_GREEN,
   hasUsableWhatsAppPhone,
   listingAllowsWhatsApp,
 } from "@/lib/whatsapp";
@@ -76,15 +76,8 @@ export function ListingDetailBottomBar({
     ? { text: "Offline — connect to message", tone: "muted" as const }
     : footerSubtitle(listing);
 
-  const handleWhatsApp = () => {
-    if (isOffline) return;
-    triggerTapHaptic();
-    onWhatsApp();
-  };
-
   const openCall = () => {
     if (!callPhone || !canCall) return;
-    triggerTapHaptic();
     void Linking.openURL(`tel:${callPhone}`).catch(() => {});
   };
 
@@ -122,73 +115,44 @@ export function ListingDetailBottomBar({
       </View>
 
       <View style={styles.actions}>
-        {canCall ? (
+        {canCall && !canContact ? (
+          <View testID="listing-footer-call">
+            <LButton
+              label="Call listing"
+              onPress={openCall}
+              icon={<Ionicons name="call-outline" size={20} color={Studently.color.surface} aria-hidden />}
+            />
+          </View>
+        ) : canCall ? (
           <Pressable
             testID="listing-footer-call"
             accessibilityRole="button"
             accessibilityLabel="Call listing"
             hitSlop={4}
-            onPress={openCall}
-            style={({ pressed }) => [
-              styles.btn,
-              canContact ? styles.callSecondary : styles.callSoloPrimary,
-              pressed &&
-                (canContact
-                  ? styles.callSecondaryPressed
-                  : styles.callSoloPrimaryPressed),
-            ]}
+            onPress={() => {
+              triggerTapHaptic();
+              openCall();
+            }}
+            style={({ pressed }) => [styles.btn, styles.callSecondary, pressed && styles.callSecondaryPressed]}
           >
-            <Ionicons
-              name="call-outline"
-              size={16}
-              color={canContact ? Studently.color.ink : Studently.color.surface}
-            />
-            <LText
-              variant="caption"
-              style={
-                canContact ? styles.secondaryLabel : styles.primaryLabel
-              }
-              numberOfLines={1}
-            >
+            <Ionicons name="call-outline" size={20} color={Studently.color.ink} />
+            <LText variant="caption" style={styles.secondaryLabel} numberOfLines={1}>
               Call
             </LText>
           </Pressable>
         ) : null}
 
         {canContact ? (
-          <Pressable
-            testID="listing-footer-whatsapp"
-            accessibilityRole="button"
-            accessibilityLabel={
-              isOffline
-                ? "Contact on WhatsApp, unavailable while offline"
-                : "Contact on WhatsApp"
-            }
-            accessibilityState={{ disabled: isOffline }}
-            disabled={isOffline}
-            hitSlop={4}
-            onPress={handleWhatsApp}
-            style={({ pressed }) => [
-              styles.btn,
-              styles.whatsappPrimary,
-              !canCall && styles.soloPad,
-              isOffline && styles.whatsappDisabled,
-              !isOffline && pressed && styles.whatsappPrimaryPressed,
-            ]}
-          >
-            <Ionicons
-              name="logo-whatsapp"
-              size={17}
-              color={WHATSAPP_GREEN}
+          <View testID="listing-footer-whatsapp">
+            <LButton
+              label="WhatsApp"
+              icon={<Ionicons name="logo-whatsapp" size={20} color={Studently.color.surface} accessibilityLabel="Contact on" />}
+              accessibilityHint={isOffline ? "Unavailable while offline" : undefined}
+              disabled={isOffline}
+              onPress={onWhatsApp}
+              style={canCall && styles.compact}
             />
-            <LText
-              variant="caption"
-              style={styles.primaryLabel}
-              numberOfLines={1}
-            >
-              WhatsApp
-            </LText>
-          </Pressable>
+          </View>
         ) : null}
 
         {!canContact && !canCall ? (
@@ -272,8 +236,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   btn: {
-    height: 44,
-    borderRadius: Studently.radius.pill,
+    height: 52,
+    borderRadius: Studently.radius.md,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -281,7 +245,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null),
   },
   callSecondary: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     backgroundColor: Studently.color.surfaceMuted,
     borderWidth: 1,
     borderColor: Studently.color.border,
@@ -290,33 +254,8 @@ const styles = StyleSheet.create({
     backgroundColor: Studently.color.bgWash,
     transform: [{ scale: 0.97 }],
   },
-  callSoloPrimary: {
-    paddingHorizontal: 20,
-    backgroundColor: Studently.color.primary,
-  },
-  callSoloPrimaryPressed: {
-    backgroundColor: Studently.color.primaryPressed,
-    transform: [{ scale: 0.97 }],
-  },
-  whatsappPrimary: {
-    paddingHorizontal: 16,
-    backgroundColor: Studently.color.ink,
-  },
-  whatsappPrimaryPressed: {
-    backgroundColor: "#2E2E2E",
-    transform: [{ scale: 0.97 }],
-  },
-  whatsappDisabled: {
-    opacity: 0.45,
-  },
-  soloPad: {
-    paddingHorizontal: 20,
-  },
-  primaryLabel: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontFamily: Studently.type.bodySemi,
-    color: Studently.color.surface,
+  compact: {
+    paddingHorizontal: 12,
   },
   secondaryLabel: {
     fontSize: 14,

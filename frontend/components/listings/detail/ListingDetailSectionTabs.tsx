@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useLayoutEffect, useRef } from "react";
+import { Pressable, ScrollView, StyleSheet, View, type LayoutRectangle } from "react-native";
 import { LText } from "@/components/lister/Typography";
 import { Studently } from "@/constants/theme";
 
@@ -25,11 +26,29 @@ type Props = {
 };
 
 export function ListingDetailSectionTabs({ tabs, activeId, onJump }: Props) {
+  const scroll = useRef<ScrollView>(null);
+  const width = useRef(0);
+  const positions = useRef<Partial<Record<DetailSectionId, LayoutRectangle>>>({});
+
+  function revealActive() {
+    const tab = activeId && positions.current[activeId];
+    if (!tab || !width.current) return;
+    const x = Math.max(0, tab.x + (tab.width - width.current) / 2);
+    scroll.current?.scrollTo({ x, animated: false });
+  }
+
+  useLayoutEffect(revealActive, [activeId]);
+
   if (tabs.length === 0) return null;
 
   return (
     <View style={styles.bar}>
       <ScrollView
+        ref={scroll}
+        onLayout={(event) => {
+          width.current = event.nativeEvent.layout.width;
+          revealActive();
+        }}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
@@ -39,8 +58,12 @@ export function ListingDetailSectionTabs({ tabs, activeId, onJump }: Props) {
           return (
             <Pressable
               key={tab.id}
+              onLayout={(event) => {
+                positions.current[tab.id] = event.nativeEvent.layout;
+                if (on) revealActive();
+              }}
               accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
+              aria-selected={on}
               onPress={() => onJump(tab.id)}
               style={styles.tab}
             >

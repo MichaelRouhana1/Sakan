@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { LButton } from "@/components/lister/Button";
 import { Lister } from "@/constants/listerTheme";
+import { WEB_CONTENT_PAD_X } from "@/constants/webLayout";
 
 type Props = {
   onBack?: () => void;
@@ -31,11 +32,11 @@ export function CreateFooter({
   borderless,
   endContent,
 }: Props) {
-  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   
   return (
-    <View testID="create-wizard-footer" style={[styles.bar, hideTopBorder && styles.barNoTopBorder, borderless && styles.barBorderless]}>
+    <View testID="create-wizard-footer" style={[baseStyles.bar, hideTopBorder && styles.barNoTopBorder, borderless && styles.barBorderless]}>
       <View style={[styles.row, endContent ? styles.rowWithContent : null]}>
         {hideBack ? (
           <View />
@@ -61,29 +62,13 @@ export function CreateFooter({
           <View style={styles.endContent}>{endContent}</View>
         ) : hideNext ? (
           <View />
-        ) : borderless ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={nextLabel}
-            disabled={nextDisabled || nextLoading}
-            onPress={onNext}
-            style={({ pressed }) => [
-              styles.nextPill,
-              (nextDisabled || nextLoading) && styles.nextPillDisabled,
-              pressed && !(nextDisabled || nextLoading) && styles.nextPillPressed,
-            ]}
-          >
-            <Text style={styles.nextPillText}>
-              {nextLoading ? "…" : nextLabel}
-            </Text>
-          </Pressable>
         ) : (
           <LButton
             label={nextLabel}
             onPress={onNext}
             disabled={nextDisabled}
             loading={nextLoading}
-            style={styles.next}
+            style={[baseStyles.next, borderless && baseStyles.nextCompact]}
           />
         )}
       </View>
@@ -93,7 +78,7 @@ export function CreateFooter({
 
 const baseStyles = StyleSheet.create({
   bar: {
-    paddingHorizontal: Lister.space.lg,
+    paddingHorizontal: WEB_CONTENT_PAD_X,
     paddingTop: 12,
     paddingBottom: 16,
     backgroundColor: Lister.color.surface,
@@ -107,6 +92,7 @@ const baseStyles = StyleSheet.create({
   },
   barBorderless: {
     borderTopWidth: 0,
+    paddingHorizontal: Lister.space.md,
     paddingTop: 16,
     paddingBottom: 0,
     backgroundColor: Lister.color.surface,
@@ -126,7 +112,8 @@ const baseStyles = StyleSheet.create({
     minWidth: 0,
   },
   back: { minWidth: 88 },
-  next: { minWidth: 168, paddingHorizontal: 28 },
+  next: { minWidth: 168, minHeight: 52, borderRadius: Lister.radius.md },
+  nextCompact: { minWidth: 112, paddingHorizontal: 16 },
   backLink: {
     paddingVertical: 10,
     paddingHorizontal: 0,
@@ -139,31 +126,7 @@ const baseStyles = StyleSheet.create({
     fontFamily: Lister.type.bodySemi,
     fontSize: 16,
     lineHeight: 20,
-    color: "#222222",
+    color: Lister.color.ink,
     textDecorationLine: "underline",
-  },
-  nextPill: {
-    minWidth: 92,
-    minHeight: 50,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 10,
-    backgroundColor: "#222222",
-    alignItems: "center",
-    justifyContent: "center",
-    ...(Platform.OS === "web" ? { cursor: "pointer" as const } : null),
-  },
-  nextPillPressed: {
-    backgroundColor: "#000000",
-    transform: [{ scale: 0.98 }],
-  },
-  nextPillDisabled: {
-    backgroundColor: "#DDDDDD",
-  },
-  nextPillText: {
-    fontFamily: Lister.type.bodySemi,
-    fontSize: 16,
-    lineHeight: 20,
-    color: "#FFFFFF",
   },
 });

@@ -83,7 +83,7 @@ import { ThinkingLabel } from "./ThinkingLabel";
 import { matcherStyles as matcherBase } from "./matcherStyles";
 
 const BOT = 48;
-const BOT_BUBBLE = "#D5DCE6";
+const BOT_BUBBLE = Studently.color.primaryMist;
 
 function BotLine({
   avatar,
@@ -1718,10 +1718,10 @@ function MatcherSession({
                     </BotLine>
                     <ChatBubble
                       side="right"
-                      color={Studently.color.primaryMist}
-                      hoverColor={Studently.color.primaryMist}
+                      color={Studently.color.primary}
+                      hoverColor={Studently.color.primary}
                       stroke={
-                        editingStep === index ? Studently.color.primary : undefined
+                        editingStep === index ? Studently.color.surface : undefined
                       }
                       tailed
                       onPress={() => beginEdit(index)}
@@ -1750,7 +1750,7 @@ function MatcherSession({
                       <Pencil
                        
                         size={designSize(13)}
-                        color={Studently.color.inkMuted}
+                        color={Studently.color.surface}
                       />
                     </ChatBubble>
                   </View>

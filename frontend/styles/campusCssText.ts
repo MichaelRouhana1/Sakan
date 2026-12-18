@@ -10,6 +10,11 @@ export const CAMPUS_CSS = `
   color: #121826;
   -webkit-font-smoothing: antialiased;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.studently-campus::-webkit-scrollbar,
+#studently-campus::-webkit-scrollbar {
+  display: none;
 }
 .studently-campus [role="button"],
 .studently-campus [role="link"],

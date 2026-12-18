@@ -276,17 +276,12 @@
 
       <header class="sr-nav">
         <a class="sr-logo" href="#sr-top" aria-label="Studently, back to top">
-          <img src="assets/brand/studently-knockout-white.svg" alt="" width="22" height="22">
+          <img src="assets/brand/studently-full-color.svg" alt="" width="28" height="28">
           <span>Studently</span>
         </a>
-        <div class="sk-map-switch" role="group" aria-label="Switch 3D Beirut map backdrop">
-          <button type="button" data-map-opt="generated" aria-pressed="${initialMap === 'generated'}">Clean 3D 4K</button>
-          <button type="button" data-map-opt="mapbox" aria-pressed="${initialMap === 'mapbox'}">Mapbox POIs</button>
-        </div>
-        <nav class="sr-links" aria-label="Sections">
-          <a href="#sr-films">Map</a>
-          <a href="#sr-albums">Campus</a>
-          <a href="#sr-roll">Landlords</a>
+        <nav class="sr-links" aria-label="Primary">
+          <a href="${studentLink}">Waiting List</a>
+          <a href="#sr-contact">Contact Us</a>
         </nav>
         <a class="sr-say" href="#sr-films" id="sk-nav-cta">Browse map</a>
       </header>
@@ -445,7 +440,7 @@
           </div>
         </div>
 
-        <footer class="sr-foot">
+        <footer class="sr-foot" id="sr-contact">
           <h2 class="sr-foot-big">GET ON THE WAITING LIST.</h2>
           <div class="sr-foot-actions">
             <a class="sr-btn sr-btn-sm" href="${studentLink}">Join the student waiting list</a>
@@ -481,7 +476,6 @@
   const ruleEl = document.getElementById('sr-rule');
   const pickerLabel = document.getElementById('sr-picker-label');
   const steps = [...root.querySelectorAll('.sr-steps button')];
-  const mapSwitchEl = root.querySelector('.sk-map-switch');
   const nightEl = document.getElementById('sr-albums');
   const pc1Slot = nightEl.querySelector('.sr-pc1-slot');
   const ejectEl = document.getElementById('sr-eject');
@@ -585,16 +579,6 @@
   window.setInterval(() => {
     if (!document.hidden) watchPixelRatio();
   }, 500);
-
-  // Live Dual-Map Toggle (Generated 3D Beirut <-> Mapbox Beirut)
-  const mapButtons = [...root.querySelectorAll('[data-map-opt]')];
-  mapButtons.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const next = btn.dataset.mapOpt;
-      root.dataset.map = next;
-      mapButtons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-    });
-  });
 
   // Smooth jump from hero/nav CTAs straight into the phone stage
   function scrollToPhoneStage(ev) {
@@ -830,10 +814,10 @@
     // Fade the hero directly into the stationary phone.
     tableEl.style.opacity = String(1 - hero);
     const exit = clamp01(hero * 1.6);
-    heroCopy.style.opacity = cardWrap.style.opacity = mapSwitchEl.style.opacity = String(1 - exit);
+    heroCopy.style.opacity = cardWrap.style.opacity = String(1 - exit);
     heroCopy.style.transform = `translateY(${exit * 40}px)`;
     cardWrap.style.transform = heroCopy.style.transform;
-    if (cardWrap.inert !== (exit === 1)) cardWrap.inert = mapSwitchEl.inert = exit === 1;
+    if (cardWrap.inert !== (exit === 1)) cardWrap.inert = exit === 1;
     phoneEl.style.opacity = String(smoothstep((hero - 0.35) / 0.65));
 
     if (intro && flight !== toMap) {

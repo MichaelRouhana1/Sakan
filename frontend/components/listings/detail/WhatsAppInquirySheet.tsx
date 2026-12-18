@@ -1,9 +1,9 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
+import { LButton } from "@/components/lister/Button";
 import { useEffect, useRef, useState } from "react";
 import {
-  AccessibilityInfo, ActivityIndicator, Animated, Easing, findNodeHandle, Keyboard, KeyboardAvoidingView,
+  AccessibilityInfo, Animated, Easing, findNodeHandle, Keyboard, KeyboardAvoidingView,
   Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput,
   useWindowDimensions, View,
 } from "react-native";
@@ -16,7 +16,6 @@ import { WhatsAppMessagePreview } from "@/components/listings/detail/WhatsAppMes
 import { Studently } from "@/constants/theme";
 import { useNetwork } from "@/features/network/NetworkProvider";
 import { formatDraftAge } from "@/lib/formDraftStorage";
-import { WHATSAPP_GREEN } from "@/lib/whatsapp";
 import type { WhatsAppInquiryController } from "@/features/listings/useWhatsAppInquiry";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import type { WhatsAppInquiryAnswers } from "@/lib/whatsapp";
@@ -183,7 +182,7 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
           <View style={[styles.header, !field && styles.previewHeader]}>
             {step > 0 && (
               <Pressable accessibilityRole="button" accessibilityLabel="Previous question" disabled={isOpening} onPress={() => goTo(step - 1)} style={styles.close}>
-                <Ionicons name="chevron-back" size={designSize(22)} color={Studently.color.ink} />
+                <Ionicons name="chevron-back" size={24} color={Studently.color.ink} />
               </Pressable>
             )}
             <View ref={heading} accessible accessibilityRole="header" accessibilityLabel={field ? `${title}. Question ${step + 1} of ${FIELDS.length}. ${field.label}. Optional.` : "WhatsApp message preview"} tabIndex={-1} style={styles.heading}>
@@ -191,7 +190,7 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
               {field && <LText tone="muted" style={styles.subtitle}>Question {step + 1} of {FIELDS.length}</LText>}
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close inquiry" onPress={close} style={styles.close}>
-              <Ionicons name="close" size={designSize(22)} color={Studently.color.ink} />
+              <Ionicons name="close" size={24} color={Studently.color.ink} />
             </Pressable>
           </View>
           {field ? (
@@ -262,31 +261,21 @@ export function WhatsAppInquirySheet({ inquiry }: { inquiry: WhatsAppInquiryCont
                 accessibilityState={{ disabled: isOpening || isOffline }}
                 disabled={isOpening || isOffline}
                 onPress={() => void submit(true)}
-                style={({ pressed }) => [styles.button, styles.skip, pressed && styles.skipPressed, (isOpening || isOffline) && styles.disabled]}
+                style={({ pressed }) => [baseStyles.button, styles.skip, pressed && styles.skipPressed, (isOpening || isOffline) && styles.disabled]}
               >
                 <LText style={styles.skipText}>Skip</LText>
               </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={field ? "Next" : isOffline ? "Open WhatsApp, unavailable while offline" : "Open WhatsApp"}
-                accessibilityState={{ disabled: primaryDisabled, busy: isOpening }}
+              <LButton
+                label={field ? "Next" : "Open WhatsApp"}
+                icon={field
+                  ? <Ionicons name="arrow-forward" size={20} color={Studently.color.surface} accessible={false} importantForAccessibility="no" aria-hidden />
+                  : <Ionicons name="logo-whatsapp" size={20} color={Studently.color.surface} accessible={false} importantForAccessibility="no" aria-hidden />}
+                accessibilityHint={!field && isOffline ? "Unavailable while offline" : undefined}
                 disabled={primaryDisabled}
-                onPress={() => {
-                  if (!field) {
-                    void submit();
-                    return;
-                  }
-                  if (Platform.OS !== "web") {
-                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
-                  }
-                  goTo(step + 1);
-                }}
-                style={({ pressed }) => [styles.button, styles.primary, pressed && styles.primaryPressed, primaryDisabled && styles.disabled]}
-              >
-                {isOpening ? <ActivityIndicator color={Studently.color.surface} /> : !field && <Ionicons name="logo-whatsapp" size={designSize(20)} color={WHATSAPP_GREEN} />}
-                <LText style={styles.primaryText}>{isOpening ? "Opening…" : field ? "Next" : "Open WhatsApp"}</LText>
-                {field && !isOpening && <Ionicons name="arrow-forward" size={designSize(18)} color={Studently.color.surface} />}
-              </Pressable>
+                loading={isOpening}
+                onPress={() => field ? goTo(step + 1) : void submit()}
+                style={[baseStyles.button, field && baseStyles.nextArrow]}
+              />
             </View>
           </View>
         </View>
@@ -341,10 +330,8 @@ const baseStyles = StyleSheet.create({
   offlineHint: { color: Studently.color.inkMuted, backgroundColor: Studently.color.surfaceMuted, padding: 10, borderRadius: 10, marginBottom: 10, fontSize: 13 },
   actions: { borderTopWidth: 1, borderTopColor: Studently.color.border, paddingHorizontal: 20, paddingTop: 14 },
   actionRow: { flexDirection: "row", gap: 12, width: "100%", maxWidth: 540, alignSelf: "center" },
-  button: { minHeight: 50, paddingHorizontal: 8, paddingVertical: 12, borderRadius: 12, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 },
-  primary: { flex: 2, backgroundColor: Studently.color.ink },
-  primaryPressed: { opacity: 0.84 },
-  primaryText: { flexShrink: 1, color: Studently.color.surface, textAlign: "center", fontFamily: Studently.type.bodySemi, fontSize: 16 },
+  button: { flex: 2, minHeight: 52, paddingHorizontal: 8, borderRadius: Studently.radius.md, justifyContent: "center", alignItems: "center" },
+  nextArrow: { flexDirection: "row-reverse" },
   disabled: { opacity: 0.65 },
   skip: { flex: 1, borderWidth: 1, borderColor: Studently.color.border },
   skipPressed: { backgroundColor: Studently.color.surfaceMuted },

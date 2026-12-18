@@ -76,7 +76,6 @@ import {
   useToggleSaved,
 } from "@/features/saved/useSavedListings";
 import { safeBack } from "@/lib/safeBack";
-import { scrollToListingSection } from "@/lib/scrollToListingSection";
 import type { Listing } from "@/types/listing";
 
 /** When listing APIs expose poster phone, pass it here. */
@@ -306,7 +305,7 @@ export function ListingDetailMobile({
   scrollMetaRef.current = { galleryH, headerHeight, tabs };
 
   const handleScrollPosition = useCallback(
-    (y: number) => {
+    (y: number, atEnd: boolean) => {
       if (detailScrollYSV) {
         detailScrollYSV.value = y;
       }
@@ -344,6 +343,7 @@ export function ListingDetailMobile({
           matched = tab.id;
         }
       }
+      if (atEnd && nextPinned) matched = meta.tabs[meta.tabs.length - 1].id;
       if (matched && matched !== activeTabRef.current) {
         activeTabRef.current = matched;
         setActiveTab(matched);
@@ -359,7 +359,8 @@ export function ListingDetailMobile({
         {
           useNativeDriver: Platform.OS !== "web",
           listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-            handleScrollPosition(event.nativeEvent.contentOffset.y);
+            const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+            handleScrollPosition(contentOffset.y, contentOffset.y + layoutMeasurement.height >= contentSize.height - 1);
           },
         },
       ),
@@ -408,10 +409,6 @@ export function ListingDetailMobile({
     activeTabRef.current = id;
     setActiveTab(id);
     manualScrollUntilRef.current = Date.now() + 550;
-    if (Platform.OS === "web" && multiUnit && (id === "nearby" || id === "place")) {
-      scrollToListingSection(id === "nearby" ? "listing-other-units" : "listing-place");
-      return;
-    }
     const y = offsets.current[id];
     if (deferBelowFold && onBelowFoldNeeded) {
       pendingSectionJump.current = y == null ? id : null;
@@ -602,14 +599,15 @@ export function ListingDetailMobile({
                 tabsYRef.current = galleryH + e.nativeEvent.layout.y;
                 tabHRef.current = e.nativeEvent.layout.height;
               }}
-              style={tabsPinned ? styles.tabsPlaceholder : undefined}
-              pointerEvents={tabsPinned ? "none" : "auto"}
+              style={tabsPinned ? { height: tabHRef.current } : undefined}
             >
-              <ListingDetailSectionTabs
-                tabs={tabs}
-                activeId={activeTab ?? tabs[0]?.id ?? null}
-                onJump={jumpTo}
-              />
+              {!tabsPinned && (
+                <ListingDetailSectionTabs
+                  tabs={tabs}
+                  activeId={activeTab ?? tabs[0]?.id ?? null}
+                  onJump={jumpTo}
+                />
+              )}
             </View>
           ) : null}
 
@@ -939,9 +937,6 @@ const styles = StyleSheet.create({
   connectionErrorScroll: {
     flexGrow: 1,
     justifyContent: "flex-start",
-  },
-  tabsPlaceholder: {
-    opacity: 0,
   },
   intro: {
     paddingHorizontal: 16,
