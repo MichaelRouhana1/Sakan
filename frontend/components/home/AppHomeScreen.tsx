@@ -40,6 +40,10 @@ import {
 } from "@/constants/campusCatalogStats";
 import { browseSearchParams, type BrowseDestination } from "@/lib/browseSearchUrl";
 import { searchDestination } from '@/features/search/selection';
+import {
+  summarizeLocationCoverage,
+  useLocationTree,
+} from "@/features/search/useSearchLocations";
 import { useInstitutions } from "@/features/universities/useInstitutions";
 import {
   buildHomeUniversityTiles,
@@ -253,6 +257,7 @@ export default function RenterNewHomeScreen() {
   const [campusError, setCampusError] = useState<string | null>(null);
   const { isOnline, reportOfflineFailure } = useNetwork();
   const institutions = useInstitutions();
+  const locationTree = useLocationTree();
   const homeAreas = useHomeAreas();
   const homePopular = useHomePopular();
   const homeListings = useListings({
@@ -323,6 +328,10 @@ export default function RenterNewHomeScreen() {
   );
   const campusCount = catalogSummary?.campuses ?? CAMPUS_CATALOG.campuses;
   const universityCount = catalogSummary?.universities ?? CAMPUS_CATALOG.universities;
+  const locationCoverage = useMemo(
+    () => summarizeLocationCoverage(locationTree.data) ?? LOCATION_COVERAGE,
+    [locationTree.data],
+  );
 
   const uniTiles = useMemo(
     () => buildHomeUniversityTiles(institutions.data ?? []),
@@ -585,8 +594,8 @@ export default function RenterNewHomeScreen() {
           
           <View style={styles.statColumn}>
             <Ionicons name="map-outline" size={24} color={Studently.color.primary} />
-            <Text style={styles.statColValue}>
-              {formatFloorPlus(LOCATION_COVERAGE.selectableLocations)}
+            <Text style={styles.statColValue} testID="mobile-home-areas-stat">
+              {formatFloorPlus(locationCoverage.selectableLocations)}
             </Text>
             <Text style={styles.statColLabel}>Areas</Text>
           </View>

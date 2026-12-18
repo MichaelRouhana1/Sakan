@@ -22,7 +22,7 @@ import { DownloadAppButton } from "@/components/web/DownloadAppButton";
 import { FindMyPlaceFab } from "@/components/web/FindMyPlaceFab";
 import { StudentlyLogo } from "@/components/common/StudentlyLogo";
 import { StudentlyAuthModal } from "@/components/auth/StudentlyAuthModal";
-import { CAMPUS_CATALOG } from "@/constants/campusCatalogStats";
+import { CAMPUS_CATALOG, LOCATION_COVERAGE } from "@/constants/campusCatalogStats";
 import { DesktopDesign, desktopGutter, scaleLength, Studently } from "@/constants/theme";
 import { MOBILE_FOOTER_CLEARANCE } from "@/constants/mobileNavConfig";
 import { useIsMobileFooterVisible } from "@/features/navigation/mobileFooterStore";
@@ -71,6 +71,10 @@ import { useConnectionLoadState } from "@/features/network/useConnectionLoadStat
 import { homeBrowseHref, type BrowseDestination } from "@/lib/browseSearchUrl";
 import { searchDestination } from '@/features/search/selection';
 import { useSearchSuggestions } from '@/features/search/useSearchSuggestions';
+import {
+  summarizeLocationCoverage,
+  useLocationTree,
+} from "@/features/search/useSearchLocations";
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { InsightsMarquee } from "./InsightsMarquee";
 import { homeRevealProps, useHomeScrollReveal } from "./useHomeScrollReveal";
@@ -649,6 +653,7 @@ function HomePageContent() {
     return images;
   },[areaDefaults.data]);
   const institutions = useInstitutions();
+  const locationTree = useLocationTree();
   const homeListings = useListings({
     sort: "newest",
     pageSize: HOME_LISTING_LIMIT,
@@ -728,6 +733,10 @@ function HomePageContent() {
   );
   const campusCount = catalogSummary?.campuses ?? CAMPUS_CATALOG.campuses;
   const universityCount = catalogSummary?.universities ?? CAMPUS_CATALOG.universities;
+  const locationCoverage = useMemo(
+    () => summarizeLocationCoverage(locationTree.data) ?? LOCATION_COVERAGE,
+    [locationTree.data],
+  );
 
   const uniTiles = useMemo(
     () => buildHomeUniversityTiles(institutions.data ?? []),
@@ -885,7 +894,11 @@ function HomePageContent() {
         </View>
 
         {/* ─── 2. INSIGHTS — infinite marquee under hero ─── */}
-        <InsightsMarquee />
+        <InsightsMarquee
+          universities={universityCount}
+          campuses={campusCount}
+          locationCoverage={locationCoverage}
+        />
 
         {/* ─── 3. POPULAR AREAS / UNIS (top pins) ─── */}
         <View style={[styles.section, { paddingHorizontal: padX }]}>

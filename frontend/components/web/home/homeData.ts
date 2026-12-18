@@ -61,74 +61,86 @@ export type HomeTickerItem = {
 };
 
 /** Campus ticker under the web hero — catalog facts + coming-soon tools. */
-export const CAMPUS_TICKER: HomeTickerItem[] = [
-  {
-    id: "launch",
-    label: "COMING SOON! 1 MONTH TO LAUNCH",
-    icon: "rocket-outline",
-    selected: true,
-  },
-  {
-    id: "unis",
-    label: `${CAMPUS_CATALOG.universities} universities`,
-    icon: "school-outline",
-  },
-  {
-    id: "campuses",
-    label: `${CAMPUS_CATALOG.campuses} campuses`,
-    icon: "school-outline",
-  },
-  {
-    id: "areas",
-    label: `${formatFloorPlus(LOCATION_COVERAGE.selectableLocations)} areas`,
-    icon: "map-outline",
-  },
-  {
-    id: "tuition",
-    label: `Tuition calculator ${ACADEMIC_CATALOG.tuitionYear}`,
-    icon: "calculator-outline",
-  },
-  {
-    id: "credit",
-    label: "Per-credit prices in USD",
-    icon: "cash-outline",
-  },
-  {
-    id: "programs",
-    label: `${ACADEMIC_CATALOG.programs} programs`,
-    icon: "library-outline",
-  },
-  {
-    id: "faculties",
-    label: `${ACADEMIC_CATALOG.faculties} faculties`,
-    icon: "albums-outline",
-  },
-  {
-    id: "calendar",
-    label: "Academic calendar",
-    icon: "calendar-outline",
-  },
-  {
-    id: "benefits",
-    label: "Student benefits",
-    icon: "gift-outline",
-  },
-  {
-    id: "cost",
-    label: "Study cost + housing",
-    icon: "home-outline",
-  },
-  {
-    id: "compare",
-    label: "Compare majors",
-    icon: "swap-horizontal-outline",
-  },
-  {
-    id: "ects",
-    label: "US credits & ECTS",
-    icon: "school-outline",
-  },
-];
+export function buildCampusTicker(counts?: {
+  universities?: number;
+  campuses?: number;
+  selectableLocations?: number;
+}): HomeTickerItem[] {
+  const universities = counts?.universities ?? CAMPUS_CATALOG.universities;
+  const campuses = counts?.campuses ?? CAMPUS_CATALOG.campuses;
+  const selectableLocations =
+    counts?.selectableLocations ?? LOCATION_COVERAGE.selectableLocations;
+  return [
+    {
+      id: "launch",
+      label: "COMING SOON! 1 MONTH TO LAUNCH",
+      icon: "rocket-outline",
+      selected: true,
+    },
+    {
+      id: "unis",
+      label: `${universities} universities`,
+      icon: "school-outline",
+    },
+    {
+      id: "campuses",
+      label: `${campuses} campuses`,
+      icon: "school-outline",
+    },
+    {
+      id: "areas",
+      label: `${formatFloorPlus(selectableLocations)} areas`,
+      icon: "map-outline",
+    },
+    {
+      id: "tuition",
+      label: `Tuition calculator ${ACADEMIC_CATALOG.tuitionYear}`,
+      icon: "calculator-outline",
+    },
+    {
+      id: "credit",
+      label: "Per-credit prices in USD",
+      icon: "cash-outline",
+    },
+    {
+      id: "programs",
+      label: `${ACADEMIC_CATALOG.programs} programs`,
+      icon: "library-outline",
+    },
+    {
+      id: "faculties",
+      label: `${ACADEMIC_CATALOG.faculties} faculties`,
+      icon: "albums-outline",
+    },
+    {
+      id: "calendar",
+      label: "Academic calendar",
+      icon: "calendar-outline",
+    },
+    {
+      id: "benefits",
+      label: "Student benefits",
+      icon: "gift-outline",
+    },
+    {
+      id: "cost",
+      label: "Study cost + housing",
+      icon: "home-outline",
+    },
+    {
+      id: "compare",
+      label: "Compare majors",
+      icon: "swap-horizontal-outline",
+    },
+    {
+      id: "ects",
+      label: "US credits & ECTS",
+      icon: "school-outline",
+    },
+  ];
+}
+
+export const CAMPUS_TICKER: HomeTickerItem[] = buildCampusTicker();
 
 export type HomeStat = {
   id: string;
@@ -140,33 +152,49 @@ export type HomeStat = {
 };
 
 /** Insights strip — Amber order: immediately under hero (beds / unis / cities + trust) */
-export const STATS: HomeStat[] = [
-  {
-    id: "listings",
-    value: "Live listings",
-    body: "Rooms, foyers, and shared flats for students — priced in USD.",
-    icon: "home-outline",
-  },
-  {
-    id: "unis",
-    value: `${CAMPUS_CATALOG.campuses} campuses`,
-    body: `${CAMPUS_CATALOG.universities} private universities. Sort by walk to AUB, LAU, USJ, and every other gate we list.`,
-    icon: "school-outline",
-  },
-  {
-    id: "areas",
-    value: `${formatFloorPlus(LOCATION_COVERAGE.selectableLocations)} towns & areas`,
-    body: `All ${LOCATION_COVERAGE.districts} districts — Hamra, Jounieh, Tripoli and Saida.`,
-    icon: "map-outline",
-  },
-  {
-    id: "benefits",
-    value: "Student benefits",
-    body: "Verified discounts on software, food, transport, and telecom — plus campus-only partner offers.",
-    icon: "gift-outline",
-    href: "/campus/benefits",
-  },
-];
+export function buildHomeStats(counts?: {
+  universities?: number;
+  campuses?: number;
+  selectableLocations?: number;
+  districts?: number;
+  governorates?: number;
+}): HomeStat[] {
+  const universities = counts?.universities ?? CAMPUS_CATALOG.universities;
+  const campuses = counts?.campuses ?? CAMPUS_CATALOG.campuses;
+  const selectableLocations =
+    counts?.selectableLocations ?? LOCATION_COVERAGE.selectableLocations;
+  const districts = counts?.districts ?? LOCATION_COVERAGE.districts;
+  const governorates = counts?.governorates ?? LOCATION_COVERAGE.governorates;
+  return [
+    {
+      id: "listings",
+      value: "Live listings",
+      body: "Rooms, foyers, and shared flats for students — priced in USD.",
+      icon: "home-outline",
+    },
+    {
+      id: "unis",
+      value: `${campuses} campuses`,
+      body: `${universities} private universities. Sort by walk to AUB, LAU, USJ, and every other gate we list.`,
+      icon: "school-outline",
+    },
+    {
+      id: "areas",
+      value: `${formatFloorPlus(selectableLocations)} towns & areas`,
+      body: `Across all ${districts} districts in ${governorates} governorates.`,
+      icon: "map-outline",
+    },
+    {
+      id: "benefits",
+      value: "Student benefits",
+      body: "Verified discounts on software, food, transport, and telecom — plus campus-only partner offers.",
+      icon: "gift-outline",
+      href: "/campus/benefits",
+    },
+  ];
+}
+
+export const STATS: HomeStat[] = buildHomeStats();
 
 export type AreaRegion = {
   id: string;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Platform } from "react-native";
 import { api } from "@/lib/api";
 import type {
   LocationTreeResponse,
@@ -88,7 +89,8 @@ export function useSearchLocations(query: string, enabled = true) {
 export function useLocationTree(enabled = true) {
   return useQuery({
     queryKey: searchLocationsKeys.tree(),
-    enabled,
+    enabled:
+      enabled && (Platform.OS !== "web" || typeof window !== "undefined"),
     staleTime: 60_000,
     queryFn: async ({ signal }): Promise<LocationTreeResponse> => {
       const { data } = await api.get<{ data: LocationTreeResponse }>(
@@ -98,6 +100,33 @@ export function useLocationTree(enabled = true) {
       return data.data;
     },
   });
+}
+
+/**
+ * Compute live location coverage counts (governorates, districts, selectable
+ * active locations) from `/api/search/locations/tree`.
+ * Note: Beirut is both a governorate and a single district in `search_locations`
+ * (`tree` sets `isBeirut: true` and `districts: []`).
+ */
+export function summarizeLocationCoverage(
+  tree: LocationTreeResponse | undefined,
+): { governorates: number; districts: number; selectableLocations: number } | null {
+  if (!tree || !Array.isArray(tree.governorates) || tree.governorates.length === 0) {
+    return null;
+  }
+  const governorates = tree.governorates.length;
+  const districts = tree.governorates.reduce(
+    (sum, gov) => sum + (gov.isBeirut ? 1 : gov.districts.length),
+    0,
+  );
+  const selectableLocations = tree.governorates.reduce(
+    (sum, gov) => sum + (Number(gov.placeCount) || 0),
+    0,
+  );
+  if (governorates <= 0 || districts <= 0 || selectableLocations <= 0) {
+    return null;
+  }
+  return { governorates, districts, selectableLocations };
 }
 
 /** Drill-down Level 2: popular towns + all towns A–Z with listing counts inside a district. */

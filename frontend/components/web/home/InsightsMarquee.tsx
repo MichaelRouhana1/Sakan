@@ -2,7 +2,7 @@ import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -22,8 +22,8 @@ import Animated, {
 import { Studently } from "@/constants/theme";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import {
-  CAMPUS_TICKER,
-  STATS,
+  buildCampusTicker,
+  buildHomeStats,
   type HomeStat,
   type HomeTickerItem,
 } from "./homeData";
@@ -248,20 +248,58 @@ function StatBlock({ stat }: { stat: HomeStat }) {
   );
 }
 
-export function InsightsMarquee() {
+export function InsightsMarquee({
+  universities,
+  campuses,
+  locationCoverage,
+}: {
+  universities?: number;
+  campuses?: number;
+  locationCoverage?: {
+    governorates: number;
+    districts: number;
+    selectableLocations: number;
+  };
+} = {}) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
+  const tickerItems = useMemo(
+    () =>
+      buildCampusTicker({
+        universities,
+        campuses,
+        selectableLocations: locationCoverage?.selectableLocations,
+      }),
+    [universities, campuses, locationCoverage?.selectableLocations],
+  );
+  const stats = useMemo(
+    () =>
+      buildHomeStats({
+        universities,
+        campuses,
+        selectableLocations: locationCoverage?.selectableLocations,
+        districts: locationCoverage?.districts,
+        governorates: locationCoverage?.governorates,
+      }),
+    [
+      universities,
+      campuses,
+      locationCoverage?.selectableLocations,
+      locationCoverage?.districts,
+      locationCoverage?.governorates,
+    ],
+  );
   return (
     <View>
       <MarqueeRow
-        items={CAMPUS_TICKER}
+        items={tickerItems}
         accessibilityLabel="Campus tools coming soon"
         bandColor={BAND}
         fadeOpaque={BAND}
         fadeClear={BAND_FADE}
       />
       <View style={styles.statsBand}>
-        {STATS.map((s) => (
+        {stats.map((s) => (
           <StatBlock key={s.id} stat={s} />
         ))}
       </View>
