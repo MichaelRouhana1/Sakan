@@ -7,6 +7,7 @@ import type {
 } from "@/components/icons/UnitSpecAnimatedIcons.types";
 import { LText } from "@/components/lister/Typography";
 import type { ListingDetailVariant } from "@/components/listings/detail/listingDetailChrome";
+import { usePlayOnceInView } from "@/components/listings/detail/usePlayOnceInView";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Studently } from "@/constants/theme";
 import { formatFreshUsd } from "@/lib/format";
@@ -62,6 +63,9 @@ type SpecRowProps = {
   registerIcon: (key: string, handle: UnitSpecIconHandle | null) => void;
   highlighted: boolean;
   onTrigger: (key: string) => void;
+  playOnceKey: string;
+  introSeen: Set<string>;
+  onIntro: (key: string) => void;
 };
 
 function SpecRow({
@@ -73,17 +77,32 @@ function SpecRow({
   registerIcon,
   highlighted,
   onTrigger,
+  playOnceKey,
+  introSeen,
+  onIntro,
 }: SpecRowProps) {
   const { styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const [hovered, setHovered] = useState(false);
+  const handleRef = useRef<UnitSpecIconHandle | null>(null);
 
   const iconRef = useCallback(
     (handle: UnitSpecIconHandle | null) => {
+      handleRef.current = handle;
       registerIcon(row.key, handle);
     },
     [registerIcon, row.key],
   );
+
+  const slotRef = usePlayOnceInView({
+    resetKey: playOnceKey,
+    seen: introSeen,
+    onEnter: () => {
+      if (prefersReducedMotionWeb()) return;
+      handleRef.current?.startAnimation();
+      onIntro(row.key);
+    },
+  });
 
   const active = highlighted || hovered;
 
@@ -106,7 +125,12 @@ function SpecRow({
         ]}
       >
         <View style={web ? styles.webLabelRow : styles.mobileLabelRow}>
-          <View style={web ? styles.webIconSlot : styles.mobileIconSlot} aria-hidden>
+          <View
+            ref={slotRef}
+            collapsable={false}
+            style={web ? styles.webIconSlot : styles.mobileIconSlot}
+            aria-hidden
+          >
             <UnitSpecAnimatedIcon
               ref={iconRef}
               name={row.icon}
@@ -239,13 +263,16 @@ export function ListingDetailUnitSpecs({ listing, variant = "card" }: Props) {
     });
   }
 
-  const sectionRef = useRef<View | null>(null);
   const iconHandles = useRef<Map<string, UnitSpecIconHandle>>(new Map());
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const highlightTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map(),
   );
-  const playedWaveRef = useRef<string | null>(null);
+  const introSeen = useRef(new Set<string>());
+  const introForListing = useRef(listing.id);
+  if (introForListing.current !== listing.id) {
+    introForListing.current = listing.id;
+    introSeen.current.clear();
+  }
   const [highlightedKeys, setHighlightedKeys] = useState<Record<string, boolean>>({});
 
   const clearHighlightTimer = useCallback((key: string) => {
@@ -290,68 +317,26 @@ export function ListingDetailUnitSpecs({ listing, variant = "card" }: Props) {
     [flashHighlight],
   );
 
-  const rowSignature = rows.map((r) => r.key).join(",");
+  const introRow = useCallback(
+    (key: string) => {
+      flashHighlight(key, 820);
+    },
+    [flashHighlight],
+  );
 
   useEffect(() => {
+    const highlightTimers = highlightTimersRef.current;
     return () => {
-      timersRef.current.forEach(clearTimeout);
-      timersRef.current = [];
-      highlightTimersRef.current.forEach(clearTimeout);
-      highlightTimersRef.current.clear();
+      highlightTimers.forEach(clearTimeout);
+      highlightTimers.clear();
     };
   }, []);
-
-  // Quiet one-shot sequential icon wave when the mobile list enters view.
-  useEffect(() => {
-    if (web || rows.length === 0) return;
-    if (playedWaveRef.current === listing.id) return;
-
-    const runWave = () => {
-      if (playedWaveRef.current === listing.id) return;
-      playedWaveRef.current = listing.id;
-      if (prefersReducedMotionWeb()) return;
-
-      const keys = rowSignature.split(",").filter(Boolean);
-      const stepMs = Math.min(90, Math.floor(540 / Math.max(1, keys.length)));
-      keys.forEach((key, index) => {
-        const t = setTimeout(() => {
-          iconHandles.current.get(key)?.startAnimation();
-          flashHighlight(key, 820);
-        }, 120 + index * stepMs);
-        timersRef.current.push(t);
-      });
-    };
-
-    if (
-      Platform.OS === "web" &&
-      typeof IntersectionObserver !== "undefined" &&
-      sectionRef.current
-    ) {
-      const node = sectionRef.current as unknown as Element;
-      if (typeof node.getBoundingClientRect === "function") {
-        const observer = new IntersectionObserver(
-          (entries) => {
-            if (entries.some((entry) => entry.isIntersecting)) {
-              observer.disconnect();
-              runWave();
-            }
-          },
-          { threshold: 0.2 },
-        );
-        observer.observe(node);
-        return () => observer.disconnect();
-      }
-    }
-
-    runWave();
-    return undefined;
-  }, [flashHighlight, listing.id, rowSignature, rows.length, web]);
 
   if (rows.length === 0) return null;
 
   if (!web) {
     return (
-      <View ref={sectionRef} style={styles.mobileSection}>
+      <View style={styles.mobileSection}>
         <LText
           accessibilityRole="header"
           variant="title"
@@ -371,6 +356,9 @@ export function ListingDetailUnitSpecs({ listing, variant = "card" }: Props) {
               registerIcon={registerIcon}
               highlighted={Boolean(highlightedKeys[row.key])}
               onTrigger={triggerRow}
+              playOnceKey={`${listing.id}:${row.key}`}
+              introSeen={introSeen.current}
+              onIntro={introRow}
             />
           ))}
         </View>
@@ -399,6 +387,9 @@ export function ListingDetailUnitSpecs({ listing, variant = "card" }: Props) {
             registerIcon={registerIcon}
             highlighted={Boolean(highlightedKeys[row.key])}
             onTrigger={triggerRow}
+            playOnceKey={`${listing.id}:${row.key}`}
+            introSeen={introSeen.current}
+            onIntro={introRow}
           />
         ))}
       </View>

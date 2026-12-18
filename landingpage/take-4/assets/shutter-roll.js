@@ -8,6 +8,10 @@
   const IMG_BASE = 'assets/img/';
   const imgUrl = name => IMG_BASE + name;
   const EMAIL = 'hello@studently.lb';
+  // Use email outside local previews until the public waitlist is deployed.
+  const waitlist = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:3000' : '';
+  const studentLink = waitlist ? waitlist + '/' : `mailto:${EMAIL}?subject=Student%20waiting%20list`;
+  const landlordLink = waitlist ? waitlist + '/landlords' : `mailto:${EMAIL}?subject=Landlord%20waiting%20list`;
 
   const BOLT_SVG = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M9.4 1.5 3.6 9.1h4.1l-1.1 5.4 5.8-7.6H8.3l1.1-5.4Z"/></svg>`;
   const SCHOOL_SVG = `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 3 1 9l11 6 9-4.91V17h2V9L12 3Zm-6.82 9.48V16.5C5.18 18.43 8.24 20 12 20s6.82-1.57 6.82-3.5v-4.02L12 16.2l-6.82-3.72Z"/></svg>`;
@@ -56,7 +60,7 @@
     }
   ];
 
-  // The center map pin and both phone prints share the same bedroom photo.
+  // The center map pin and all three phone screens share the same bedroom photo.
   const TARGET_CARD = {
     id: 'bliss',
     img: 'hamra-sunny-studio.jpg',
@@ -80,7 +84,7 @@
   const STOCKS = [
     {
       a: 'FIND', b: 'IT', label: 'FIND IT',
-      pic: '../mock-screens/find-it.png', nativeBar: true,
+      pic: 'find-it-display.png', nativeBar: true,
       alt: 'Studently map showing a featured studio 320 m from AUB',
       note: 'Every dorm near your uni, with the walk to campus.',
       bg: 'radial-gradient(115% 88% at 24% 22%, #f7f1e6 0%, #ede3d2 52%, #e0d2b8 100%)',
@@ -88,15 +92,15 @@
     },
     {
       a: 'CHECK', b: 'IT', label: 'CHECK IT',
-      pic: 'ios-bliss-detail.jpg', nativeBar: true,
-      alt: 'Studently iOS listing view for Bliss Street Studio in Hamra, 4 minutes from AUB Main Gate, $480 per month',
+      pic: 'check-it-display.png', nativeBar: true,
+      alt: 'Studently listing view for Bliss Street Studio in Hamra, 4 minutes from AUB Main Gate, $480 per month',
       note: 'EDL hours, generator amps and UPS Wi-Fi on every listing, before you visit.',
       bg: 'radial-gradient(115% 88% at 22% 24%, #25262e 0%, #15161b 48%, #0c0d10 100%)',
       ink: '#f9fafb', nav: 'dark'
     },
     {
       a: 'RESERVE', b: 'IT', label: 'RESERVE IT',
-      pic: '../mock-screens/reserve-it-1179x2556.png', nativeBar: true,
+      pic: 'reserve-it-display.png', nativeBar: true,
       alt: 'WhatsApp message preview for Bliss Street Studio in Hamra, $480 per month',
       note: 'Reserve it straight with the landlord on WhatsApp, no agent and no booking fee.',
       bg: 'radial-gradient(115% 88% at 36% 24%, #f8f9fb 0%, #eaedf2 55%, #dce1e9 100%)',
@@ -117,16 +121,24 @@
     '011101000110001011110000101110'
   ];
 
+  // Hold each landed photo for a stretch of scroll in either direction.
+  // Navigation targets the middle so the next wheel tick stays on that screen.
+  const hold = 0.8;
+  const nextFlight = ({ landed }) => {
+    const from = landed + hold;
+    return { from, lifted: from + 0.35, over: from + 0.85, landed: from + 1.3 };
+  };
   const toMap = { from: 0, lifted: 0.5, over: 1.85, landed: 3.6 };
-  const toDetail = { from: 4, lifted: 4.35, over: 4.85, landed: 5.3 };
-  const toReserve = { from: 5.7, lifted: 6.05, over: 6.55, landed: 7 };
-  const stops = [toMap.landed + 0.35, toDetail.landed + 0.08, toReserve.landed + 0.2];
+  const toDetail = nextFlight(toMap);
+  const toReserve = nextFlight(toDetail);
+  const stops = [toMap, toDetail, toReserve].map(({ landed }) => landed + hold / 2);
+  const ejectFrom = toReserve.landed + hold;
   const TL = {
-    screens: toReserve.landed + 2.5,
+    screens: ejectFrom + 2,
     heroFrom: 0.15,
     phoneAt: 0.95,
-    ejectFrom: toReserve.landed + 0.5,
-    ejectTo: toReserve.landed + 1.5
+    ejectFrom,
+    ejectTo: ejectFrom + 1
   };
 
   const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -145,7 +157,7 @@
     const drop = smoothstep(landing / 0.9);
     const blend = smoothstep((landing - 0.9) / 0.1);
     const stock = flight === toReserve ? (travel < 0.5 ? 1 : 2)
-      : flight === toDetail ? (rawS < 4.6 ? 0 : 1)
+      : flight === toDetail ? (travel < 0.5 ? 0 : 1)
       : s < TL.phoneAt ? -1 : 0;
     const eject = clamp01((s - TL.ejectFrom) / (TL.ejectTo - TL.ejectFrom));
     return { hero, lift, travel, drop, blend, flight, stock, eject };
@@ -166,28 +178,6 @@
 
   const TORN_CLIP = makeTornPolygon(7);
   const RIM_CLIP = TORN_CLIP.replace(/ (\d+(\.\d+)?)%/g, (_, n) => ' ' + Math.max(0, Number(n) - 9).toFixed(1) + '%');
-
-  function makeQrCells() {
-    let s = 41;
-    const rand = () => ((s = (s * 9301 + 49297) % 233280), s / 233280);
-    const cells = [];
-    const inFinder = (x, y, ox, oy) => {
-      const dx = x - ox, dy = y - oy;
-      return dx < 0 || dy < 0 || dx > 2 || dy > 2 ? null : true;
-    };
-    for (let y = 0; y < 11; y++) {
-      for (let x = 0; x < 11; x++) {
-        const finder = inFinder(x, y, 0, 0) ?? inFinder(x, y, 8, 0) ?? inFinder(x, y, 0, 8);
-        const sep = (x === 3 && y < 4) || (y === 3 && x < 4) || (x === 7 && y < 4) ||
-                    (y === 3 && x > 6) || (x === 3 && y > 6) || (y === 7 && x < 4);
-        const on = finder !== null ? true : sep ? false : rand() > 0.48;
-        cells.push({ x, y, on, delay: Math.round(rand() * 700) });
-      }
-    }
-    return cells;
-  }
-
-  const QR_CELLS = makeQrCells();
 
   function polaroidHTML(file, { frame = '', eager = false, look = '' } = {}) {
     const fStyle = look && look !== 'none' ? ` style="filter:${look}"` : '';
@@ -295,7 +285,7 @@
         </div>
         <nav class="sr-links" aria-label="Sections">
           <a href="#sr-films">Map</a>
-          <a href="#sr-albums">Listings</a>
+          <a href="#sr-albums">Campus</a>
           <a href="#sr-roll">Landlords</a>
         </nav>
         <a class="sr-say" href="#sr-films" id="sk-nav-cta">Browse map</a>
@@ -378,12 +368,11 @@
                 <div class="sr-shot sk-hero-anchor" id="sr-shot" aria-hidden="true"></div>
                 <div class="sr-frames sk-app-frames">
                   ${STOCKS.map((st, i) => `
-                    <div class="sk-app-slide${i === 0 ? ' sr-is' : ''}${st.nativeBar ? ' sk-slide--native' : ' sk-slide--web'}">
-                      <img src="${imgUrl(st.pic)}" alt="${i === 0 ? st.alt : ''}" draggable="false">
+                    <div class="sk-app-slide${i === 0 ? ' sr-is' : ''}${st.nativeBar ? ' sk-slide--native' : ' sk-slide--web'}" aria-hidden="${i !== 0}">
+                      <canvas role="img" aria-label="${st.alt}"></canvas>
                     </div>`).join('')}
                 </div>
                 <span class="sk-phone-glare" aria-hidden="true"></span>
-                <span class="sk-home-bar" aria-hidden="true"></span>
               </div>
             </div>
 
@@ -404,109 +393,67 @@
       </section>
 
       <section class="sr-night" id="sr-albums" style="margin-top:calc(var(--h) * -1)">
+        <div class="sr-night-bg" aria-hidden="true"></div>
         <div class="sr-rim" style="clip-path:${RIM_CLIP}"></div>
         <div class="sr-torn" style="clip-path:${TORN_CLIP}"></div>
-        <img class="sr-lights" src="${imgUrl('lights.webp')}" alt="" draggable="false" loading="lazy">
 
-        <div class="sr-eject" id="sr-eject">
-          ${polaroidHTML(TARGET_CARD.img, { frame: 'sr-cream', eager: true })}
+        <div class="sr-eject" id="sr-eject" aria-hidden="true">
+          ${polaroidHTML('campus-calendar.png', { frame: 'sr-cream', eager: true })}
         </div>
 
         <div class="sr-block sr-one" style="min-height:${H_EXPR}">
           <div class="sr-copy">
-            <h2 class="sr-big" data-scrub="" aria-label="One scan. Whole crew.">
-              <span>ONE SCAN.</span>
-              <span>WHOLE CREW.</span>
+            <h2 class="sr-big" data-scrub="" aria-label="After class. Student perks.">
+              <span>AFTER CLASS.</span>
+              <span>STUDENT PERKS.</span>
             </h2>
-            <p class="sr-para" data-reveal="">Kedhareswer made albums you join with one scan. Start one for the party, the trip or the whole summer; friends point their phone at the code and start shooting. No download, no excuses.</p>
+            <p class="sr-para" data-reveal="">Campus is the other side of Studently. Student discounts at cafés and restaurants, the tuition calculator, and the academic calendar, in the same account.</p>
             <div class="sr-cta" data-reveal="">
-              <span>Built for Client 1, Client 2 and Client 3</span>
-              <a class="sr-btn sr-btn-sm" href="mailto:${EMAIL}">Get in touch</a>
+              <a class="sr-btn sr-btn-sm" href="${studentLink}">Join the student waiting list</a>
             </div>
           </div>
 
           <div class="sr-cluster">
-            <div class="sr-pc1-slot">
+            <div class="sr-pc1-slot" aria-hidden="true">
               <div class="sr-pc1-static">
-                ${polaroidHTML(TARGET_CARD.img, { frame: 'sr-cream' })}
+                ${polaroidHTML('campus-calendar.png', { frame: 'sr-cream' })}
               </div>
             </div>
-
-            <div data-float="0.2" class="sr-code" data-reveal="">
-              <div class="sr-code-grid">
-                ${QR_CELLS.map(c => `<i class="${c.on ? 'sr-c-on' : ''}" style="transition-delay:${c.delay}ms"></i>`).join('')}
-              </div>
-              <span class="sr-stamp">ROLL 2611</span>
+            <div data-float="0.45" class="sr-pc2" data-reveal="">
+              ${polaroidHTML('campus-tuition.png', { frame: 'sr-cream' })}
             </div>
-
-            <div data-float="0.45" class="sr-pc sr-pc2" data-reveal="">
-              ${polaroidHTML('party-4.webp', { frame: 'sr-cream' })}
-            </div>
-
-            <div data-float="0.3" class="sr-mini" data-reveal="">
-              <div class="sr-album">
-                <img src="${imgUrl('party-6.webp')}" alt="A crowd cheering under string lights" draggable="false" loading="lazy">
-                <div class="sr-album-body">
-                  <b>Roll 01</b>
-                  <small>36 shots · 14 friends</small>
-                  <div class="sr-album-row">
-                    <img src="${imgUrl('party-2.webp')}" alt="" loading="lazy">
-                    <img src="${imgUrl('party-5.webp')}" alt="" loading="lazy">
-                    <img src="${imgUrl('party-3.webp')}" alt="" loading="lazy">
-                  </div>
-                  <span class="sr-album-btn">Open roll</span>
-                </div>
-              </div>
+            <div data-float="0.3" class="sr-device sr-mini" data-reveal="">
+              <img src="${imgUrl('campus-benefits.png')}" width="1080" height="2400" alt="Studently Campus student benefits, including Falafel Abou Andre and NokNok offers" loading="lazy" draggable="false">
             </div>
           </div>
         </div>
 
         <div class="sr-block sr-two" id="sr-roll" style="min-height:${H_EXPR}">
           <div class="sr-two-copy">
-            <h2 class="sr-big sr-extrude" data-scrub="" aria-label="Title the roll">
-              <span>TITLE THE</span>
-              <span>ROLL</span>
+            <h2 class="sr-big sr-extrude" data-scrub="" aria-label="List it. Reach students.">
+              <span>LIST IT.</span>
+              <span>REACH STUDENTS.</span>
             </h2>
-            <p class="sr-para" data-reveal="">Give every roll a name and decide how long it stays open. Kedhareswer kept setup to three taps, so the party never waits on the app.</p>
-          </div>
-
-          <div class="sr-form-phone" data-reveal="">
-            <div class="sr-form">
-              <div class="sr-form-top">
-                <span>‹</span>
-                <small>Step 1 of 3</small>
-                <span></span>
-              </div>
-              <div class="sr-progress"><i></i></div>
-              <b>What's the roll called?</b>
-              <div class="sr-field">Saturday on the roof</div>
-              <div class="sr-field sr-dim">Who's invited?</div>
-              <div class="sr-row"><span>Opens</span><em>Sat, 7 pm</em><u>Change</u></div>
-              <div class="sr-row"><span>Develops</span><em>Sun, 9 am</em><u>Change</u></div>
-              <small class="sr-label">Cover</small>
-              <div class="sr-covers">
-                <img src="${imgUrl('party-5.webp')}" alt="" loading="lazy">
-                <img src="${imgUrl('party-2.webp')}" alt="" loading="lazy">
-                <img src="${imgUrl('party-6.webp')}" alt="" loading="lazy">
-              </div>
-              <span class="sr-next">Continue</span>
+            <p class="sr-para" data-reveal="">Landlords post the dorm, and students contact them on WhatsApp.</p>
+            <div class="sr-cta" data-reveal="">
+              <a class="sr-btn sr-btn-sm" href="${landlordLink}">Join the landlord waiting list</a>
             </div>
           </div>
 
-          <div class="sr-stack" aria-hidden="true">
-            <div data-float="0.35" class="sr-ghost sr-lit" style="left:6%;top:2%;width:40%;--r:-5deg">${polaroidHTML('party-5.webp', { frame: 'sr-cream' })}</div>
-            <div data-float="0.6"  class="sr-ghost sr-lit" style="left:56%;top:12%;width:34%;--r:6deg">${polaroidHTML('party-3.webp', { frame: 'sr-cream' })}</div>
-            <div data-float="0.5"  class="sr-ghost sr-lit" style="left:2%;top:50%;width:46%;--r:4deg">${polaroidHTML('snap-1.webp',  { frame: 'sr-cream' })}</div>
-            <div data-float="0.8"  class="sr-ghost sr-lit" style="left:58%;top:58%;width:32%;--r:-7deg">${polaroidHTML('snap-4.webp',  { frame: 'sr-cream' })}</div>
+          <div class="sr-device sr-form-phone" data-reveal="">
+            <img src="${imgUrl('hosting-review.png')}" width="375" height="900" alt="Studently hosting screen for reviewing and publishing a rental listing" loading="lazy" draggable="false">
           </div>
         </div>
 
         <footer class="sr-foot">
-          <p class="sr-foot-big">Want an app that feels like film?</p>
+          <h2 class="sr-foot-big">GET ON THE WAITING LIST.</h2>
+          <div class="sr-foot-actions">
+            <a class="sr-btn sr-btn-sm" href="${studentLink}">Join the student waiting list</a>
+            <a class="sr-landlord-link" href="${landlordLink}">I'm a landlord</a>
+          </div>
           <a class="sr-mail" href="mailto:${EMAIL}">${EMAIL}</a>
           <div class="sr-foot-row">
             <span>Studently Lebanon</span>
-            <span>Take 4 · Map Dive</span>
             <span>© 2026</span>
           </div>
         </footer>
@@ -543,6 +490,101 @@
   const wordEls = [...root.querySelectorAll('.sr-words')];
   const noteEls = [...root.querySelectorAll('.sr-note')];
   const frameSlides = [...root.querySelectorAll('.sk-app-slide')];
+
+  // Use the same centered cover crop for the screen pixels and the moving photo.
+  function screenCrop({ width, height }) {
+    const px = Math.max(width / 1179, height / 2556);
+    const cropTop = (2556 * px - height) / 2;
+    return { px, cropTop, sx: (1179 - width / px) / 2, sy: cropTop / px,
+      sw: width / px, sh: height / px };
+  }
+
+  const screens = frameSlides.map((slide, index) => {
+    const canvas = slide.querySelector('canvas');
+    const context = canvas.getContext('2d', { alpha: false });
+    const image = new Image();
+    image.onload = () => drawScreens();
+    image.src = 'assets/mock-screens/' + STOCKS[index].pic;
+    return { canvas, context, image };
+  });
+
+  // Keep one resize in flight. A new size supersedes any queued work.
+  const pending = new Set();
+  let rendering = false;
+  let resampler;
+  if (window.Worker && window.OffscreenCanvas && window.createImageBitmap) {
+    try {
+      resampler = new Worker('assets/phone-resample.js');
+      resampler.onerror = stopResampler;
+      resampler.onmessage = ({ data: { index, pixels } }) => {
+        const screen = screens[index];
+        if (!pending.has(index) && pixels.width === screen.canvas.width &&
+            pixels.height === screen.canvas.height) {
+          screen.context.putImageData(pixels, 0, 0);
+        }
+        rendering = false;
+        renderNext();
+      };
+    } catch { stopResampler(); }
+  }
+
+  function stopResampler() {
+    resampler?.terminate();
+    resampler = null;
+    pending.clear();
+  }
+
+  async function renderNext() {
+    if (!resampler || rendering || !pending.size) return;
+    const index = pending.values().next().value;
+    pending.delete(index);
+    rendering = true;
+    const { image, canvas: { width, height }, crop } = screens[index];
+    try {
+      const bitmap = await createImageBitmap(image);
+      resampler.postMessage({ index, bitmap, width, height, crop }, [bitmap]);
+    } catch { stopResampler(); }
+  }
+
+  function drawScreens() {
+    const rect = screenEl.getBoundingClientRect();
+    const width = Math.round(rect.width * window.devicePixelRatio);
+    const height = Math.round(rect.height * window.devicePixelRatio);
+    if (!width || !height) return;
+    const crop = screenCrop(rect);
+    screens.forEach((screen, index) => {
+      const { canvas, context, image } = screen;
+      if (!image.complete || !image.naturalWidth) return;
+      if (canvas.width === width && canvas.height === height &&
+          screen.crop?.sw === crop.sw && screen.crop.sh === crop.sh) return;
+      screen.crop = crop;
+      canvas.width = width;
+      canvas.height = height;
+      // Paint immediately during resize and on browsers without worker support.
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, width, height);
+      if (resampler && width < crop.sw) pending.add(index);
+      else pending.delete(index);
+    });
+    renderNext();
+  }
+
+  let pixelRatio;
+  let resolutionQuery;
+  function watchPixelRatio() {
+    if (pixelRatio === window.devicePixelRatio) return;
+    pixelRatio = window.devicePixelRatio;
+    resolutionQuery?.removeEventListener('change', watchPixelRatio);
+    resolutionQuery = matchMedia(`(resolution: ${pixelRatio}dppx)`);
+    resolutionQuery.addEventListener('change', watchPixelRatio);
+    drawScreens();
+  }
+  watchPixelRatio();
+  // Some display switches change DPR without a resize or media-query event.
+  window.setInterval(() => {
+    if (!document.hidden) watchPixelRatio();
+  }, 500);
 
   // Live Dual-Map Toggle (Generated 3D Beirut <-> Mapbox Beirut)
   const mapButtons = [...root.querySelectorAll('[data-map-opt]')];
@@ -617,8 +659,7 @@
     noteEls.forEach((el, i) => el.classList.toggle('sr-is', i === nextStock));
     frameSlides.forEach((slide, i) => {
       slide.classList.toggle('sr-is', i === activeIdx);
-      const img = slide.querySelector('img');
-      if (img) img.alt = i === activeIdx ? STOCKS[i].alt : '';
+      slide.setAttribute('aria-hidden', String(i !== activeIdx));
     });
 
     phoneEl.dataset.nativeBar = active.nativeBar ? 'true' : 'false';
@@ -698,10 +739,12 @@
     const origin = stage.getBoundingClientRect();
     const center = screen.left - origin.left + screen.width / 2;
     const top = screen.top - origin.top;
-    const px = Math.max(screen.width / 1179, screen.height / 2556);
+    const { px, cropTop } = screenCrop(screen);
+    const imageTop = top - cropTop;
+    // Preserve fractional photo edges from the half-size Lanczos resize.
     const mapPhoto = {
-      x: center - 0.5 * px, y: top + 1851.5 * px,
-      width: 984 * px, height: 615 * px, radius: 42 * px
+      x: center, y: imageTop + 1868 * px,
+      width: 1008 * px, height: 630 * px, radius: 39.5 * px
     };
     const paper = getComputedStyle(findPaper);
     const base = parseFloat(paper.width);
@@ -713,21 +756,19 @@
     const side = Math.min(size * (flight === toMap ? 0.3 : 0.15), Math.max(0, (origin.width - size * 1.16) / 2));
     const geometry = { base, paperHeight, size, side };
     if (flight !== toMap) {
-      // ios-bliss-detail.jpg is 472×1024. The white sheet covers the last
-      // 28 pixels of the 450px gallery, so the visible photo ends at y=422.
-      const unit = Math.max(screen.width / 472, screen.height / 1024);
+      // The details sheet covers the last 72px of the gallery.
+      const detailHeight = 1053 * px - cropTop;
       const detailPhoto = {
-        x: center, y: top + 211 * unit, width: screen.width, height: 422 * unit,
+        x: center, y: top + detailHeight / 2, width: screen.width, height: detailHeight,
         radius: parseFloat(getComputedStyle(screenEl).borderTopLeftRadius),
-        cropScale: 450 / 422
+        cropScale: 1125 * px / detailHeight, offset: -100 * cropTop / detailHeight
       };
       if (flight === toReserve) {
-        // reserve-it-1179x2556.png: [74,1105) × [410,925), 8 dp top corners.
-        const cropScale = (1031 / 515) / (1376 / 768);
-        const imageTop = top + (screen.height - 2556 * px) / 2;
+        // The WhatsApp photo spans [74, 1105) × [408, 923.5).
+        const cropScale = (1031 / 515.5) / (1376 / 768);
         const target = {
-          x: center, y: imageTop + 667.5 * px, width: 1031 * px, height: 515 * px,
-          radius: 23 * px, cropScale, offset: (1 - cropScale) * 50
+          x: center, y: imageTop + 665.75 * px, width: 1031 * px, height: 515.5 * px,
+          radius: 22.75 * px, cropScale, offset: (1 - cropScale) * 50
         };
         return {
           ...geometry, source: detailPhoto, target,
@@ -867,7 +908,10 @@
     schedule();
   }, { passive: true });
 
-  const resizeObserver = new ResizeObserver(schedule);
+  const resizeObserver = new ResizeObserver(entries => {
+    if (entries.some(entry => entry.target === screenEl)) drawScreens();
+    schedule();
+  });
   resizeObserver.observe(stage);
   resizeObserver.observe(heroMedia);
   resizeObserver.observe(screenEl);

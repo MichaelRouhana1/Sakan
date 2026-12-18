@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -50,11 +49,7 @@ export function HomePropertyCardNative({
 
   const badge = listingImageCornerBadge(listing);
   const featured = badge?.label === "Featured";
-  const rating = listing.rating;
-  const hasRating =
-    rating != null && Number.isFinite(rating) && (listing.reviewCount ?? 0) > 0;
   const isNew = badge?.label === "New";
-  const hasBadge = hasRating || isNew;
 
   const cardRef = useRef<View>(null);
   const mediaRef = useRef<View>(null);
@@ -92,7 +87,7 @@ export function HomePropertyCardNative({
             presentation="home"
             onPressCard={open}
           />
-          {hasBadge ? (
+          {isNew ? (
             <Svg
               width={CARD_WIDTH * 0.49}
               height={CARD_WIDTH * 0.21}
@@ -124,23 +119,11 @@ export function HomePropertyCardNative({
           />
         </View>
 
-        {hasBadge ? (
+        {isNew ? (
           <View style={styles.badgeWrap} pointerEvents="none">
-            {hasRating ? (
-              <View
-                style={styles.badge}
-                accessibilityLabel={`${rating.toFixed(1)} out of 5`}
-              >
-                <Ionicons name="star" size={11} color={BRAND_RED} />
-                <Text style={styles.badgeRatingText}>
-                  {rating.toFixed(1)}/5
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.badge}>
-                <Text style={styles.badgeNewText}>New</Text>
-              </View>
-            )}
+            <View style={styles.badge}>
+              <Text style={styles.badgeNewText}>New</Text>
+            </View>
           </View>
         ) : null}
       </View>
@@ -251,12 +234,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: "#FFFFFF",
     ...studentlyShadow({ color: "#111111", y: 2, blur: 6, opacity: 0.12, elevation: 2 }),
-  },
-  badgeRatingText: {
-    color: "#111111",
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: Studently.type.bodyMedium,
   },
   badgeNewText: {
     color: BRAND_RED,

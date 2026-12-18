@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import {
   useEffect,
   useRef,
@@ -27,7 +26,6 @@ type Props = {
   photos: string[];
   saved: boolean;
   featured: boolean;
-  rating: number | null;
   isNew: boolean;
   onToggleSaved: () => void;
   onOpenClick: (event: ReactMouseEvent<HTMLElement>) => void;
@@ -64,7 +62,6 @@ export function HomePropertyPreview({
   photos,
   saved,
   featured,
-  rating,
   isNew,
   onToggleSaved,
   onOpenClick,
@@ -96,7 +93,6 @@ export function HomePropertyPreview({
     setIndex((current) => (current + direction + count) % count);
   };
 
-  const hasRating = rating != null;
   const location = (() => {
     const address = listing.addressLine?.trim();
     if (!address) return area;
@@ -188,12 +184,7 @@ export function HomePropertyPreview({
       <div className="home-property-preview__body">
         <div className="home-property-preview__head">
           <h3 className="home-property-preview__name">{title}</h3>
-          {hasRating ? (
-            <span className="home-property-card__badge home-property-card__badge--rating home-property-preview__badge" aria-label={`${rating.toFixed(1)} out of 5`}>
-              <Ionicons name="star" size={12} color="#ea3f4a" aria-hidden />
-              {rating.toFixed(1)}/5
-            </span>
-          ) : isNew ? (
+          {isNew ? (
             <span className="home-property-card__badge home-property-card__badge--new home-property-preview__badge">New</span>
           ) : null}
         </div>

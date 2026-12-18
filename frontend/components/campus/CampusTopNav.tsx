@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DesktopScaleToggle } from "@/components/ui/DesktopScaleToggle";
 import { ProductSwitchControl } from "@/components/campus/ProductSwitchControl";
 import { StudentlyLogo } from "@/components/common/StudentlyLogo";
+import { CAMPUS_TOOLS } from "@/components/campus/campusTools";
 import { DownloadAppButton } from "@/components/web/DownloadAppButton";
 import { WebProfileMenu } from "@/components/web/WebProfileMenu";
 import {
@@ -35,17 +36,7 @@ import {
 const MOBILE_NAV_BREAKPOINT = 900;
 const MOBILE_HEADER_HEIGHT = 54;
 
-const NAV_ITEMS = [
-  { href: "/campus", label: "Home", match: "home" as const },
-  {
-    href: "/campus/calculator",
-    label: "Calculator",
-    match: "calculator" as const,
-  },
-  { href: "/campus/calendar", label: "Calendar", match: "calendar" as const },
-  { href: "/campus/schedule", label: "Schedule", match: "schedule" as const },
-  { href: "/campus/benefits", label: "Benefits", match: "benefits" as const },
-] as const;
+const NAV_ITEMS = CAMPUS_TOOLS;
 
 function hapticSelect() {
   if (Platform.OS !== "web") {
@@ -80,7 +71,6 @@ export function CampusTopNav() {
   const topInset = Platform.OS === "web" ? 0 : insets.top;
 
   const isActive = (match: (typeof NAV_ITEMS)[number]["match"]) => {
-    if (match === "home") return onHome;
     if (match === "calculator") return onCalculator;
     if (match === "calendar") return onCalendar;
     if (match === "schedule") return onSchedule;
@@ -205,15 +195,27 @@ export function CampusTopNav() {
             <StudentlyLogo size={designSize(compact ? 32 : 40)} />
             {!compact ? (
               <>
-                <Text style={styles.brand} numberOfLines={1}>
+                <Text testID="campus-nav-name" style={styles.brand} numberOfLines={1}>
                   Studently
+                  <Text style={styles.brandProduct}> Campus</Text>
                 </Text>
-                <View testID="campus-nav-badge" style={styles.mark}>
-                  <Text style={styles.markText}>Campus</Text>
-                </View>
               </>
             ) : null}
           </Pressable>
+
+          {!compact ? (
+            <View style={[styles.tabs, width < 1060 && styles.tabsNarrow]} accessibilityRole={"navigation" as never} accessibilityLabel="Campus tools">
+              {NAV_ITEMS.map((item) => (
+                <NavTab
+                  key={item.href}
+                  label={item.shortLabel}
+                  active={isActive(item.match)}
+                  onPress={() => go(item.href)}
+                  styles={styles}
+                />
+              ))}
+            </View>
+          ) : null}
 
           {compact ? (
             <View
@@ -294,26 +296,9 @@ export function CampusTopNav() {
           ) : null
         ) : (
           <View style={styles.links}>
-            {NAV_ITEMS.map((item) => (
-              <Pressable
-                key={item.href}
-                onPress={() => go(item.href)}
-                accessibilityRole="link"
-                style={styles.navLinkHit}
-              >
-                <Text
-                  style={[
-                    styles.navLink,
-                    isActive(item.match) && styles.navLinkActive,
-                  ]}
-                >
-                  {item.label}
-                </Text>
-              </Pressable>
-            ))}
-            <DesktopScaleToggle />
+            {/* Dev-only control; it would crowd the tabs below 1100px. */}
+            {width >= 1100 ? <DesktopScaleToggle /> : null}
             <ProductSwitchControl variant="toHousing" />
-            <DownloadAppButton />
             <WebProfileMenu />
           </View>
         )}
@@ -396,6 +381,43 @@ export function CampusTopNav() {
   );
 }
 
+function NavTab({
+  label,
+  active,
+  onPress,
+  styles,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  styles: typeof baseStyles;
+}) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <Pressable
+      onPress={onPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      accessibilityRole="link"
+      accessibilityState={{ selected: active }}
+      {...(Platform.OS === "web"
+        ? ({ "aria-current": active ? "page" : undefined } as object)
+        : null)}
+      style={styles.tab}
+    >
+      <Text
+        style={[
+          styles.tabLabel,
+          hovered && styles.tabLabelHover,
+          active && styles.tabLabelActive,
+        ]}
+      >
+        {label}
+      </Text>
+      {active ? <View style={styles.tabIndicator} /> : null}
+    </Pressable>
+  );
+}
 const baseStyles = StyleSheet.create({
   bar: {
     position: "sticky" as unknown as "relative",
@@ -435,7 +457,7 @@ const baseStyles = StyleSheet.create({
     marginHorizontal: "auto" as unknown as number,
     alignSelf: "center",
     paddingHorizontal: WEB_CONTENT_PAD_X,
-    paddingVertical: 11,
+    paddingVertical: 0,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -485,24 +507,16 @@ const baseStyles = StyleSheet.create({
     opacity: 0.72,
   },
   brand: {
+    flexShrink: 0,
     fontFamily: Studently.type.bodyBold,
     fontSize: 22,
     color: Studently.color.primary,
     letterSpacing: -0.6,
   },
-  mark: {
-    marginLeft: 2,
-    backgroundColor: Studently.color.primaryMist,
-    borderRadius: Studently.radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    flexShrink: 0,
-  },
-  markText: {
-    fontFamily: Studently.type.bodySemi,
-    fontSize: 12,
-    color: Studently.color.primary,
-    letterSpacing: 0.2,
+  brandProduct: {
+    fontFamily: Studently.type.body,
+    color: Studently.color.inkMuted,
+    letterSpacing: -0.4,
   },
   links: {
     flexDirection: "row",
@@ -511,7 +525,55 @@ const baseStyles = StyleSheet.create({
     marginLeft: "auto",
     flexShrink: 0,
   },
-  compactActions: {
+  tabs: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 28,
+    marginLeft: 28,
+    flexShrink: 0,
+  },
+  tabsNarrow: {
+    gap: 18,
+    marginLeft: 24,
+  },
+  tab: {
+    justifyContent: "center",
+    position: "relative",
+    paddingHorizontal: 1,
+    ...(Platform.OS === "web" ? ({ cursor: "pointer" } as object) : null),
+  },
+  tabLabel: {
+    fontFamily: Studently.type.bodyMedium,
+    fontSize: 15,
+    letterSpacing: -0.1,
+    color: Studently.color.inkMuted,
+    ...(Platform.OS === "web"
+      ? ({
+          transitionProperty: "color",
+          transitionDuration: "160ms",
+          transitionTimingFunction: "ease-out",
+        } as object)
+      : null),
+  },
+  tabLabelHover: {
+    color: Studently.color.ink,
+  },
+  tabLabelActive: {
+    fontFamily: Studently.type.bodySemi,
+    color: Studently.color.ink,
+  },
+  // Flush with the header's bottom rule, so the active tab reads as part of the bar's edge.
+  tabIndicator: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 2,
+    borderTopLeftRadius: 2,
+    borderTopRightRadius: 2,
+    backgroundColor: Studently.color.ink,
+  },  compactActions: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -594,22 +656,6 @@ const baseStyles = StyleSheet.create({
   },
   menuBtnPressed: {
     opacity: 0.78,
-  },
-  navLinkHit: {
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    minHeight: 44,
-    justifyContent: "center",
-    cursor: "pointer",
-  },
-  navLink: {
-    fontFamily: Studently.type.bodyMedium,
-    fontSize: 15,
-    color: Studently.color.inkMuted,
-  },
-  navLinkActive: {
-    color: Studently.color.ink,
-    fontFamily: Studently.type.bodySemi,
   },
   drawerRoot: {
     flex: 1,

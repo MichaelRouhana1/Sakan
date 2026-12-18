@@ -590,12 +590,6 @@ export default function RenterNewHomeScreen() {
             </Text>
             <Text style={styles.statColLabel}>Areas</Text>
           </View>
-          
-          <View style={styles.statColumn}>
-            <Ionicons name="star-outline" size={24} color={Studently.color.primary} />
-            <Text style={styles.statColValue}>4.9/5</Text>
-            <Text style={styles.statColLabel}>Trust Score</Text>
-          </View>
         </View>
 
         {/* POPULAR AREAS / UNIS (top pins) */}
@@ -1059,11 +1053,6 @@ export default function RenterNewHomeScreen() {
           >
             {TESTIMONIALS.map((t) => (
               <View key={t.id} style={styles.testimonialCard}>
-                <View style={styles.starsRow}>
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <Ionicons key={i} name="star" size={14} color="#00B67A" />
-                  ))}
-                </View>
                 <Text style={styles.testimonialQuote}>“{t.quote}”</Text>
                 <View style={styles.testimonialMeta}>
                   <Text style={styles.testimonialName}>{t.name}</Text>
@@ -1734,10 +1723,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#D1D5DB",
     gap: 8,
-  },
-  starsRow: {
-    flexDirection: "row",
-    gap: 2,
   },
   testimonialQuote: {
     fontFamily: Studently.type.body,

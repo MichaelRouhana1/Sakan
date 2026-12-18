@@ -26,7 +26,6 @@ import { ConnectionErrorState } from "@/components/network/ConnectionErrorState"
 import { ListingDetailSkeleton } from "@/components/network/SkeletonPulse";
 import { useConnectionLoadState } from "@/features/network/useConnectionLoadState";
 import { CoincidentListingsSection } from "@/components/listings/CoincidentListingsSection";
-import { ListingListRatingDisplay } from "@/components/listings/ListingRatingBadge";
 import { ListingDetailAbout } from "@/components/listings/detail/ListingDetailAbout";
 import {
   UtilityBillingTag,
@@ -559,26 +558,13 @@ export function ListingDetailWeb({ listingId }: Props) {
           {!multiUnit ? <SharedPhotoGallery listing={listing}/> : null}
           <View style={styles.headerRow}>
             <View style={styles.headerCopy}>
-              <View style={styles.titleRow}>
-                <LText
-                  variant="display"
-                  accessibilityRole="header"
-                  style={styles.title}
-                >
-                  {title}
-                </LText>
-                {listing.reviewCount != null &&
-                listing.reviewCount >= 1 &&
-                listing.rating != null ? (
-                  <View style={styles.headerRating}>
-                    <ListingListRatingDisplay
-                      rating={listing.rating}
-                      reviewCount={listing.reviewCount}
-                      size="lg"
-                    />
-                  </View>
-                ) : null}
-              </View>
+              <LText
+                variant="display"
+                accessibilityRole="header"
+                style={styles.title}
+              >
+                {title}
+              </LText>
               <LText variant="body" tone="muted">
                 {listingPlace(listing)}
               </LText>
@@ -1101,21 +1087,10 @@ const baseStyles = StyleSheet.create({
   editLinkText: {
     textDecorationLine: "underline",
   },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 16,
-  },
   title: {
-    flex: 1,
-    minWidth: 0,
     fontSize: 36,
     lineHeight: 42,
     letterSpacing: -0.7,
-  },
-  headerRating: {
-    flexShrink: 0,
-    paddingTop: 6,
   },
 
   facts: {

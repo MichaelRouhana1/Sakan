@@ -75,6 +75,7 @@ import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { InsightsMarquee } from "./InsightsMarquee";
 import { homeRevealProps, useHomeScrollReveal } from "./useHomeScrollReveal";
 import { HomePropertyRail } from "./HomePropertyRail";
+import JellyRadio from "@/components/listings/edit/JellyRadio";
 
 const IS_WEB = Platform.OS === "web";
 const PAD_X = 80;
@@ -1295,23 +1296,24 @@ function HomePageContent() {
             listings={railListings}
             area={railPill}
             filters={
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
-                {railPills.map((p) => {
-                  const active = p === railPill;
-                  return (
-                    <Pressable
-                      key={p}
-                      {...homeRevealProps("soft", 35, "listing-pills")}
-                      onPress={() => setRailPill(p)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      style={[styles.railPill, active && styles.railPillActive]}
-                    >
-                      <Text style={[styles.railPillText, active && styles.railPillTextActive]}>{p}</Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+              <View
+                nativeID="home-area-pills"
+                {...homeRevealProps("soft", 35, "listing-pills")}
+              >
+                <JellyRadio
+                  ariaLabel="Places across Lebanon"
+                  items={railPills}
+                  value={railPill}
+                  onChange={setRailPill}
+                  chipColor={Studently.color.bg}
+                  activeColor={Studently.color.primaryDeep}
+                  textColor={Studently.color.inkMuted}
+                  activeTextColor="#ffffff"
+                  size="md"
+                  gap={8}
+                  radius={999}
+                />
+              </View>
             }
             status={homeConnection.phase === "skeleton" ? (
               <ExploreRailSkeleton columns={isNarrow ? 2 : 4} sections={1} />
@@ -1345,11 +1347,6 @@ function HomePageContent() {
             >
               {TESTIMONIALS.map((t) => (
                 <View {...homeRevealProps("card", 60, "testimonials")} key={t.id} style={styles.testimonialCard}>
-                  <View style={styles.stars}>
-                    {[0, 1, 2, 3, 4].map((i) => (
-                      <Ionicons key={i} name="star" size={designSize(14)} color="#00B67A" />
-                    ))}
-                  </View>
                   <Text style={styles.testimonialQuote}>“{t.quote}”</Text>
                   <Text style={styles.testimonialName}>{t.name}</Text>
                   <Text style={styles.testimonialPlace}>{t.place}</Text>
@@ -2146,21 +2143,6 @@ const baseStyles = StyleSheet.create({
     zIndex: 2,
   },
 
-  pillRow: { gap: 8, paddingBottom: 4 },
-  railPill: {
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    backgroundColor: Studently.color.bg,
-  },
-  railPillActive: { backgroundColor: Studently.color.primaryDeep },
-  railPillText: {
-    fontFamily: Studently.type.bodyMedium,
-    fontSize: 14,
-    color: Studently.color.inkMuted,
-  },
-  railPillTextActive: { color: "#fff" },
-
   card: {
     backgroundColor: "#fff",
     borderWidth: 1,
@@ -2265,7 +2247,6 @@ const baseStyles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#e5e7eb",
   },
-  stars: { flexDirection: "row", gap: 2 },
   testimonialQuote: {
     fontFamily: Studently.type.body,
     fontSize: 14,

@@ -61,16 +61,14 @@
   padding: 0 var(--jr-px);
   border-radius: var(--jr-radius);
   overflow: hidden;
-  background: var(--jr-chip);
+  background-color: var(--jr-chip);
   color: var(--jr-text);
   font-size: var(--jr-font);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-  transition:
-    transform 160ms var(--jr-ease-out),
-    background-color 200ms ease,
-    color 200ms ease;
+  /* Fill and label snap. A color transition keeps the previous chip painted when these are --sk-* variables. */
+  transition: transform 160ms var(--jr-ease-out);
 }
 
 .jelly-radio__skin::before {
@@ -94,7 +92,7 @@
 }
 
 .jelly-radio__chip[data-on="true"] .jelly-radio__skin {
-  background: var(--jr-active);
+  background-color: var(--jr-active);
   color: var(--jr-active-text);
 }
 

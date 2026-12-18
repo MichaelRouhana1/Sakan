@@ -18,6 +18,7 @@ import {
   listingDetailChrome as chrome,
   type ListingDetailVariant,
 } from "@/components/listings/detail/listingDetailChrome";
+import { usePlayOnceInView } from "@/components/listings/detail/usePlayOnceInView";
 import { UtilityBillingTag } from "@/components/listings/detail/UtilityBillingTag";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Studently } from "@/constants/theme";
@@ -145,6 +146,9 @@ type GridItemProps = {
   registerIcon: (key: string, handle: AmenityIconHandle | null) => void;
   onPress: () => void;
   onHover: () => void;
+  playOnceKey: string;
+  introSeen: Set<string>;
+  onIntro: () => void;
 };
 
 function UnifiedGridCell({
@@ -162,17 +166,32 @@ function UnifiedGridCell({
   registerIcon,
   onPress,
   onHover,
+  playOnceKey,
+  introSeen,
+  onIntro,
 }: GridItemProps) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const [hovered, setHovered] = useState(false);
+  const handleRef = useRef<AmenityIconHandle | null>(null);
 
   const iconRef = useCallback(
     (handle: AmenityIconHandle | null) => {
+      handleRef.current = handle;
       registerIcon(itemKey, handle);
     },
     [itemKey, registerIcon],
   );
+
+  const slotRef = usePlayOnceInView({
+    resetKey: playOnceKey,
+    seen: introSeen,
+    onEnter: () => {
+      if (prefersReducedMotionWeb()) return;
+      handleRef.current?.startAnimation();
+      onIntro();
+    },
+  });
 
   const active = highlighted || hovered;
   const iconColor = active
@@ -202,7 +221,7 @@ function UnifiedGridCell({
         ? ({ className: "sk-util-row-btn" } as object)
         : {})}
     >
-      <View style={styles.iconSlot} aria-hidden>
+      <View ref={slotRef} collapsable={false} style={styles.iconSlot} aria-hidden>
         <AmenityAnimatedIcon
           ref={iconRef}
           name={icon}
@@ -502,13 +521,16 @@ export function ListingDetailAmenities({ listing, variant = "card" }: Props) {
     [utilityItems],
   );
 
-  const sectionRef = useRef<View | null>(null);
   const iconHandles = useRef<Map<string, AmenityIconHandle>>(new Map());
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const highlightTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map(),
   );
-  const playedWaveRef = useRef<string | null>(null);
+  const introSeen = useRef(new Set<string>());
+  const introForListing = useRef(listing.id);
+  if (introForListing.current !== listing.id) {
+    introForListing.current = listing.id;
+    introSeen.current.clear();
+  }
   const [highlightedKeys, setHighlightedKeys] = useState<Record<string, boolean>>(
     {},
   );
@@ -555,68 +577,20 @@ export function ListingDetailAmenities({ listing, variant = "card" }: Props) {
     [flashHighlight],
   );
 
-  const allAnimatedKeys = useMemo(
-    () => [
-      ...utilityItems.map((u) => u.id),
-      ...shown.map((label) => `amenity-${label}`),
-    ],
-    [shown, utilityItems],
+  const introIcon = useCallback(
+    (key: string) => {
+      flashHighlight(key, 620);
+    },
+    [flashHighlight],
   );
-  const keySignature = allAnimatedKeys.join("|");
 
   useEffect(() => {
+    const highlightTimers = highlightTimersRef.current;
     return () => {
-      timersRef.current.forEach(clearTimeout);
-      timersRef.current = [];
-      highlightTimersRef.current.forEach(clearTimeout);
-      highlightTimersRef.current.clear();
+      highlightTimers.forEach(clearTimeout);
+      highlightTimers.clear();
     };
   }, []);
-
-  useEffect(() => {
-    if (web || allAnimatedKeys.length === 0) return;
-    if (playedWaveRef.current === listing.id) return;
-
-    const runWave = () => {
-      if (playedWaveRef.current === listing.id) return;
-      playedWaveRef.current = listing.id;
-      if (prefersReducedMotionWeb()) return;
-
-      const keys = keySignature.split("|").filter(Boolean);
-      const stepMs = Math.min(65, Math.floor(520 / Math.max(1, keys.length)));
-      keys.forEach((key, index) => {
-        const t = setTimeout(() => {
-          iconHandles.current.get(key)?.startAnimation();
-          flashHighlight(key, 620);
-        }, 120 + index * stepMs);
-        timersRef.current.push(t);
-      });
-    };
-
-    if (
-      Platform.OS === "web" &&
-      typeof IntersectionObserver !== "undefined" &&
-      sectionRef.current
-    ) {
-      const node = sectionRef.current as unknown as Element;
-      if (typeof node.getBoundingClientRect === "function") {
-        const observer = new IntersectionObserver(
-          (entries) => {
-            if (entries.some((entry) => entry.isIntersecting)) {
-              observer.disconnect();
-              runWave();
-            }
-          },
-          { threshold: 0.15 },
-        );
-        observer.observe(node);
-        return () => observer.disconnect();
-      }
-    }
-
-    runWave();
-    return undefined;
-  }, [allAnimatedKeys.length, flashHighlight, keySignature, listing.id, web]);
 
   if (web && all.length === 0) return null;
 
@@ -627,10 +601,7 @@ export function ListingDetailAmenities({ listing, variant = "card" }: Props) {
       : "Utilities";
 
   return (
-    <View
-      ref={sectionRef}
-      style={[web ? chrome.web : chrome.card, styles.gap]}
-    >
+    <View style={[web ? chrome.web : chrome.card, styles.gap]}>
       <LText
         accessibilityRole="header"
         variant="title"
@@ -673,6 +644,9 @@ export function ListingDetailAmenities({ listing, variant = "card" }: Props) {
                 iconSize={designSize(19)}
                 highlighted={Boolean(highlightedKeys[item.id])}
                 registerIcon={registerIcon}
+                playOnceKey={`${listing.id}:${item.id}`}
+                introSeen={introSeen.current}
+                onIntro={() => introIcon(item.id)}
                 onHover={() => triggerIcon(item.id)}
                 onPress={() => {
                   triggerIcon(item.id);
@@ -703,6 +677,9 @@ export function ListingDetailAmenities({ listing, variant = "card" }: Props) {
                   iconSize={designSize(19)}
                   highlighted={Boolean(highlightedKeys[key])}
                   registerIcon={registerIcon}
+                  playOnceKey={`${listing.id}:${key}`}
+                  introSeen={introSeen.current}
+                  onIntro={() => introIcon(key)}
                   onHover={() => triggerIcon(key)}
                   onPress={() => triggerIcon(key)}
                 />

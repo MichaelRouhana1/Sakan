@@ -134,10 +134,6 @@ export function ListingContactCard({
   const contactName = listing.contactName?.trim() || null;
   const hostCaption = [role, "No booking fee"].filter(Boolean).join(" · ");
   const showFrom = priceLabel.toLowerCase() === "from";
-  const hasRating =
-    listing.reviewCount != null &&
-    listing.reviewCount >= 1 &&
-    listing.rating != null;
 
   return (
     <View style={styles.wrap}>
@@ -255,14 +251,6 @@ export function ListingContactCard({
             <LText variant="caption" tone="muted" style={styles.hostMeta}>
               {hostCaption}
             </LText>
-            {hasRating ? (
-              <View style={styles.metaRow}>
-                <Ionicons name="star" size={designSize(13)} color={Studently.color.inkMuted} />
-                <LText variant="caption" tone="muted" style={styles.metaText}>
-                  {`${listing.rating!.toFixed(1)} · ${listing.reviewCount} review${listing.reviewCount === 1 ? "" : "s"}`}
-                </LText>
-              </View>
-            ) : null}
           </View>
         </View>
 
@@ -495,16 +483,6 @@ const baseStyles = StyleSheet.create({
     color: Studently.color.ink,
   },
   hostMeta: {
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  metaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 2,
-  },
-  metaText: {
     fontSize: 12,
     lineHeight: 16,
   },

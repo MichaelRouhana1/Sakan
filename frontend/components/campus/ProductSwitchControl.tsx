@@ -35,7 +35,7 @@ export function ProductSwitchControl({
   const router = useRouter();
   const { width } = useWindowDimensions();
   const text =
-    label ?? (variant === "toCampus" ? "Campus" : "Find a place");
+    label ?? (variant === "toCampus" ? "Campus" : "Housing");
 
   const onPress = () => {
     void setStudentlyProduct(variant === "toCampus" ? "campus" : "housing");
@@ -57,7 +57,11 @@ export function ProductSwitchControl({
       accessibilityLabel={
         variant === "toCampus" ? "Switch to Campus" : "Switch to Housing"
       }
-      style={({ pressed }) => [styles.hit, pressed && styles.pressed, style]}
+      style={({ pressed }) => [
+        styles.hit,
+        pressed && styles.pressed,
+        style,
+      ]}
     >
       <Text style={[styles.text, textStyle]}>{text}</Text>
     </Pressable>

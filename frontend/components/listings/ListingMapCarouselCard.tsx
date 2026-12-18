@@ -5,7 +5,6 @@ import { ListingCardCarousel } from "@/components/listings/ListingCardCarousel";
 import { FeaturedMapTag } from "@/components/listings/FeaturedMapTag";
 import {
   ListingFeatureBadge,
-  ListingGridRatingBadge,
   listingImageCornerBadge,
 } from "@/components/listings/ListingRatingBadge";
 import {
@@ -45,7 +44,7 @@ export function ListingMapCarouselCard({ listing, width, onPress }: Props) {
   const { data: isSaved = false } = useIsSaved(listing.id);
   const toggleSaved = useToggleSaved();
   const photoHeight = cardPhotoHeight(width);
-  const badge = listingImageCornerBadge(listing, "grid");
+  const badge = listingImageCornerBadge(listing);
   const label = `${listing.isFeatured ? "Featured listing, " : ""}${title}, ${rentLabel} per month. Open listing.`;
 
   return (
@@ -64,14 +63,7 @@ export function ListingMapCarouselCard({ listing, width, onPress }: Props) {
           style={styles.heart}
         />
 
-        {badge?.kind === "rating" ? (
-          <ListingGridRatingBadge
-            rating={badge.rating!}
-            reviewCount={badge.reviewCount!}
-          />
-        ) : badge?.kind === "feature" ? (
-          <ListingFeatureBadge label={badge.label!} />
-        ) : null}
+        {badge ? <ListingFeatureBadge label={badge.label} /> : null}
       </View>
 
       <Pressable

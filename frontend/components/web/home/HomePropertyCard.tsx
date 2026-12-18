@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useId, useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { useWindowDimensions } from "react-native";
@@ -39,10 +38,7 @@ export function HomePropertyCard({ listing }: { listing: Listing }) {
 
   const badge = listingImageCornerBadge(listing);
   const featured = badge?.label === "Featured";
-  const rating = listing.rating;
-  const hasRating = rating != null && Number.isFinite(rating) && (listing.reviewCount ?? 0) > 0;
   const isNew = badge?.label === "New";
-  const hasBadge = hasRating || isNew;
 
   useLayoutEffect(() => {
     const titleNode = heading.current;
@@ -119,7 +115,7 @@ export function HomePropertyCard({ listing }: { listing: Listing }) {
       {...preview.cardProps}
     >
       <div ref={media} className="home-property-card__media">
-        <div className="home-property-card__photo-frame" style={hasBadge ? { clipPath: `url(#${notchId})` } : undefined}>
+        <div className="home-property-card__photo-frame" style={isNew ? { clipPath: `url(#${notchId})` } : undefined}>
           <ListingCardCarousel onPhotoChange={onPhotoChange} urls={photos} fill presentation="home" onPressCard={open} />
         </div>
         {featured && <span className="home-property-card__offer">Featured</span>}
@@ -131,7 +127,7 @@ export function HomePropertyCard({ listing }: { listing: Listing }) {
             style={{ width: "100%", height: "100%", backgroundColor: "transparent" }}
           />
         </div>
-        {hasBadge && (
+        {isNew && (
           <>
             <svg className="home-property-card__cutout" width="0" height="0" aria-hidden="true">
               <clipPath id={notchId} clipPathUnits="objectBoundingBox">
@@ -140,14 +136,7 @@ export function HomePropertyCard({ listing }: { listing: Listing }) {
               </clipPath>
             </svg>
             <div className="home-property-card__badge-wrap">
-              {hasRating ? (
-                <span className="home-property-card__badge home-property-card__badge--rating" aria-label={`${rating.toFixed(1)} out of 5`}>
-                  <Ionicons name="star" size={12} color="#ea3f4a" aria-hidden />
-                  {rating.toFixed(1)}/5
-                </span>
-              ) : (
-                <span className="home-property-card__badge home-property-card__badge--new">New</span>
-              )}
+              <span className="home-property-card__badge home-property-card__badge--new">New</span>
             </div>
           </>
         )}
@@ -175,7 +164,6 @@ export function HomePropertyCard({ listing }: { listing: Listing }) {
             photos={photos}
             saved={saved}
             featured={featured}
-            rating={hasRating ? rating : null}
             isNew={isNew}
             onToggleSaved={() => toggleSaved.mutate(listing)}
             onOpenClick={onLinkClick}

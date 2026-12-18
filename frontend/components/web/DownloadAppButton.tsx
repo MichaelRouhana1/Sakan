@@ -41,58 +41,74 @@ function useAccentFilter(): string {
 type Props = {
   /** Switch to white GIF icon when rendered inside dark/transparent navigation bars. Default: false */
   isDarkNav?: boolean;
+  /** Render only the download modal, driven by `open`. Lets another control (e.g. the profile menu) open it. */
+  modalOnly?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
-export function DownloadAppButton({ isDarkNav = false }: Props) {
+export function DownloadAppButton({
+  isDarkNav = false,
+  modalOnly = false,
+  open,
+  onOpenChange,
+}: Props) {
   const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
   const [isHovered, setIsHovered] = useState(false);
-  const [modalVisible, setModalVisible] = useState(false);
+  const [innerVisible, setInnerVisible] = useState(false);
+  const modalVisible = open ?? innerVisible;
+  const setModalVisible = (next: boolean) => {
+    setInnerVisible(next);
+    onOpenChange?.(next);
+  };
   const gifFilter = useAccentFilter();
   const gifSrc = isDarkNav ? LIGHT_ICON_GIF : DARK_ICON_GIF;
 
   return (
     <>
-      <Pressable
-        onPress={() => setModalVisible(true)}
-        onHoverIn={() => setIsHovered(true)}
-        onHoverOut={() => setIsHovered(false)}
-        style={({ pressed }) => [
-          styles.btn,
-          isHovered && (isDarkNav ? styles.btnHoverDarkNav : styles.btnHover),
-          pressed && styles.btnPressed,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel="Download Studently Mobile App"
-      >
-        <View style={styles.iconSlot}>
-          {Platform.OS === "web" ? (
-            <img
-              src={gifSrc}
-              width={designSize(20)}
-              height={designSize(20)}
-              alt="Download App"
-              style={{
-                width: designSize(20),
-                height: designSize(20),
-                display: "block",
-                filter: gifFilter,
-                objectFit: "contain",
-              }}
-            />
-          ) : null}
-        </View>
-
-        <Text
-          style={[
-            styles.text,
-            isDarkNav && styles.textDarkNav,
-            isHovered && (isDarkNav ? styles.textHoverDarkNav : styles.textHover),
+      {modalOnly ? null : (
+        <Pressable
+          onPress={() => setModalVisible(true)}
+          onHoverIn={() => setIsHovered(true)}
+          onHoverOut={() => setIsHovered(false)}
+          style={({ pressed }) => [
+            styles.btn,
+            isHovered && (isDarkNav ? styles.btnHoverDarkNav : styles.btnHover),
+            pressed && styles.btnPressed,
           ]}
+          accessibilityRole="button"
+          accessibilityLabel="Download Studently Mobile App"
         >
-          Download App
-        </Text>
-      </Pressable>
+          <View style={styles.iconSlot}>
+            {Platform.OS === "web" ? (
+              <img
+                src={gifSrc}
+                width={designSize(20)}
+                height={designSize(20)}
+                alt="Download App"
+                style={{
+                  width: designSize(20),
+                  height: designSize(20),
+                  display: "block",
+                  filter: gifFilter,
+                  objectFit: "contain",
+                }}
+              />
+            ) : null}
+          </View>
+
+          <Text
+            style={[
+              styles.text,
+              isDarkNav && styles.textDarkNav,
+              isHovered && (isDarkNav ? styles.textHoverDarkNav : styles.textHover),
+            ]}
+          >
+            Download App
+          </Text>
+        </Pressable>
+      )}
 
       {/* App Download Modal */}
       <Modal

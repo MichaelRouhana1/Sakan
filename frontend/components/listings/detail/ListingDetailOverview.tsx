@@ -5,7 +5,6 @@ import {
   availabilityLabel,
   ListingAvailabilityBadge,
 } from "@/components/listings/ListingAvailabilityBadge";
-import { ListingListRatingDisplay } from "@/components/listings/ListingRatingBadge";
 import { ListingMoneyStack } from "@/components/listings/detail/ListingMoneyStack";
 import { listingMoveInRows } from "@/components/listings/detail/listingMoveIn";
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
@@ -30,9 +29,6 @@ export function ListingDetailOverview({ listing }: Props) {
     ? `${listing.landmark}, ${listing.area}`
     : listing.area;
   const hasAvailabilityBadge = Boolean(availabilityLabel(listing.availability));
-  const rating = listing.rating;
-  const reviewCount = listing.reviewCount ?? 0;
-  const hasRating = reviewCount >= 1 && rating != null && Number.isFinite(rating);
   const hasMoveIn = listingMoveInRows(listing).length > 0;
 
   const isMultiUnit = Boolean(listing.placeContext?.isMultiUnit);
@@ -72,7 +68,7 @@ export function ListingDetailOverview({ listing }: Props) {
         </View>
       </View>
 
-      <View style={styles.priceRatingRow}>
+      <View style={styles.priceRow}>
         <View style={styles.priceGroup}>
           <LText variant="display" style={[rentPriceType, styles.price]}>
             {formatFreshUsd(listing.monthlyRentUsd)}
@@ -81,12 +77,6 @@ export function ListingDetailOverview({ listing }: Props) {
             {priceUnit}
           </LText>
         </View>
-
-        {hasRating ? (
-          <View style={styles.ratingWrap}>
-            <ListingListRatingDisplay rating={rating} reviewCount={reviewCount} />
-          </View>
-        ) : null}
       </View>
 
       {hasMoveIn ? (
@@ -133,13 +123,9 @@ const baseStyles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 19,
   },
-  priceRatingRow: {
+  priceRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    columnGap: 12,
-    rowGap: 8,
   },
   priceGroup: {
     flexDirection: "row",
@@ -155,9 +141,6 @@ const baseStyles = StyleSheet.create({
   priceUnit: {
     fontSize: 13,
     lineHeight: 18,
-  },
-  ratingWrap: {
-    flexShrink: 0,
   },
   ledgerWrap: {
     borderTopWidth: 1,

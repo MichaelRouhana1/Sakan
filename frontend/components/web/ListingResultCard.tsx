@@ -23,8 +23,6 @@ import { ListingMapThumbButton } from "@/components/listings/ListingMapThumbButt
 import { useCarouselListScroll } from "@/components/listings/carouselListScroll";
 import {
   ListingFeatureBadge,
-  ListingGridRatingBadge,
-  ListingListRatingDisplay,
   listingImageCornerBadge,
 } from "@/components/listings/ListingRatingBadge";
 import {
@@ -341,25 +339,14 @@ function PillRow({
 
 function ImageCornerBadge({
   listing,
-  variant = "grid",
   suppressFeaturedLabel = false,
 }: {
   listing: Listing;
-  variant?: "grid" | "list";
   suppressFeaturedLabel?: boolean;
 }) {
-  const badge = listingImageCornerBadge(listing, variant);
-  if (!badge) return null;
-  if (badge.kind === "rating") {
-    return (
-      <ListingGridRatingBadge
-        rating={badge.rating!}
-        reviewCount={badge.reviewCount!}
-      />
-    );
-  }
-  if (suppressFeaturedLabel && badge.label === "Featured") return null;
-  return <ListingFeatureBadge label={badge.label!} />;
+  const badge = listingImageCornerBadge(listing);
+  if (!badge || (suppressFeaturedLabel && badge.label === "Featured")) return null;
+  return <ListingFeatureBadge label={badge.label} />;
 }
 
 function GridCardBody({ interactive, onOpen, label, footer, children }: {
@@ -507,10 +494,6 @@ export function ListingResultCard({
     toggleSaved.mutate(listing);
   };
 
-  const hasRating =
-    (listing.reviewCount ?? 0) > 0 &&
-    listing.rating != null &&
-    Number.isFinite(listing.rating);
   const canOpenMap = Boolean(
     interactive &&
       onOpenMap &&
@@ -590,14 +573,6 @@ export function ListingResultCard({
 
         <View style={[styles.rightCol, styles.rightColList]}>
           <View style={styles.listHeaderRow}>
-            {hasRating ? (
-              <ListingListRatingDisplay
-                rating={listing.rating!}
-                reviewCount={listing.reviewCount!}
-              />
-            ) : (
-              <View />
-            )}
             <FavoriteButton
               saved={interactive && isSaved}
               onPress={onToggleSave}
@@ -653,7 +628,7 @@ export function ListingResultCard({
               fill
             />
             {isFeatured ? <FeaturedCardPill /> : null}
-            <ImageCornerBadge listing={listing} variant="list" suppressFeaturedLabel={isFeatured} />
+            <ImageCornerBadge listing={listing} suppressFeaturedLabel={isFeatured} />
             {canOpenMap ? (
               <ListingMapThumbButton
                 accessibilityLabel={`Show ${title} on map`}
@@ -745,7 +720,7 @@ export function ListingResultCard({
             disabled={!interactive}
           />
 
-          <ImageCornerBadge listing={listing} variant="grid" suppressFeaturedLabel={isFeatured} />
+          <ImageCornerBadge listing={listing} suppressFeaturedLabel={isFeatured} />
 
           {canOpenMap ? (
             <ListingMapThumbButton
@@ -1002,7 +977,7 @@ const baseStyles = StyleSheet.create({
   listHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     gap: 6,
     width: "100%",
   },

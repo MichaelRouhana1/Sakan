@@ -23,6 +23,10 @@ const FAQS = [
     a: "Yes. Posters can create a listing without paying Studently. Renters browse and contact for free.",
   },
   {
+    q: "What if universities close or campuses shut down?",
+    a: "If universities close or move online due to a disruption, your paid plan pauses and you get those days back.",
+  },
+  {
     q: "Which areas are covered?",
     a: "Studently focuses on Lebanon — starting with Beirut corridors students actually search: Hamra, Ras Beirut, Ashrafieh, Achrafieh, Bliss, and nearby neighbourhoods.",
   },

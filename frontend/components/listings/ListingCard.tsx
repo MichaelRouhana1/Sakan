@@ -16,7 +16,6 @@ import { ListingAvailabilityBadge } from "@/components/listings/ListingAvailabil
 import { ListingCardCarousel } from "@/components/listings/ListingCardCarousel";
 import {
   ListingFeatureBadge,
-  ListingRatingBadge,
   listingImageCornerBadge,
 } from "@/components/listings/ListingRatingBadge";
 import {
@@ -66,17 +65,8 @@ function ImageCornerBadge({
   suppressFeaturedLabel?: boolean;
 }) {
   const badge = listingImageCornerBadge(listing);
-  if (!badge) return null;
-  if (badge.kind === "rating") {
-    return (
-      <ListingRatingBadge
-        rating={badge.rating!}
-        reviewCount={badge.reviewCount!}
-      />
-    );
-  }
-  if (suppressFeaturedLabel && badge.label === "Featured") return null;
-  return <ListingFeatureBadge label={badge.label!} />;
+  if (!badge || (suppressFeaturedLabel && badge.label === "Featured")) return null;
+  return <ListingFeatureBadge label={badge.label} />;
 }
 
 export function ListingCard({ listing, onPress, showDistance, featured }: Props) {

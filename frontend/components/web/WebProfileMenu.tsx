@@ -5,6 +5,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
 import { StudentlyAuthModal } from "@/components/auth/StudentlyAuthModal";
+import { DownloadAppButton } from "@/components/web/DownloadAppButton";
 import { Studently } from "@/constants/theme";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { useNetwork } from "@/features/network/NetworkProvider";
@@ -29,6 +30,7 @@ export function WebProfileMenu({
   const { isOffline } = useNetwork();
   const [menuOpen, setMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
   const anchorRef = useRef<View>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(
     null,
@@ -181,7 +183,11 @@ export function WebProfileMenu({
                     styles.menuItem,
                     pressed && styles.menuItemHover,
                   ]}
-                  onPress={() => setMenuOpen(false)}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setMenuOpen(false);
+                    setDownloadOpen(true);
+                  }}
                 >
                   <Ionicons
                     name="download-outline"
@@ -232,6 +238,9 @@ export function WebProfileMenu({
         onClose={() => setAuthModalOpen(false)}
         onSuccess={() => setAuthModalOpen(false)}
       />
+      {Platform.OS === "web" ? (
+        <DownloadAppButton modalOnly open={downloadOpen} onOpenChange={setDownloadOpen} />
+      ) : null}
     </>
   );
 }

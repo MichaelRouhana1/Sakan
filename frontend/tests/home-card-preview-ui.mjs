@@ -10,10 +10,6 @@ import { chromium, expect } from '@playwright/test';
 
 const frontend = path.resolve(import.meta.dirname, '..');
 const id = n => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-// normalizeListing hands ~2/3 of listings a demo rating by id hash. Pick an id that gets none, so
-// the single-photo listing renders the "New" badge instead of a rating pill.
-const demoHash = value => { let h = 0; for (const char of value) h = (h * 31 + char.charCodeAt(0)) >>> 0; return h; };
-const unratedId = (() => { for (let n = 2; ; n += 1) if (demoHash(id(n)) % 3 === 0) return id(n); })();
 const photos = (tag, count) => Array.from({ length: count }, (_, i) => ({
   id: `${tag}-${i}`, url: `/uploads/listings/${tag}-${i + 1}.jpg`, sortOrder: i,
 }));
@@ -24,7 +20,7 @@ const base = {
   targetAudience: 'anyone', genderRestriction: 'anyone',
   createdAt: '2026-01-01', publishedAt: '2026-01-01', expiresAt: '2099-01-01',
 };
-const A = id(1), B = unratedId;
+const A = id(1), B = id(2);
 const fillers = [3, 4, 5, 6, 7, 8].map(n => ({ ...base, id: id(1000 + n), title: `Filler room ${n}`, area: 'Byblos', monthlyRentUsd: 200 + n * 10,
   photos: photos('f' + n, 2), amenities: ['fridge'] }));
 const FEATURED = id(1004);
@@ -38,7 +34,7 @@ const listings = [
     photos: photos('b', 1), amenities: [], publishedAt: new Date().toISOString() },
   { ...base, id: A, title: 'Hamra studio near AUB', area: 'Hamra', addressLine: 'Bliss Street', monthlyRentUsd: 450,
     photos: photos('a', 4), amenities: ['ac_all_rooms', 'washer', 'fridge', 'parking'],
-    distanceMeters: 350, nearestCampusName: 'AUB', rating: 4.6, reviewCount: 12 },
+    distanceMeters: 350, nearestCampusName: 'AUB' },
   ...fillers.slice(1),
 ];
 
@@ -274,7 +270,7 @@ try {
     walk: node.querySelector('.home-property-preview__walk')?.textContent,
     chips: [...node.querySelectorAll('.home-property-preview__chips li')].map(li => li.textContent),
     price: node.querySelector('.home-property-preview__price')?.textContent,
-    rating: node.querySelector('.home-property-card__badge--rating')?.textContent,
+    rating: node.querySelector('.home-property-card__badge--rating')?.textContent ?? null,
     segments: node.querySelectorAll('.home-property-preview__segment').length,
     arrows: node.querySelectorAll('.home-property-preview__nav').length,
     heart: !!node.querySelector('.studently-favorite-pulse'),
@@ -288,7 +284,7 @@ try {
   assert.match(content.walk, /^350m from .+ • ~4 min walk$/);
   assert.deepEqual(content.chips, ['AC in all rooms', 'Washing machine', 'Refrigerator'], 'up to three amenity chips');
   assert.match(content.price, /\$450/);
-  assert.equal(content.rating, '4.6/5');
+  assert.equal(content.rating, null);
   assert.equal(content.segments, 4); assert.equal(content.arrows, 2); assert.ok(content.heart);
   assert.deepEqual([content.position, content.z, content.parent], ['fixed', '1000', 'BODY']);
   const afterRects = await page.locator('.home-property-card').evaluateAll(nodes => nodes.map(node => {
@@ -296,7 +292,7 @@ try {
   }));
   assert.deepEqual(afterRects, restingRects, 'opening the panel must not move any card');
   assert.deepEqual(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]), restingScroll);
-  checks.push('panel content: title, address, walk line, 3 chips, price, rating, 4 segments, arrows, heart; 340px wide; no layout shift');
+  checks.push('panel content: title, address, walk line, 3 chips, price, 4 segments, arrows, heart; 340px wide; no layout shift');
 
   // The card's heart is just the heart plus a shadow (no backing circle); the panel heart keeps its circle.
   const backing = (scope, selector) => scope.locator(selector).evaluate(node => {
@@ -324,14 +320,8 @@ try {
   });
   assert.ok(Math.abs(heartOffset.dx) <= 0.75 && Math.abs(heartOffset.dy) <= 0.75, 'panel heart is centred in its circle: ' + JSON.stringify(heartOffset));
   checks.push('panel heart is centred in its white circle');
-
-  // Rating pill is the card's pill, not a lookalike.
-  const pill = el => ({ ...Object.fromEntries(['backgroundColor', 'boxShadow', 'borderRadius', 'color', 'fontSize', 'fontWeight']
-    .map(key => [key, getComputedStyle(el)[key]])) });
-  const cardPill = await wrapper(page).locator('.home-property-card__badge--rating').evaluate(pill);
-  const panelPill = await panel.locator('.home-property-card__badge--rating').evaluate(pill);
-  assert.deepEqual(panelPill, cardPill, 'rating pill looks the same in the panel and on the card');
-  checks.push('rating pill computes to the same style on the card and in the panel');
+  assert.equal(await wrapper(page).locator('.home-property-card__badge--rating').count(), 0);
+  assert.equal(await panel.locator('.home-property-card__badge--rating').count(), 0);
 
   // ---- 2. close on leave: grace period, panel keeps itself open ---------------------------------
   const box = await panel.boundingBox();
@@ -499,7 +489,7 @@ try {
   await page.waitForTimeout(2300);
   assert.equal(await current(), 0, 'a single photo never auto-advances');
   assert.deepEqual([...new Set(imageRequests)], ['/uploads/listings/b-1.jpg']);
-  // "New" is the rating pill's white pill with a red label, identical on the card and in the panel.
+  // "New" is a white pill with a red label, identical on the card and in the panel.
   const badgeLook = el => Object.fromEntries(['backgroundColor', 'boxShadow', 'borderRadius', 'color', 'fontSize', 'fontWeight']
     .map(key => [key, getComputedStyle(el)[key]]));
   const newCard = await wrapper(page, B).locator('.home-property-card__badge--new').evaluate(badgeLook);
@@ -507,10 +497,6 @@ try {
   assert.deepEqual(newPanel, newCard, '"New" pill looks the same on the card and in the panel');
   assert.equal(newCard.backgroundColor, 'rgb(255, 255, 255)');
   assert.equal(newCard.color, 'rgb(234, 63, 74)');
-  const ratingLook = await wrapper(page, A).locator('.home-property-card__badge--rating').evaluate(badgeLook);
-  assert.equal(newCard.backgroundColor, ratingLook.backgroundColor);
-  assert.equal(newCard.boxShadow, ratingLook.boxShadow);
-  assert.equal(newCard.borderRadius, ratingLook.borderRadius);
   checks.push('single photo: no segments, arrows or auto-advance; "New" badge shared with the card; empty chips/walk omitted');
   await closeAll(page);
 

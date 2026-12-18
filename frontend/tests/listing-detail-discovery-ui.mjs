@@ -17,14 +17,6 @@ const screenshotDir = process.env.SCREENSHOT_DIR
   : null;
 
 const makeId = (n) => `30000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const demoHash = (value) => {
-  let h = 0;
-  for (const char of value) h = (h * 31 + char.charCodeAt(0)) >>> 0;
-  return h;
-};
-const unratedId = (() => {
-  for (let n = 10; ; n += 1) if (demoHash(makeId(n)) % 3 === 0) return makeId(n);
-})();
 
 const PHOTO_FILES = [
   "unit-bedroom.png",
@@ -64,7 +56,7 @@ const baseListing = {
 const SOURCE_ID = makeId(1);
 const THIN_SOURCE_ID = makeId(2);
 const SIMILAR_1 = makeId(3);
-const SIMILAR_2 = unratedId;
+const SIMILAR_2 = makeId(4);
 const SIMILAR_3 = makeId(5);
 const SIMILAR_4 = makeId(6);
 const SIMILAR_5 = makeId(7);
@@ -85,8 +77,6 @@ const listingsById = new Map([
       monthlyRentUsd: 450,
       lat: 33.8975,
       lng: 35.4835,
-      rating: 4.8,
-      reviewCount: 14,
       description: "Quiet furnished student room 3 minutes from AUB main gate with 24/7 solar power.",
       photos: photos(0, 4),
     },
@@ -117,8 +107,6 @@ const listingsById = new Map([
       area: "Hamra",
       addressLine: "Makdissi Street",
       monthlyRentUsd: 440,
-      rating: 4.7,
-      reviewCount: 11,
       similarityReason: "Same area",
       photos: photos(1, 4),
     },
@@ -147,8 +135,6 @@ const listingsById = new Map([
       title: "Private room in Verdun · Campus: Beirut",
       area: "Verdun",
       monthlyRentUsd: 420,
-      rating: 4.5,
-      reviewCount: 8,
       similarityReason: "Nearby",
       photos: photos(3, 3),
     },
@@ -162,8 +148,6 @@ const listingsById = new Map([
       title: "Cozy studio near LAU Beirut",
       area: "Ras Beirut",
       monthlyRentUsd: 495,
-      rating: 4.6,
-      reviewCount: 6,
       similarityReason: "Same campus",
       photos: photos(4, 3),
     },
@@ -177,8 +161,6 @@ const listingsById = new Map([
       title: "Modern student suite in Achrafieh",
       area: "Achrafieh",
       monthlyRentUsd: 460,
-      rating: 4.4,
-      reviewCount: 5,
       similarityReason: "Similar price",
       photos: photos(0, 3),
     },
@@ -192,8 +174,6 @@ const listingsById = new Map([
       title: "1-bedroom residence in Mar Mikhael",
       area: "Mar Mikhael",
       monthlyRentUsd: 520,
-      rating: 4.9,
-      reviewCount: 9,
       photos: photos(2, 3),
     },
   ],
@@ -479,7 +459,7 @@ try {
     assert.equal(layout.belowMap, true, "Discovery section must render below #listing-map");
     assert.equal(layout.insideMainCol, true, "Discovery section must align within mainCol (no sidebar overlap)");
     assert.equal(layout.cardCount, 5, "Should render all 5 similar HomePropertyCards");
-    assert.ok(layout.badges.some((b) => b?.includes("/5")), "Rating cutout badge present");
+    assert.ok(!layout.badges.some((b) => b?.includes("/5")), "Rating cutout badge is gone");
     assert.ok(layout.badges.includes("New"), "New cutout badge present");
     assert.equal(layout.prices[0], "From $440/month");
     assert.equal(layout.hasClearBtn, false, "No Clear button in v1");

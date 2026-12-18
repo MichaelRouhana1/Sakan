@@ -19,6 +19,16 @@
   min-width: 0;
 }
 
+#home-area-pills {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#home-area-pills::-webkit-scrollbar {
+  display: none;
+}
+
 .home-property-rail__track {
   display: flex;
   gap: 12px;
@@ -201,12 +211,7 @@
   white-space: nowrap;
 }
 
-.home-property-card__badge--rating {
-  background: #fff;
-  box-shadow: 0 1px 3px rgb(17 17 17 / 15%), 0 2px 6px rgb(17 17 17 / 8%);
-}
-
-/* Same white pill as the rating badge, with the label in brand red. */
+/* White pill with the label in brand red. */
 .home-property-card__badge--new {
   background: #fff;
   box-shadow: 0 1px 3px rgb(17 17 17 / 15%), 0 2px 6px rgb(17 17 17 / 8%);

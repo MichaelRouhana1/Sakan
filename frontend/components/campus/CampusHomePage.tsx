@@ -1,6 +1,7 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { Image } from "expo-image";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Platform,
@@ -46,6 +47,8 @@ const HERO_DESKTOP_MIN = 216;
 /** Divider + four-up tools. Kept out of the hero so they stay above the fold. */
 const TOOLS_DESKTOP_RESERVE = 216;
 const HERO_STACKED_VISUAL = 340;
+const TOOLS_OVERLAP = 24;
+const DESKTOP_TITLE = { fontSize: 56, lineHeight: 62, letterSpacing: -1.6 };
 
 const TOOLS: readonly {
   id: string;
@@ -89,27 +92,13 @@ const TOOLS: readonly {
   },
 ];
 
-export function CampusHomePage() {const { size: designSize, styles: resolveStyles } = useDesktopDesign();
+function Layout1Hero({ uni, width }: { uni: string | null; width: number }) {
+  const { size: designSize, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  
   const router = useRouter();
-  const { user } = useAuthSession();
-  const width = usePageWidth();
-  const uni =
-    user?.campus?.institutionShortName?.trim() ||
-    user?.campus?.institutionName?.trim() ||
-    null;
-
   const compact = width < 640;
   const narrowPhone = width < 390;
   const stacked = width < 980;
-  // 4 across on desktop, 2x2 on tablet, single interactive list on phones.
-  const perRow = compact ? 1 : stacked ? 2 : 4;
-  // On mobile, surface live tools first so the three working tools stay
-  // immediately reachable above/near the fold, with upcoming items last.
-  const orderedTools = compact
-    ? [...TOOLS.filter((t) => t.live), ...TOOLS.filter((t) => !t.live)]
-    : TOOLS;
   // Pull the hero up under the top nav so its background runs flush against
   // it, then give back the same distance as inner top padding so the copy,
   // the cap and everything below stay exactly where they were.
@@ -130,91 +119,153 @@ export function CampusHomePage() {const { size: designSize, styles: resolveStyle
     ...(stacked ? null : { minHeight: heroInner + lift }),
   };
 
+  return (
+    <View
+      style={[
+        styles.hero,
+        stacked && styles.heroStacked,
+        compact && styles.heroCompact,
+        compact && web && styles.heroCompactBleed,
+        heroLift,
+      ]}
+    >
+      <View style={styles.rippleHost}>
+        <HeroRipple />
+      </View>
+
+      <View
+        style={[
+          styles.copy,
+          compact && styles.copyCompact,
+          !stacked && styles.copyDesktop,
+        ]}
+      >
+        <View
+          style={[
+            styles.copyRead,
+            compact && styles.copyReadCompact,
+            !stacked && styles.copyReadDesktop,
+          ]}
+        >
+          <View style={[styles.badge, compact && styles.badgeCompact]}>
+            <Ionicons name="school" size={designSize(13)} color="#FFFFFF" />
+            <LText style={styles.badgeText}>
+              {uni ? `Campus · ${uni}` : "Campus · Lebanon"}
+            </LText>
+          </View>
+          <StrokeHeadline
+            text={uni ? `Your ${uni} student home` : "Your student home"}
+            fontSize={compact ? (narrowPhone ? 32 : 34) : DESKTOP_TITLE.fontSize}
+            lineHeight={compact ? (narrowPhone ? 38 : 40) : DESKTOP_TITLE.lineHeight}
+            letterSpacing={compact ? -0.85 : DESKTOP_TITLE.letterSpacing}
+          />
+          <LText
+            variant="body"
+            tone="muted"
+            style={[styles.lede, compact && styles.ledeCompact]}
+          >
+            {uni
+              ? `Free tools for ${uni} students — tuition, schedule, calendar, benefits, and housing nearby.`
+              : "Free tools for UA students — tuition, schedule, calendar, benefits, and housing nearby."}
+          </LText>
+        </View>
+        <Pressable
+          onPress={() => router.push("/campus/calculator")}
+          accessibilityRole="link"
+          accessibilityLabel="Open tuition calculator"
+          {...(web ? ({ className: "campus-home-focus" } as object) : null)}
+          style={({ pressed, hovered }: PressState) => [
+            styles.cta,
+            compact && styles.ctaCompact,
+            !stacked && styles.ctaDesktop,
+            styles.motion,
+            (hovered || pressed) && styles.ctaHover,
+          ]}
+        >
+          <LText style={[styles.ctaText, compact && styles.ctaTextCompact]}>
+            Open tuition calculator
+          </LText>
+          <Ionicons name="arrow-forward" size={designSize(16)} color={Studently.color.ink} />
+        </Pressable>
+      </View>
+
+      <View
+        style={[
+          styles.visual,
+          stacked && !compact && styles.visualStacked,
+          compact && styles.visualCompact,
+          compact && narrowPhone && styles.visualCompactNarrow,
+        ]}
+      >
+        <HeroCap />
+      </View>
+    </View>
+  );
+}
+
+function CampusHomeHero({ uni, stacked }: { uni: string | null; stacked: boolean }) {
+  const { size, styles: resolveStyles } = useDesktopDesign();
+  const styles = resolveStyles(baseStyles);
+  const { width } = useWindowDimensions();
+  const lift = campusShellPadTop(width);
+
+  return (
+    <View style={[styles.hero, styles.photoHero, { marginTop: -lift, paddingTop: lift }]}>
+      <div
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          top: lift - size(lift),
+          bottom: stacked ? 0 : size(TOOLS_OVERLAP),
+          // Extend just the photo beyond the centered content column.
+          insetInline: "calc(50% - 50vw)",
+        }}
+      >
+        <Image
+          source={require("@/assets/images/campus-home-bg.webp")}
+          contentFit="cover"
+          contentPosition="center"
+          accessible={false}
+          style={StyleSheet.absoluteFill}
+        />
+      </div>
+      <View style={[styles.copy, stacked ? styles.photoCopyNarrow : styles.photoCopy]}>
+        <LText accessibilityRole="header" variant="display" style={styles.photoTitle}>
+          {uni ? `Your ${uni} student home` : "Your student home"}
+        </LText>
+      </View>
+      <View style={[styles.visual, styles.photoColumn]} />
+    </View>
+  );
+}
+
+export function CampusHomePage() {
+  const { isDesktop, size: designSize, styles: resolveStyles } = useDesktopDesign();
+  const styles = resolveStyles(baseStyles);
+  const { layout } = useLocalSearchParams<{ layout?: string }>();
+  const layout1 = !isDesktop || layout === "1";
+  const router = useRouter();
+  const { user } = useAuthSession();
+  const width = usePageWidth();
+  const uni =
+    user?.campus?.institutionShortName?.trim() ||
+    user?.campus?.institutionName?.trim() ||
+    null;
+  const compact = width < 640;
+  const stacked = width < 980;
+  const perRow = compact ? 1 : stacked ? 2 : 4;
+  const orderedTools = compact
+    ? [...TOOLS.filter((t) => t.live), ...TOOLS.filter((t) => !t.live)]
+    : TOOLS;
   const go = (href: string) => router.push(href as never);
 
   return (
     <View style={[styles.page, compact && styles.pageCompact, !stacked && styles.pageDesktop]}>
-      <View
-        style={[
-          styles.hero,
-          stacked && styles.heroStacked,
-          compact && styles.heroCompact,
-          compact && web && styles.heroCompactBleed,
-          heroLift,
-        ]}
-      >
-        <View style={styles.rippleHost}>
-          <HeroRipple />
-        </View>
-
-        <View
-          style={[
-            styles.copy,
-            compact && styles.copyCompact,
-            !stacked && styles.copyDesktop,
-          ]}
-        >
-          <View
-            style={[
-              styles.copyRead,
-              compact && styles.copyReadCompact,
-              !stacked && styles.copyReadDesktop,
-            ]}
-          >
-            <View style={[styles.badge, compact && styles.badgeCompact]}>
-              <Ionicons name="school" size={designSize(13)} color="#FFFFFF" />
-              <LText style={styles.badgeText}>
-                {uni ? `Campus · ${uni}` : "Campus · Lebanon"}
-              </LText>
-            </View>
-            <StrokeHeadline
-              text={uni ? `Your ${uni} student home` : "Your student home"}
-              fontSize={compact ? (narrowPhone ? 32 : 34) : 56}
-              lineHeight={compact ? (narrowPhone ? 38 : 40) : 62}
-              letterSpacing={compact ? -0.85 : -1.6}
-            />
-            <LText
-              variant="body"
-              tone="muted"
-              style={[styles.lede, compact && styles.ledeCompact]}
-            >
-              {uni
-                ? `Free tools for ${uni} students — tuition, schedule, calendar, benefits, and housing nearby.`
-                : "Free tools for UA students — tuition, schedule, calendar, benefits, and housing nearby."}
-            </LText>
-          </View>
-          <Pressable
-            onPress={() => go("/campus/calculator")}
-            accessibilityRole="link"
-            accessibilityLabel="Open tuition calculator"
-            {...(web ? ({ className: "campus-home-focus" } as object) : null)}
-            style={({ pressed, hovered }: PressState) => [
-              styles.cta,
-              compact && styles.ctaCompact,
-              !stacked && styles.ctaDesktop,
-              styles.motion,
-              (hovered || pressed) && styles.ctaHover,
-            ]}
-          >
-            <LText style={[styles.ctaText, compact && styles.ctaTextCompact]}>
-              Open tuition calculator
-            </LText>
-            <Ionicons name="arrow-forward" size={designSize(16)} color={Studently.color.ink} />
-          </Pressable>
-        </View>
-
-        <View
-          style={[
-            styles.visual,
-            stacked && !compact && styles.visualStacked,
-            compact && styles.visualCompact,
-            compact && narrowPhone && styles.visualCompactNarrow,
-          ]}
-        >
-          <HeroCap />
-        </View>
-      </View>
-
+      {layout1 ? (
+        <Layout1Hero uni={uni} width={width} />
+      ) : (
+        <CampusHomeHero uni={uni} stacked={stacked} />
+      )}
       <View
         style={[
           styles.tools,
@@ -411,6 +462,30 @@ const baseStyles = StyleSheet.create({
   },
   pageDesktop: {
     gap: 0,
+  },
+  photoHero: {
+    overflow: "visible",
+  },
+  photoCopy: {
+    // Keep the title on Layout 1's baseline after removing the badge, lede and CTA.
+    paddingBottom: 76,
+    paddingLeft: 48,
+    maxWidth: 608,
+  },
+  photoTitle: {
+    fontSize: 72,
+    lineHeight: 78,
+    letterSpacing: -2.1,
+  },
+  photoCopyNarrow: {
+    minWidth: "46%",
+    paddingBottom: 44,
+    paddingLeft: 28,
+  },
+  photoColumn: {
+    // Preserve the original right column's proportions without rendering the cap.
+    aspectRatio: 380 / 222,
+    alignSelf: "flex-start",
   },
   hero: {
     position: "relative",
@@ -613,7 +688,7 @@ const baseStyles = StyleSheet.create({
     marginTop: 4,
   },
   toolsDesktop: {
-    marginTop: -24,
+    marginTop: -TOOLS_OVERLAP,
   },
   // Rule sits above the tools with clear air before them.
   divider: {
