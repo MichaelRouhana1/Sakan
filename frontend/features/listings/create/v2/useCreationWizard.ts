@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { track } from '@/features/analytics/analytics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { router } from 'expo-router';
@@ -70,6 +71,9 @@ export function errorMessage(error: unknown, fallback: string) {
 }
 
 export function useCreationWizard({ userId, draftId, placeId, fresh = false }: { userId: string; draftId?: string; placeId?: string; fresh?: boolean }) {
+  const reportPublishFailure = useCallback((reason_code: 'insufficient_credits' | 'validation' | 'conflict' | 'network' | 'server') => {
+    track('listing_publish_failed', { reason_code });
+  }, []);
   const [state, setState] = useState<WizardV2Draft | null>(null);
   const [record, setRecord] = useState<CreationDraftRecord | null>(null);
   const [draftPrompt, setDraftPrompt] = useState<WizardDraftPrompt | null>(null);
@@ -441,6 +445,7 @@ export function useCreationWizard({ userId, draftId, placeId, fresh = false }: {
   const publish = useCallback(async (quote: PublishQuote) => {
     if (publishLock.current || !current.current || !stored.current || stored.current.status !== 'active') return;
     if (getCurrentServiceStatus().status === 'maintenance') {
+      reportPublishFailure('server');
       flushLocalBackup(true);
       setPublishError(SERVICE_STATUS_COPY.maintenanceFormNote);
       return;
@@ -468,6 +473,9 @@ export function useCreationWizard({ userId, draftId, placeId, fresh = false }: {
       const result = (await api.post('/api/listings/publish-units', { ...attempt.body, draftId: stored.current.id, expectedDraftRevision: stored.current.revision })).data.data;
       finish(result);
     } catch(e) {
+      const statusCode = axios.isAxiosError(e) ? e.response?.status : undefined;
+      const errorCode = axios.isAxiosError(e) ? e.response?.data?.error?.code : undefined;
+      reportPublishFailure(errorCode === 'INSUFFICIENT_CREDITS' ? 'insufficient_credits' : statusCode === 409 ? 'conflict' : statusCode === 400 || statusCode === 422 ? 'validation' : !statusCode ? 'network' : 'server');
       // Preserve form state and flush local backup so nothing typed is ever lost.
       flushLocalBackup(true);
       if (isMaintenanceModeError(e)) {
@@ -499,9 +507,9 @@ export function useCreationWizard({ userId, draftId, placeId, fresh = false }: {
       }
       invalidate();
     } finally { publishLock.current = false; if (alive.current) setPublishing(false); }
-  }, [persist, send, finish, invalidate, flushLocalBackup, reportOfflineFailure]);
+  }, [persist, send, finish, invalidate, flushLocalBackup, reportOfflineFailure, reportPublishFailure]);
   const loadFetchStatus: FetchStatus = !isOnline && !state ? 'paused' : loadFetching ? 'fetching' : 'idle';
-  return { state, record, send, persist, saveState, loadError, loadErrorObj, loadFetchStatus, publishError, publishing, publish, reload,
+  return { state, record, send, persist, saveState, loadError, loadErrorObj, loadFetchStatus, publishError, publishing, publish, reportPublishFailure, reload,
     changedElsewhere, dismissNotice: () => setChangedElsewhere(false), retryLoad: () => setRetry(n => n + 1),
     draftPrompt, continueDraftPrompt, discardDraftPrompt };
 }

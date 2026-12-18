@@ -1,5 +1,5 @@
-import { AnalyticsPage } from "@/components/admin-neu/analytics/AnalyticsPage";
+import { PostHogLinkCard } from "@/components/admin-neu/PostHogLinkCard";
 
 export default function AdminAnalyticsWeb() {
-  return <AnalyticsPage />;
+  return <PostHogLinkCard />;
 }

@@ -40,6 +40,17 @@ export async function fetchMe(): Promise<User> {
   }
 }
 
+export async function syncUser(): Promise<{ data: User; created: boolean }> {
+  try {
+    const { data } = await api.post<{ data: User; created: boolean }>("/api/users/sync");
+    return data;
+  } catch (err) { throw toApiError(err, "Could not sync your account."); }
+}
+
+export async function updateAnalyticsOptOut(analyticsOptOut: boolean): Promise<void> {
+  await api.patch("/api/users/me/analytics-preference", { analyticsOptOut });
+}
+
 export async function syncIdentityFromClerk(): Promise<User> {
   try {
     const { data } = await api.patch<{ data: User }>("/api/users/me/identity");

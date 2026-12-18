@@ -1,4 +1,5 @@
 import { useDesktopDesign } from "@/components/ui/DesktopDesign";
+import { markListingSource } from "@/features/analytics/useListingAnalytics";
 import { FavoriteButton } from '@/components/ui/FavoriteButton';
 import { recordFeaturedImpression, rememberPlacement } from "@/features/promotions/activity";
 import { BestMatchBadge } from "@/components/matcher/BestMatchBadge";
@@ -485,6 +486,7 @@ export function ListingResultCard({
   const urls = photoUrls(listing);
   const onOpen = () => {
     if (!interactive) return;
+    markListingSource(listing.id, pathname?.includes("saved") ? "saved" : "search");
     rememberPlacement(listing);
     if (openWithTransition()) return;
     router.push(`/(renter)/listing/${listing.id}`);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { track } from "@/features/analytics/analytics";
 import {
   Animated,
   Modal,
@@ -253,6 +254,14 @@ export default function RenterNewHomeScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [campusPromptDismissed, setCampusPromptDismissed] = useState(false);
+  useEffect(() => {
+    if (!authLoading && isSignedIn && !user?.campusId && !campusPromptDismissed && !authModalOpen)
+      track("onboarding_step_viewed", { flow: "post_signup_campus", step_index: 0, step_id: "campus_prompt" });
+  }, [authLoading, isSignedIn, user?.campusId, campusPromptDismissed, authModalOpen]);
+  const dismissCampusPrompt = () => {
+    track("onboarding_abandoned", { flow: "post_signup_campus", last_step_index: 0, last_step_id: "campus_prompt", reason: "skip_now" });
+    setCampusPromptDismissed(true);
+  };
   const [campusSaving, setCampusSaving] = useState(false);
   const [campusError, setCampusError] = useState<string | null>(null);
   const { isOnline, reportOfflineFailure } = useNetwork();
@@ -1284,7 +1293,7 @@ export default function RenterNewHomeScreen() {
           visible
           animationType="slide"
           presentationStyle="pageSheet"
-          onRequestClose={() => setCampusPromptDismissed(true)}
+          onRequestClose={dismissCampusPrompt}
         >
           <SafeAreaView style={styles.campusModal}>
             <ScrollView
@@ -1311,6 +1320,7 @@ export default function RenterNewHomeScreen() {
                     await api.patch<{ data: User }>("/api/users/me/campus", {
                       campusId: campus.id,
                     });
+                    track("campus_set", { campus_id: campus.id, institution_slug: campus.institutionSlug ?? null, source: "post_signup_modal", is_change: false });
                     await refreshUser();
                   } catch (err) {
                     if (classifyRequestError(err, isOnline) === "offline") {
@@ -1325,7 +1335,7 @@ export default function RenterNewHomeScreen() {
                 }}
               />
               <Pressable
-                onPress={() => setCampusPromptDismissed(true)}
+                onPress={dismissCampusPrompt}
                 disabled={campusSaving}
                 style={styles.campusSkipBtn}
                 accessibilityRole="button"

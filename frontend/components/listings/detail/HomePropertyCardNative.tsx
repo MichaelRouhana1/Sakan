@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { markListingSource } from "@/features/analytics/useListingAnalytics";
 import { useRef } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useMobileCardTransitionAnchor } from "@/features/listings/mobileListingTransitionStore";
@@ -62,6 +63,7 @@ export function HomePropertyCardNative({
   });
 
   const open = () => {
+    markListingSource(listing.id, "home");
     rememberPlacement(listing);
     if (onPressListing) {
       onPressListing(listing);

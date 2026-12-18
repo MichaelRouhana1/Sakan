@@ -8,6 +8,7 @@ import { mobileHeroHeight } from "@/lib/listingPhotoFrames";
 import { WhatsAppInquirySheet } from "@/components/listings/detail/WhatsAppInquirySheet";
 import { useWhatsAppInquiry } from "@/features/listings/useWhatsAppInquiry";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useListingAnalytics } from "@/features/analytics/useListingAnalytics";
 import {
   ActivityIndicator,
   Animated as RNAnimated,
@@ -140,6 +141,7 @@ export function ListingDetailMobile({
   const listing =
     fetchedListing ??
     (initialListing && initialListing.id === listingId ? initialListing : undefined);
+  useListingAnalytics(listing);
   const connection = useConnectionLoadState({
     isLoading,
     isError,

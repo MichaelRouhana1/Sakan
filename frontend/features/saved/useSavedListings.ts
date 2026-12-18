@@ -7,6 +7,7 @@ import {
 import axios from "axios";
 import * as Haptics from "expo-haptics";
 import { useEffect } from "react";
+import { track } from "@/features/analytics/analytics";
 import { Platform } from "react-native";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { requestSoftAskPrompt } from "@/features/notifications/notificationPromptStore";
@@ -163,6 +164,9 @@ export function useToggleSaved() {
       return { seq };
     },
     onSuccess: (saved, vars) => {
+      const count = queryClient.getQueryData<Listing[]>(savedKeys.list())?.length ?? 0;
+      if (saved && vars.wantSaved) track("listing_saved", { listing_id: vars.listing.id, listing_type: vars.listing.listingType, area: vars.listing.area || null, monthly_rent_usd: vars.listing.monthlyRentUsd, saved_count_after: count, is_first_save: count === 1 });
+      else if (!saved && !vars.wantSaved) track("listing_unsaved", { listing_id: vars.listing.id, saved_count_after: count });
       if (Platform.OS !== "web" && saved && vars.wantSaved && user?.id) {
         const uid = user.id;
         const listingTitle = vars.listing.title;

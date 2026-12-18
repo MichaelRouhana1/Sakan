@@ -30,6 +30,7 @@ import { saveMatcherPreferences } from "./storage";
 import type { MatcherPreferences } from "./types";
 import { applySearchSelection, applySearchText, clearSearchLocation } from '@/features/search/selection';
 import type { SearchSuggestion } from '@/features/search/types';
+import type { SearchSource } from "@/features/analytics/useBrowseAnalytics";
 
 /** One source of truth for both Explore renderers; preferences are sent to the server for global scoring. */
 export function useBrowseController() {
@@ -39,6 +40,7 @@ export function useBrowseController() {
   // its first client render agrees with the exported Explore shell.
   const [state, setState] = useState(() => parseBrowseState({}));
   const current = useRef(state);
+  const analyticsSource = useRef<SearchSource>("direct");
   const paramsKey = browseParamsKey(params);
   const seen = useRef<string | undefined>(undefined);
   const [open, setOpen] = useState(false);
@@ -85,6 +87,7 @@ export function useBrowseController() {
   }, [universities.data, state.prefs, commit]);
   const setFilters = useCallback(
     (action: SetStateAction<BrowseFiltersValue>) => {
+      analyticsSource.current = "filters";
       const prev = current.current;
       let filters =
         typeof action === "function" ? action(prev.filters) : action;
@@ -142,6 +145,7 @@ export function useBrowseController() {
   );
   const apply = useCallback(
     (prefs: MatcherPreferences) => {
+      analyticsSource.current = "matcher_apply";
       const filters = compilePreferences(current.current.filters, prefs);
       const active = hasAnswers(prefs);
       commit({
@@ -178,9 +182,10 @@ export function useBrowseController() {
     ...state,
     deferred,
     params,
+    analyticsSource,
     setFilters,
-    selectSearch: (suggestion: SearchSuggestion) => commit(applySearchSelection(current.current,suggestion)),
-    submitSearch: (query: string) => commit(applySearchText(current.current,query)),
+    selectSearch: (suggestion: SearchSuggestion) => { analyticsSource.current = "search_bar"; commit(applySearchSelection(current.current,suggestion)); },
+    submitSearch: (query: string) => { analyticsSource.current = "search_bar"; commit(applySearchText(current.current,query)); },
     clearLocation: () => commit(clearSearchLocation(current.current)),
     setMode,
     setSort,

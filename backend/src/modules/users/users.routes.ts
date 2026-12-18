@@ -3,6 +3,7 @@ import { requireAuth } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
 import { usersController } from "./users.controller.js";
 import {
+  analyticsPreferenceSchema,
   setCampusSchema,
   setGenderSchema,
   syncIdentityBodySchema,
@@ -14,6 +15,11 @@ import {
 } from "./users.schemas.js";
 
 export const usersRouter = Router();
+
+usersRouter.post("/sync", requireAuth, (req, res, next) => usersController.sync(req, res, next));
+usersRouter.patch("/me/analytics-preference", requireAuth, validate(analyticsPreferenceSchema), (req, res, next) =>
+  usersController.analyticsPreference(req, res, next),
+);
 
 usersRouter.get("/me", requireAuth, (req, res, next) =>
   usersController.me(req, res, next),

@@ -10,7 +10,11 @@ import React, {
 import type { FetchStatus } from "@tanstack/react-query";
 import { useAuth, useClerk, useUser } from "@clerk/expo";
 
-import { fetchMe } from "@/features/auth/userApi";
+import { fetchMe, syncUser } from "@/features/auth/userApi";
+import { getLocales } from "expo-localization";
+import { Platform } from "react-native";
+import { identifyUser, initAnalytics, isAnalyticsOptedOut, resetUser, setAnalyticsOptOut, setAnalyticsSessionReady, track } from "@/features/analytics/analytics";
+import { saveAnalyticsPreference, syncAnalyticsPreference } from "@/features/analytics/preferenceSync";
 import { setAuthTokenGetter } from "@/lib/api";
 import {
   completeOAuthRedirectIfPresent,
@@ -120,16 +124,32 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
       needsUserRefreshRef.current = false;
       return null;
     }
+    // The Clerk object may update before the React user hook rerenders.
+    const clerkId = clerkUser?.id ?? clerk.user?.id;
+    // Do not consume the one-time signup claim until identity can be tracked.
+    if (!clerkId) return null;
 
     const token = await waitForClerkToken(clerk);
     if (!token) {
       throw new Error(clerkTokenFailure());
     }
 
-    const me = await fetchMe();
+    const { data: me, created } = await syncUser();
     const pending = await consumePendingAuthProvider();
     if (pending) {
       await setLastAuthProvider(pending);
+    }
+    await initAnalytics();
+    // Honor either device or account opt-out before starting capture.
+    const accountOptOut = await syncAnalyticsPreference(me.id, Boolean(me.analyticsOptOut)).catch(() => true);
+    if (accountOptOut && !isAnalyticsOptedOut()) await setAnalyticsOptOut(true);
+    if (isAnalyticsOptedOut() && !accountOptOut) void saveAnalyticsPreference(me.id, true).catch(() => {});
+    if (clerkId) {
+      identifyUser(clerkId, { role: me.role === "poster" ? "landlord" : "student", campus_id: me.campusId ?? null, has_campus: Boolean(me.campusId), locale: getLocales()[0]?.languageTag ?? "unknown", app_platform: Platform.OS });
+      setAnalyticsSessionReady(true);
+      const method = pending === "email" ? "email_otp" : pending ?? "unknown";
+      if (created) track("auth_signup_completed", { method, trigger: "direct", role: me.role });
+      else if (pending) track("auth_signin_completed", { method, role: me.role });
     }
     const next: Session = { userId: me.id, role: me.role };
     await setSession(next);
@@ -138,7 +158,20 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
     setUserError(null);
     needsUserRefreshRef.current = false;
     return me;
-  }, [clerk, isClerkSignedIn, clerk.session?.id]);
+  }, [clerk, clerkUser?.id, isClerkSignedIn, clerk.session?.id]);
+
+  useEffect(() => {
+    if (!isClerkLoaded) return;
+    if (!isClerkSignedIn && !clerk.session?.id) {
+      resetUser();
+      setAnalyticsSessionReady(true);
+    } else if (!user) setAnalyticsSessionReady(false);
+  }, [isClerkLoaded, isClerkSignedIn, clerk.session?.id, user]);
+
+  useEffect(() => {
+    if (!clerkUser?.id || !user) return;
+    identifyUser(clerkUser.id, { role: user.role === "poster" ? "landlord" : "student", campus_id: user.campusId ?? null, has_campus: Boolean(user.campusId), locale: getLocales()[0]?.languageTag ?? "unknown", app_platform: Platform.OS });
+  }, [clerkUser?.id, user?.role, user?.campusId]);
 
   const refreshUser = useCallback(async () => {
     if (!clerk.session?.id && !isClerkSignedIn) return null;
@@ -195,6 +228,7 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
       // ignore non-network Clerk sign-out errors
     }
     const signingOutUserId = session?.userId ?? userRef.current?.id ?? null;
+    resetUser();
     await clearSession();
     await clearAllFormDraftsOnLogout(signingOutUserId);
     clearClerkBrowserCache();
@@ -335,6 +369,7 @@ function ClerkAuthSessionProvider({ children }: { children: React.ReactNode }) {
 
 export function AuthSessionProvider({ children }: { children: React.ReactNode }) {
   const clerkEnabled = useClerkEnabled();
+  useEffect(() => { if (!clerkEnabled) setAnalyticsSessionReady(true); }, [clerkEnabled]);
 
   if (!clerkEnabled) {
     return (

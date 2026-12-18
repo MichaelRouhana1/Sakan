@@ -26,7 +26,7 @@ const signIn={status:null,createdSessionId:null,
  async attemptSecondFactor(p){return this.attempt('attemptSecondFactor',p);},
  async attempt(name,p){calls.push([name,p]);if(p.code!=='424242')throw {errors:[{message:'Incorrect code'}]};this.status='complete';this.createdSessionId='sess_1';return this;}};
 const clerk={loaded:true,client:{signIn}};
-export const useClerk=()=>clerk;export const useOAuth=()=>({startOAuthFlow:async()=>({})});`,
+export const useClerk=()=>clerk;export const useAuth=()=>({isLoaded:true});export const useOAuth=()=>({startOAuthFlow:async()=>({})});`,
  web:`export const maybeCompleteAuthSession=()=>{};export const openAuthSessionAsync=async()=>({type:'cancel'});`,
  api:`export const api={post:async()=>({data:{}}),get:async()=>({data:{}})};export const API_BASE_URL=location.origin;`,
  auth:`window.syncs=0;export const useAuthSession=()=>({syncWithBackend:async()=>{window.syncs++;return {id:'user-1'};}});`,
@@ -37,9 +37,12 @@ export const completeOAuthSession=async()=>{};export const startWebOAuthRedirect
  enabled:`export const CLERK_SETUP_MESSAGE='setup';export const useClerkEnabled=()=>true;`,
  session:`export const getLastAuthProvider=async()=>null;export const setLastAuthProvider=async()=>{};export const setPendingAuthProvider=async()=>{};`,
  icons:`export const Ionicons=()=>null;`,
+ safeArea:`export const useSafeAreaInsets=()=>({top:0,bottom:0,left:0,right:0});export const SafeAreaProvider=({children})=>children;export const SafeAreaView=({children})=>children;`,
+ network:`export const useNetwork=()=>({isOnline:true,isOffline:false,refreshConnectivity:async()=>true,subscribeReconnect:()=>()=>{}});`,
+ analytics:`export const track=()=>{};`,
 };
-const bundle=await build({stdin:{contents:entry,loader:'tsx',resolveDir:root},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"test"',__DEV__:'true'},alias:{'react-native':'react-native-web'},plugins:[{name:'external-surfaces',setup(b){
- const rules=[[/^@clerk\/expo$/,'clerk'],[/^expo-web-browser$/,'web'],[/^@\/lib\/api$/,'api'],[/AuthSessionProvider$/,'auth'],[/auth\/userApi$/,'userApi'],[/lib\/clerkAuth$/,'clerkAuth'],[/lib\/clerkEnabled$/,'enabled'],[/lib\/session$/,'session'],[/^@expo\/vector-icons$/,'icons']];
+const bundle=await build({absWorkingDir:root,stdin:{contents:entry,loader:'tsx',resolveDir:root},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',loader:{'.png':'dataurl'},define:{'process.env.NODE_ENV':'"test"',__DEV__:'true'},alias:{'react-native':'react-native-web'},plugins:[{name:'external-surfaces',setup(b){
+ const rules=[[/^@clerk\/expo$/,'clerk'],[/^expo-web-browser$/,'web'],[/^@\/lib\/api$/,'api'],[/AuthSessionProvider$/,'auth'],[/auth\/userApi$/,'userApi'],[/lib\/clerkAuth$/,'clerkAuth'],[/lib\/clerkEnabled$/,'enabled'],[/lib\/session$/,'session'],[/^@expo\/vector-icons$/,'icons'],[/^react-native-safe-area-context$/,'safeArea'],[/NetworkProvider$/,'network'],[/analytics\/analytics$/,'analytics']];
  for(const [filter,id] of rules)b.onResolve({filter},()=>({path:id,namespace:'stub'}));b.onLoad({filter:/.*/,namespace:'stub'},({path:p})=>({contents:stubs[p],resolveDir:root,loader:'tsx'}));
 }}]});
 const server=createServer((req,res)=>{
@@ -62,18 +65,18 @@ try{
   await expect(page.getByText('Sign-in could not be completed. Try again.')).toHaveCount(0);
   assert.deepEqual(names(await page.evaluate(()=>window.calls)),['create',prepare]);
   assert.deepEqual((await page.evaluate(()=>window.calls))[1][1],{strategy:'email_code',emailAddressId:'idn_1'});
-  await page.screenshot({path:path.join(out,status+'-code-step.png')});
+  if(process.env.CAPTURE_AUTH_SCREENSHOTS==='1') await page.screenshot({path:path.join(out,status+'-code-step.png')});
   // Resend asks Clerk for another code and says so.
   await page.getByText('Resend code',{exact:true}).click();
-  await expect(page.getByText('We sent a new code to student@example.com',{exact:true})).toBeVisible();
+  await expect(page.getByText(/We sent a new code to student@example\.com/)).toBeVisible();
   assert.deepEqual(names(await page.evaluate(()=>window.calls)),['create',prepare,prepare]);
   // Short codes cannot be submitted; a wrong code shows Clerk's message and stays on the step.
   await page.getByPlaceholder('6-digit code').fill('123');await expect(page.getByText('Verify email',{exact:true})).toBeVisible();
   assert.equal((await page.evaluate(()=>window.calls)).some(([name])=>name===attempt),false);
   await page.getByPlaceholder('6-digit code').fill('111111');await page.getByText('Verify email',{exact:true}).click();
-  await expect(page.getByText('Incorrect code',{exact:true})).toBeVisible();await expect(page.getByText('Check your email',{exact:true})).toBeVisible();
+  await expect(page.getByText(/That code doesn't match the latest email/)).toBeVisible();await expect(page.getByText('Check your email',{exact:true})).toBeVisible();
   assert.equal(await page.evaluate(()=>window.calls.some(([name])=>name==='activate')),false);assert.equal(await page.evaluate(()=>window.modalClosed),false);
-  await page.screenshot({path:path.join(out,status+'-wrong-code.png')});
+  if(process.env.CAPTURE_AUTH_SCREENSHOTS==='1') await page.screenshot({path:path.join(out,status+'-wrong-code.png')});
   // The right code completes sign-in: session activated, backend synced, caller notified, modal closed.
   await page.getByPlaceholder('6-digit code').fill('424242');await page.getByText('Verify email',{exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>window.successId)).toBe('user-1');

@@ -9,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useListingAnalytics } from "@/features/analytics/useListingAnalytics";
 import {
   Linking,
   Modal,
@@ -153,6 +154,7 @@ export function ListingDetailWeb({ listingId }: Props) {
     fetchStatus,
     refetch,
   } = useListing(listingId);
+  useListingAnalytics(listing);
   const connection = useConnectionLoadState({
     isLoading,
     isError,

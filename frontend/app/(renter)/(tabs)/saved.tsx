@@ -207,6 +207,7 @@ export default function SavedScreen() {
       />
       </View>
       <StudentlyAuthModal
+        trigger="save_listing"
         visible={authOpen}
         onClose={() => setAuthOpen(false)}
         onSuccess={() => setAuthOpen(false)}

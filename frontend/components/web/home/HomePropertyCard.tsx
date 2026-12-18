@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { markListingSource } from "@/features/analytics/useListingAnalytics";
 import { useEffect, useId, useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { useWindowDimensions } from "react-native";
 import { createPortal } from "react-dom";
@@ -91,6 +92,7 @@ export function HomePropertyCard({ listing }: { listing: Listing }) {
     });
 
   const open = () => {
+    markListingSource(listing.id, "home");
     preview.close();
     rememberPlacement(listing);
     if (isMobileWeb && openWithTransition()) return;

@@ -9,6 +9,8 @@ export type DesktopDesignApi = {
   isDesktop: boolean;
   /** 1 on mobile and when the dev toggle selects the committed sizes. */
   scale: number;
+  /** Dev control selection, including when desktop sizing is inactive. */
+  selectedScale: number;
   size: (value: number) => number;
   styles: <T extends object>(base: T) => T;
   setScale: (scale: number) => void;
@@ -20,6 +22,7 @@ const identityStyles = <T extends object>(value: T): T => value;
 const baseDesign: DesktopDesignApi = {
   isDesktop: false,
   scale: 1,
+  selectedScale: 1,
   size: identitySize,
   styles: identityStyles,
   setScale: () => {},
@@ -60,6 +63,7 @@ export function DesktopDesignProvider({ enabled, children }: { enabled: boolean;
     return {
       isDesktop: active,
       scale: effective,
+      selectedScale: scale,
       size: (value: number) => scaleLength(value, effective),
       styles: (base) => scaleDesktopStyles(base, effective),
       setScale,

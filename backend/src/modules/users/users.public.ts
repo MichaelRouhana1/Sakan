@@ -3,11 +3,13 @@ export function toPublicUser<
   T extends {
     passwordHash?: string | null;
     phoneVerifiedAt?: string | Date | null;
+    analyticsSignupPending?: boolean;
   },
->(user: T): Omit<T, "passwordHash" | "phoneVerifiedAt"> {
+>(user: T): Omit<T, "passwordHash" | "phoneVerifiedAt" | "analyticsSignupPending"> {
   const {
     passwordHash: _passwordHash,
     phoneVerifiedAt: _phoneVerifiedAt,
+    analyticsSignupPending: _analyticsSignupPending,
     ...rest
   } = user;
   const wallet = user as T & {boostCredits?:number;boostCreditUnitsVersion?:number};

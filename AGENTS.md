@@ -1,0 +1,14 @@
+# Studently (repo: Sakan) — agent rules
+- App: Lebanon student-housing app "Studently". Expo (iOS/Android/web, SDK 58, expo-router, Reanimated) in frontend/, Express + Postgres/PostGIS (Drizzle) in backend/, Clerk auth, Whish credits. Accent #EA3F4A. Bundle id com.studently.app.
+- Never commit, push, or rebase unless I explicitly say "commit". Never use --force.
+- Before any DB migration or data import: pg_dump -Fc the dev DB into backups/ (git-ignored) with a descriptive timestamped name, verify it with pg_restore --list, and report the file name, size, and TOC count.
+- Baselines to keep: backend tsc 0 errors; frontend tsc at or below 136 errors (report the exact number). Known failing suites: test:lifecycle and test:inventory (pre-existing).
+- Tests to re-run when relevant (npm --prefix backend run ...): test:notifications, test:area-alerts, test:security, test:search, test:search-catalog, test:search-suggest.
+- The scale toggle must stay visible on every screen.
+- Use the shared SquishSwitch (frontend/components/ui/SquishSwitch*) for all toggles, never the raw RN Switch.
+- Notification UI is native-only (.native.tsx). Don't add it to web.
+- No ad or tracking SDKs, and no App Tracking Transparency prompt.
+- Never log PII (names, emails, phones, WhatsApp numbers, message text) in analytics or logs.
+- For big features: write a plan first in docs/, then stop for my review.
+- End reports with: files changed, tsc counts and test results. Never take screenshots or record frames unless I explicitly ask in that message.
+- Windows machine, PowerShell: use ";" not "&&".

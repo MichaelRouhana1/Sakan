@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { track } from "@/features/analytics/analytics";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import { api } from "@/lib/api";
 
@@ -100,7 +101,8 @@ export function useUpdateNotificationPreferences() {
         );
       }
     },
-    onSuccess: (serverData, _patch, context) => {
+    onSuccess: (serverData, patch, context) => {
+      for (const key of patchKeys(patch)) track("notification_preference_changed", { setting_key: key, enabled: Boolean(patch[key]) });
       const keys = context?.keys ?? [];
       for (const key of keys) {
         inFlightCounts[key] = Math.max(0, (inFlightCounts[key] ?? 1) - 1);

@@ -1,4 +1,5 @@
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
+import { track } from '@/features/analytics/analytics';
 import { DesktopScaleToggle } from "@/components/ui/DesktopScaleToggle";
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -70,6 +71,7 @@ const META: Record<Screen, { title: string; subtitle: string; section: number }>
   success: { title: 'Your listing is published', subtitle: 'Your units are now available for students to find.', section: 9 },
 };
 const NO_LOCKS = new Set<string>();
+const ANALYTICS_SCREENS: Screen[] = ['place-intro','place-type','location','utilities','rules','unit-intro','layout','photos','rent','copy','card','another','review','success'];
 function validationMessage(error: string): string {
   if (error === 'contactNumbers' || error.startsWith('contactNumbers.')) return 'Add a valid contact number';
   const unit = /^Unit (\d+): (.*)$/.exec(error);
@@ -117,7 +119,7 @@ export function CreationWizard(props: { draftId?: string; placeId?: string; fres
       <LButton label="Sign in to continue" onPress={() => setAuthOpen(true)} style={s.primary} />
       <Link label="Back to Studently" onPress={() => safeBack('/' as never)} />
     </View></CreationWizardStage>
-    <StudentlyAuthModal visible={authOpen} onClose={() => setAuthOpen(false)} onSuccess={() => setAuthOpen(false)} title="Sign in to list your place" />
+    <StudentlyAuthModal trigger="create_listing" visible={authOpen} onClose={() => setAuthOpen(false)} onSuccess={() => setAuthOpen(false)} title="Sign in to list your place" />
   </View>;
   return <Wizard key={auth.session.userId} userId={auth.session.userId} {...props} />;
 }
@@ -157,6 +159,15 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   const split = layoutWidth >= (Platform.OS === 'web' ? 1024 : 768);
   const insets = useSafeAreaInsets();
   const screen = state?.position.screen ?? 'place-intro';
+  const wizardStarted = useRef(false);
+  useEffect(() => {
+    if (!state || !record) return;
+    if (!wizardStarted.current) {
+      wizardStarted.current = true;
+      track('landlord_wizard_started', { entry_mode: props.placeId ? 'existing_place' : props.draftId ? 'resume_draft' : 'new', initial_screen: screen });
+    }
+    track('landlord_wizard_step_viewed', { screen, step_index: ANALYTICS_SCREENS.indexOf(screen), place_kind: state.place.kind, units_count: state.units.length });
+  }, [screen, state?.position.unitId, Boolean(state && record)]);
   const isPlaceIntro = screen === 'place-intro';
   const isUnitIntro = screen === 'unit-intro';
   const isIntro = isPlaceIntro || isUnitIntro;
@@ -240,7 +251,15 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
   const patch: ListingFormApi['patch'] = values => send(isPlace ? { type: 'place', patch: values } : screen === 'review' ? { type: 'contact', patch: values } : { type: 'unit', id: activeId, patch: values });
   const setPhotos: ListingFormApi['setPhotos'] = update => send({ type: 'gallery', id: activeId, update });
   const saveExit = async () => { try { await persist(); exit(); } catch { /* Keep the form open with its save error and Retry. */ } };
-  const next = () => { setShowValidation(true); if (!errors.length) send({ type: 'next' }); return !errors.length; };
+  const next = () => {
+    setShowValidation(true);
+    if (errors.length) track('landlord_wizard_step_blocked', { screen, error_fields: [screen] });
+    else {
+      track('landlord_wizard_step_completed', { screen, step_index: ANALYTICS_SCREENS.indexOf(screen), place_kind: state.place.kind, units_count: state.units.length, ...(screen === 'photos' ? { photos_count: state.units.find(u => u.id === activeId)?.data.photos?.length ?? 0 } : {}) });
+      send({ type: 'next' });
+    }
+    return !errors.length;
+  };
   const form: ListingFormApi = { draft, committedStep: -1, patch, setPhotos, setStep: () => {}, goNext: next, goBack: () => { if (isPlaceIntro) void saveExit(); else send({ type: 'back' }); },
     saveAndExit: saveExit, reset: async () => {}, showValidation, fieldErrors: errors, fieldInvalid: f => showValidation && errors.includes(f), setShowValidation,
     formChrome: 'wizard', lockedFields: NO_LOCKS, isLocked: () => false };
@@ -253,7 +272,14 @@ function Wizard(props: { userId: string; draftId?: string; placeId?: string; fre
       credits={screen === 'success' ? record.result?.credits[i] : screen === 'review' && quoteReady ? quote.data!.units[i].credits : undefined}
       onEdit={editable && !locked ? () => send({ type: 'editUnit', id: u.id }) : undefined} onRemove={editable && !locked ? () => setRemoveId(u.id) : undefined} />)}
   </View>;
-  const goPublish = () => { setShowValidation(true); if (!errors.length && (quote.data || state.pendingAttempt)) void flow.publish(quote.data ?? { units: [], total: 0, balance: 0 }); };
+  const goPublish = () => {
+    setShowValidation(true);
+    if (errors.length) { track('landlord_wizard_step_blocked', { screen, error_fields: ['review'] }); flow.reportPublishFailure('validation'); return; }
+    if (state.place.kind && (quote.data || state.pendingAttempt)) {
+      track('landlord_wizard_publish_submitted', { place_kind: state.place.kind, units_count: state.units.length, expected_credits_total: quote.data?.total ?? 0, has_sufficient_credits: Boolean(afford) });
+      void flow.publish(quote.data ?? { units: [], total: 0, balance: 0 });
+    }
+  };
   const wizardProgress = mobileWizardProgress(screen);
   const footerLabel = screen === 'success' ? 'Your listings' : screen === 'review' ? flow.publishing ? 'Publishing…' : state.pendingAttempt ? 'Retry publishing' : state.units.length > 1 ? 'Publish all' : 'Publish' : screen === 'another' ? 'Done — review units' : screen === 'card' ? state.returnTo ? 'Save unit' : 'Finish unit' : 'Next';
   const footerAction = () => {

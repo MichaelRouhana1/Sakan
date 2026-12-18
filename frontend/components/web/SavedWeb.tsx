@@ -65,6 +65,7 @@ export function SavedWeb() {
           onAction={() => setAuthOpen(true)}
         />
         <StudentlyAuthModal
+          trigger="save_listing"
           visible={authOpen}
           onClose={() => setAuthOpen(false)}
           onSuccess={() => setAuthOpen(false)}

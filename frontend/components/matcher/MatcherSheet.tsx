@@ -1,4 +1,5 @@
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
+import { track } from "@/features/analytics/analytics";
 import {
   createElement,
   useCallback,
@@ -1220,6 +1221,18 @@ function MatcherSession({
   const thinking = editingStep == null && revealed < step;
   const activeIndex = editingStep ?? Math.min(step, QUESTIONS.length - 1);
   const question = QUESTIONS[activeIndex];
+  useEffect(() => {
+    if (!visible) return;
+    track("onboarding_started", { flow: "matcher", entry_source: resumeFinished ? "resume" : "search_guide", starting_step_index: Math.min(step, QUESTIONS.length - 1) });
+  }, [visible]);
+  useEffect(() => {
+    if (visible && (!done || editingStep != null) && !thinking) track("onboarding_step_viewed", { flow: "matcher", step_index: activeIndex, step_id: question.key });
+  }, [visible, activeIndex, done, editingStep, thinking, question.key]);
+  const trackStep = (skipped: boolean) => {
+    const value = composer[question.key]?.value;
+    const bucket = skipped || value == null ? null : Array.isArray(value) ? `count_${value.length}` : question.key === "budget" ? "budget_selected" : question.key === "location" ? (value as { kind: string }).kind : "selected";
+    track("onboarding_step_completed", { flow: "matcher", step_index: activeIndex, step_id: question.key, skipped, selection_bucket: bucket });
+  };
   const locationKeyboardOpen = !wideFooter && !thinking &&
     (!done || editingStep != null) && question.key === "location" &&
     (Platform.OS === "web" ? locationSearchFocused : keyboardVisible);
@@ -1303,6 +1316,7 @@ function MatcherSession({
   const close = () => {
     if (closing.current) return;
     closing.current = true;
+    if (!done) track("onboarding_abandoned", { flow: "matcher", last_step_index: activeIndex, last_step_id: question.key, reason: "close_button" });
     if (!abandonedRestart.current)
       void saveMatcherPreferences(latestToSave.current, "draft", draftContext);
     onClose();
@@ -1419,11 +1433,13 @@ function MatcherSession({
   };
 
   const continueConversation = () => {
+    trackStep(false);
     commitDraft(composer);
     setStep((current) => Math.min(current + 1, QUESTIONS.length));
   };
 
   const skipQuestion = () => {
+    trackStep(true);
     const next = { ...composer };
     delete next[question.key];
     updateComposer(next);
@@ -1468,6 +1484,7 @@ function MatcherSession({
   };
 
   const apply = (preferences: MatcherPreferences) => {
+    track("onboarding_completed", { flow: "matcher", steps_completed: Object.keys(preferences).length - 1, has_location: Boolean(preferences.location), location_kind: preferences.location?.value.kind ?? "none", max_budget_usd: preferences.budget?.value.max ?? null, listing_type: preferences.type?.value[0] ?? null });
     void saveMatcherPreferences(preferences, "applied");
     onApply(preferences);
   };

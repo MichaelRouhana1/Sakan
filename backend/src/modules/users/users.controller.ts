@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ValidationError } from "../../lib/errors.js";
 import { isStaffAdmin } from "../../middleware/auth.js";
 import { usersService } from "./users.service.js";
+import { usersRepository } from "./users.repository.js";
 import type {
   SetCampusInput,
   SetGenderInput,
@@ -14,6 +15,23 @@ import type {
 } from "./users.schemas.js";
 
 export class UsersController {
+  async sync(req: Request, res: Response, next: NextFunction) {
+    try {
+      const [user, isAdmin] = await Promise.all([
+        usersService.getById(req.user!.id), isStaffAdmin(req.user!.clerkId),
+      ]);
+      const created = await usersRepository.claimAnalyticsSignup(req.user!.id);
+      res.json({ data: { ...user, isAdmin }, created });
+    } catch (err) { next(err); }
+  }
+
+  async analyticsPreference(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = await usersRepository.setAnalyticsOptOut(req.user!.id, req.body.analyticsOptOut);
+      if (!data) throw new ValidationError("User not found");
+      res.json({ data });
+    } catch (err) { next(err); }
+  }
   async me(req: Request, res: Response, next: NextFunction) {
     try {
       const [user, isAdmin] = await Promise.all([

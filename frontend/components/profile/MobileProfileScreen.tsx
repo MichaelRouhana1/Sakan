@@ -1,4 +1,8 @@
 import React, { useEffect, useState } from "react";
+import { AnalyticsPreference } from "@/components/profile/AnalyticsPreference";
+import { DesktopDesignProvider } from "@/components/ui/DesktopDesign";
+import { DesktopScaleToggle } from "@/components/ui/DesktopScaleToggle";
+import { track } from "@/features/analytics/analytics";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -444,6 +448,7 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
       />
 
       <StudentlyAuthModal
+        trigger="profile"
         visible={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         onSuccess={() => setAuthModalOpen(false)}
@@ -596,6 +601,7 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
                       await api.patch<{ data: User }>("/api/users/me/campus", {
                         campusId: campus.id,
                       });
+                      track("campus_set", { campus_id: campus.id, institution_slug: campus.institutionSlug ?? null, source: "profile_settings", is_change: Boolean(user?.campusId && user.campusId !== campus.id) });
                       await refreshUser();
                       void Haptics.notificationAsync(
                         Haptics.NotificationFeedbackType.Success,
@@ -692,6 +698,8 @@ export function MobileProfileScreen({ mode = "renter" }: { mode?: ProfileMode })
             </View>
 
             <View style={styles.privacySection}>
+              <DesktopDesignProvider enabled><DesktopScaleToggle showOnMobile /></DesktopDesignProvider>
+              <AnalyticsPreference />
               <PrivacyItem
                 title="Classifieds only"
                 body="Studently connects students directly with hosts. We never collect booking fees, store payment cards for rent, or act as a landlord middleman."

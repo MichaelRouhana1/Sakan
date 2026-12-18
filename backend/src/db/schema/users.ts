@@ -22,6 +22,8 @@ export const users = pgTable("users", {
   dateOfBirth: date("date_of_birth"),
   emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   role: userRoleEnum("role").notNull(),
+  analyticsOptOut: boolean("analytics_opt_out").notNull().default(false),
+  analyticsSignupPending: boolean("analytics_signup_pending").notNull().default(false),
   postCredits: integer("post_credits").notNull().default(0),
   boostCredits: integer("boost_credits").notNull().default(0),
   /** Version 1 stores hundredths of a promotion credit in boostCredits. */

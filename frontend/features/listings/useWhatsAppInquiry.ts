@@ -15,6 +15,8 @@ import {
 } from "@/lib/whatsapp";
 import { recordListingContactTap } from "@/features/listings/recordListingContactTap";
 import type { Listing } from "@/types/listing";
+import { Platform } from "react-native";
+import { track } from "@/features/analytics/analytics";
 
 function hasInquiryText(answers: WhatsAppInquiryAnswers): boolean {
   return Boolean(
@@ -66,6 +68,7 @@ export function useWhatsAppInquiry(listing?: Listing) {
   useEffect(() => () => { generation.current += 1; }, []);
 
   const open = () => {
+    if (listing) track("whatsapp_contact_tapped", { listing_id: listing.id, surface: Platform.OS === "web" ? "web_sidebar" : "bottom_bar", can_contact: canContact, availability: listing.availability ?? "unknown" });
     if (!listing || !canContact || visible) return;
     generation.current += 1;
     opening.current = false;
@@ -106,6 +109,7 @@ export function useWhatsAppInquiry(listing?: Listing) {
     });
     try {
       await handoffWhatsApp(url, listing.id, openWhatsAppUrl, recordListingContactTap);
+      track("whatsapp_contact_handoff", { listing_id: listing.id, filled_optional_fields: skip ? 0 : Object.values(answers).filter(v => typeof v === "string" && v.trim()).length, skipped_questions: skip, has_move_in_date: !skip && Boolean(answers.moveInDate?.trim()) });
       await localDraft.clearSavedDraft();
       if (current === generation.current) close();
     } catch {

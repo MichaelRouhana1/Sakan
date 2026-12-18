@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const analyticsPreferenceSchema = z.object({ analyticsOptOut: z.boolean() }).strict();
+
 export const updateRoleSchema = z
   .object({
     role: z.enum(["renter", "poster"]),

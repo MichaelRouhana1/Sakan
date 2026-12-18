@@ -47,6 +47,7 @@
     "db:locations:import": "node ops/locations/import-gazetteer.mjs",
     "dev:feature": "node scripts/dev-feature-listing.mjs",
     "test:security": "node --import tsx --test tests/security-unit.test.ts",
+    "test:analytics-signup": "npm run build && node --test tests/analytics-signup.integration.mjs",
     "test:notifications": "npm run build && node tests/student-notifications.integration.mjs",
     "test:area-alerts": "npm run build && node tests/student-area-alerts.integration.mjs",
     "security:check": "node scripts/security-check.mjs"

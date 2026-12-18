@@ -1,5 +1,7 @@
 import { recordFeaturedImpression, rememberPlacement } from "@/features/promotions/activity";
 import { useBrowseController } from "@/features/matcher/useBrowseController";
+import { useBrowseAnalytics, trackFilterUse } from "@/features/analytics/useBrowseAnalytics";
+import { markListingSource } from "@/features/analytics/useListingAnalytics";
 import { MatcherSheet } from "@/components/matcher/MatcherSheet";
 import { MatchSummaryBar } from "@/components/matcher/MatchResults";
 import React, { startTransition, useState, useEffect, useMemo, useCallback, useRef } from "react";
@@ -207,9 +209,11 @@ export default function RenterSearchScreen() {
   const [mapListingStack, setMapListingStack] = useState<string[]>([]);
   const mapListingId = mapListingStack[mapListingStack.length - 1] ?? null;
   const openMapListing = useCallback((id: string) => {
+    markListingSource(id, "map");
     setMapListingStack([id]);
   }, []);
   const pushMapListing = useCallback((next: Listing) => {
+    markListingSource(next.id, "map");
     setMapListingStack((prev) =>
       prev[prev.length - 1] === next.id ? prev : [...prev, next.id],
     );
@@ -378,6 +382,7 @@ export default function RenterSearchScreen() {
   );
 
   const listingsQuery = useSearchListings(listFilters, viewMode === "map");
+  useBrowseAnalytics({ filters: deferredFilters, current: browseFilters, mode: viewMode, sort: deferredSort, source: browse.analyticsSource, revision: browse.applyRevision, count: listingsQuery.data?.pagination.totalMatching, fetching: listingsQuery.isFetching, visible: isFocused, filtersOpen, surface: "sheet" });
   const browseMapListings = useMemo(
     () => listingsQuery.mapListings.map((listing) => ({ ...listing, promotion: undefined })),
     [listingsQuery.mapListings],
@@ -776,6 +781,7 @@ export default function RenterSearchScreen() {
             onSortChange={(value) => setSort(value as BrowseSortKey)}
             onClose={() => setFiltersOpen(false)}
             onApply={(next) => {
+              trackFilterUse(browseFilters, next, viewMode);
               setFiltersOpen(false);
               startTransition(() => {
                 setMapFocusListing(null);
@@ -964,6 +970,7 @@ export default function RenterSearchScreen() {
         universitiesLoading={universities.isLoading}
         onClose={() => setFiltersOpen(false)}
         onApply={(next) => {
+          trackFilterUse(browseFilters, next, viewMode);
           setFiltersOpen(false);
           startTransition(() => {
             setBrowseFilters(next);

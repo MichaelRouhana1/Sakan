@@ -18,6 +18,8 @@ export type UserCampus = {
 
 export type User = {
   id: string;
+  clerkId?: string | null;
+  analyticsOptOut?: boolean;
   phone: string | null;
   email?: string | null;
   firstName?: string | null;

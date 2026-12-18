@@ -1,5 +1,5 @@
-import { ConversionPage } from "@/components/admin-neu/conversion/ConversionPage";
+import { PostHogLinkCard } from "@/components/admin-neu/PostHogLinkCard";
 
 export default function AdminConversionWeb() {
-  return <ConversionPage />;
+  return <PostHogLinkCard conversion />;
 }

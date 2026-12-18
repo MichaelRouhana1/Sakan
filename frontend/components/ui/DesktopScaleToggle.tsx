@@ -6,13 +6,14 @@ import { useDesktopDesign } from "@/components/ui/DesktopDesign";
 type Props = {
   /** Homepage hero nav sits on a photo until it scrolls solid. */
   tone?: "ink" | "hero";
+  showOnMobile?: boolean;
 };
 
 /** Dev-only 1.0 / 1.1 control. Hidden in production and below the desktop breakpoint. */
-export function DesktopScaleToggle({ tone = "ink" }: Props) {
-  const { isDesktop, scale, setScale, styles: resolveStyles } = useDesktopDesign();
+export function DesktopScaleToggle({ tone = "ink", showOnMobile = false }: Props) {
+  const { isDesktop, selectedScale: scale, setScale, styles: resolveStyles } = useDesktopDesign();
   const styles = resolveStyles(baseStyles);
-  if (!__DEV__ || !isDesktop) return null;
+  if (!__DEV__ || (!isDesktop && !showOnMobile)) return null;
   const hero = tone === "hero";
   return (
     <View
@@ -44,6 +45,7 @@ export function DesktopScaleToggle({ tone = "ink" }: Props) {
 
 const baseStyles = StyleSheet.create({
   bar: {
+    alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
     gap: 4,

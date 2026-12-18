@@ -54,7 +54,7 @@ export class UsersRepository {
   }) {
     let user = await this.findByClerkId(input.clerkId);
     if (user) {
-      return user;
+      return { user, created: false };
     }
 
     if (input.email) {
@@ -65,7 +65,7 @@ export class UsersRepository {
           .set({ clerkId: input.clerkId, updatedAt: new Date() })
           .where(eq(users.id, user.id))
           .returning();
-        return updated ?? user;
+        return { user: updated ?? user, created: false };
       }
     }
 
@@ -77,12 +77,34 @@ export class UsersRepository {
         firstName: input.firstName || null,
         lastName: input.lastName || null,
         role: "renter",
+        analyticsSignupPending: true,
         postCredits: 0,
         emailVerifiedAt: input.email ? new Date() : null,
       })
+      .onConflictDoNothing({ target: users.clerkId })
       .returning();
 
-    return row;
+    if (row) return { user: row, created: true };
+    const existing = await this.findByClerkId(input.clerkId);
+    if (!existing) throw new Error("Could not provision user");
+    return { user: existing, created: false };
+  }
+
+  async setAnalyticsOptOut(id: string, analyticsOptOut: boolean) {
+    const [row] = await db.update(users)
+      .set({ analyticsOptOut, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning({ analyticsOptOut: users.analyticsOptOut });
+    return row ?? null;
+  }
+
+  /** Claim the insertion once, even when another authenticated request created it. */
+  async claimAnalyticsSignup(id: string): Promise<boolean> {
+    const [row] = await db.update(users)
+      .set({ analyticsSignupPending: false })
+      .where(and(eq(users.id, id), eq(users.analyticsSignupPending, true)))
+      .returning({ id: users.id });
+    return Boolean(row);
   }
 
   async updateRole(id: string, role: "renter" | "poster") {

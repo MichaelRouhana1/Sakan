@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
+import { track } from "@/features/analytics/analytics";
 import { useAuthSession } from "@/features/auth/AuthSessionProvider";
 import {
   canShowSoftAskForUser,
   dismissSoftAskForUser,
   markSoftAskShown,
+  readSoftAskRecord,
   requestNotificationPermissionAndRegister,
 } from "@/features/notifications/notificationPermissions";
 import { LandlordPostPublishPushCardView } from "./NotificationViews";
@@ -23,6 +25,9 @@ export function LandlordPostPublishPushCard() {
     void (async () => {
       const eligible = await canShowSoftAskForUser(user.id);
       if (!alive || !eligible) return;
+      const record = await readSoftAskRecord(user.id);
+      if (!alive) return;
+      track("notification_soft_ask_shown", { trigger: "post_publish_landlord", dismiss_count_prior: record.dismissals });
       markSoftAskShown();
       setPhase("ask");
     })();
@@ -38,6 +43,7 @@ export function LandlordPostPublishPushCard() {
     setBusy(true);
     try {
       const result = await requestNotificationPermissionAndRegister();
+      track("notification_soft_ask_accepted", { trigger: "post_publish_landlord", os_permission_result: result.state === "granted" ? "granted" : result.state === "blocked" ? "denied" : "undetermined" });
       if (result.state === "granted") {
         setPhase("enabled");
       } else {
@@ -51,7 +57,8 @@ export function LandlordPostPublishPushCard() {
   const handleNotNow = async () => {
     if (busy) return;
     setPhase("hidden");
-    await dismissSoftAskForUser(user.id);
+    const record = await dismissSoftAskForUser(user.id);
+    track("notification_soft_ask_declined", { trigger: "post_publish_landlord", dismiss_count_after: record.dismissals });
   };
 
   return (

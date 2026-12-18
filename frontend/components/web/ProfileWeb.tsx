@@ -1,4 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
+import { AnalyticsPreference } from "@/components/profile/AnalyticsPreference";
+import { DesktopScaleToggle } from "@/components/ui/DesktopScaleToggle";
+import { DesktopDesignProvider } from "@/components/ui/DesktopDesign";
+import { track } from "@/features/analytics/analytics";
 import { Image } from "expo-image";
 import { useUser } from "@clerk/expo";
 import { router } from "expo-router";
@@ -461,12 +465,14 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
             color={Studently.color.primary}
           />
           <LText variant="subtitle" style={styles.colTitle}>
-            Privacy
+            {mobile ? "Privacy & data" : "Privacy"}
           </LText>
+          {mobile ? <DesktopDesignProvider enabled><DesktopScaleToggle showOnMobile /></DesktopDesignProvider> : <DesktopScaleToggle />}
           <LText variant="caption" tone="muted" style={styles.colBody}>
             Classifieds only — no booking fees, no card on file, no landlord
             middleman.
           </LText>
+          <AnalyticsPreference />
         </View>
 
         {!stacked ? <View style={styles.vRule} /> : null}
@@ -541,6 +547,7 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
       ) : null}
 
       <StudentlyAuthModal
+        trigger="profile"
         visible={authOpen}
         onClose={() => setAuthOpen(false)}
         onSuccess={() => setAuthOpen(false)}
@@ -608,6 +615,7 @@ export function ProfileWeb({ mode = "renter" }: { mode?: ProfileMode }) {
                       await api.patch<{ data: User }>("/api/users/me/campus", {
                         campusId: campusRow.id,
                       });
+                      track("campus_set", { campus_id: campusRow.id, institution_slug: campusRow.institutionSlug ?? null, source: "profile_settings", is_change: Boolean(user?.campusId && user.campusId !== campusRow.id) });
                       await refreshUser();
                       setCampusOpen(false);
                     } catch (err) {
@@ -927,6 +935,9 @@ const baseStyles = StyleSheet.create({
     borderBottomColor: Studently.color.border,
   },
   colCompact: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto",
     paddingHorizontal: 16,
   },
   colHover: {

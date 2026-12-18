@@ -11,6 +11,7 @@ export type AuthUser = {
   id: string;
   role: "renter" | "poster";
   clerkId: string;
+  created: boolean;
 };
 
 export type AdminActor = {
@@ -94,6 +95,19 @@ function clerkUserIdFromVerifyResult(result: unknown): string | null {
   return verified.data?.sub ?? verified.sub ?? null;
 }
 
+type ClerkProfile = { email: string | null; firstName: string | null; lastName: string | null };
+
+export async function resolveProvisionedUser(
+  clerkId: string,
+  loadProfile: (id: string) => Promise<ClerkProfile>,
+): Promise<AuthUser> {
+  const existing = await usersRepository.findByClerkId(clerkId);
+  if (existing) return { id: existing.id, role: existing.role, clerkId, created: false };
+  const profile = await loadProfile(clerkId);
+  const { user, created } = await usersRepository.provisionFromClerk({ clerkId, ...profile });
+  return { id: user.id, role: user.role, clerkId, created };
+}
+
 async function resolveAuthUser(req: Request): Promise<AuthUser | null> {
   const token = bearerToken(req);
   if (!token) return null;
@@ -124,9 +138,8 @@ async function resolveAuthUser(req: Request): Promise<AuthUser | null> {
     return null;
   }
 
-  let user = await usersRepository.findByClerkId(clerkUserId);
-  if (!user) {
-    const clerkUser = await getClerkClient().users.getUser(clerkUserId);
+  return resolveProvisionedUser(clerkUserId, async (id) => {
+    const clerkUser = await getClerkClient().users.getUser(id);
     const primaryEmail = clerkUser.emailAddresses.find(
       (entry) => entry.id === clerkUser.primaryEmailAddressId,
     );
@@ -134,15 +147,12 @@ async function resolveAuthUser(req: Request): Promise<AuthUser | null> {
       primaryEmail && primaryEmail.verification?.status === "verified"
         ? primaryEmail.emailAddress
         : null;
-    user = await usersRepository.provisionFromClerk({
-      clerkId: clerkUserId,
+    return {
       email: verifiedEmail,
       firstName: clerkUser.firstName,
       lastName: clerkUser.lastName,
-    });
-  }
-
-  return { id: user.id, role: user.role, clerkId: clerkUserId };
+    };
+  });
 }
 
 /**

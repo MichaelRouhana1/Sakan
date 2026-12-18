@@ -1,5 +1,6 @@
 import { useDesktopDesign, useLayoutWidth } from "@/components/ui/DesktopDesign";
 import { useBrowseController } from "@/features/matcher/useBrowseController";
+import { useBrowseAnalytics, trackFilterUse } from "@/features/analytics/useBrowseAnalytics";
 import { MatcherSheet } from "@/components/matcher/MatcherSheet";
 import { FindMyPlaceFab } from "@/components/web/FindMyPlaceFab";
 import { subscribeOpenMatcher } from "@/features/navigation/matcherBridge";
@@ -180,6 +181,7 @@ export function FindBrowse() {
 
   const search = useSearchListings(listFilters, mapOpen || isDesktop);
   const { data, isLoading, isError, refetch, isFetching } = search;
+  useBrowseAnalytics({ filters: deferredFilters, current: filters, mode: mapOpen ? "map" : "list", sort: deferredSort, source: browse.analyticsSource, revision: browse.applyRevision, count: data?.pagination.totalMatching, fetching: isFetching, visible: true, filtersOpen, surface: "dialog" });
   const locationError = isSearchLocationError(search.error);
   const connection = useConnectionLoadState({
     isLoading,
@@ -390,6 +392,7 @@ export function FindBrowse() {
 
   const applyBrowseFilters = useCallback(
     (next: typeof filters) => {
+      trackFilterUse(filters, next, mapOpen ? "map" : "list");
       setMapFocusListing(null);
       setFilters(next);
       const uniSlug = next.universitySlugs[0];

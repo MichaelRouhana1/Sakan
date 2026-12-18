@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -11,12 +11,15 @@ import {
   Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useClerk, useOAuth } from "@clerk/expo";
+import { useAuth, useClerk, useOAuth } from "@clerk/expo";
+import { track } from "@/features/analytics/analytics";
+import type { AnalyticsEvents } from "@/features/analytics/events";
 import * as WebBrowser from "expo-web-browser";
 
-import { api } from "@/lib/api";
 import { StudentlyLogo } from "@/components/common/StudentlyLogo";
 import { PasswordStrengthMeter } from "@/components/auth/PasswordStrengthMeter";
+import { DesktopDesignProvider } from "@/components/ui/DesktopDesign";
+import { DesktopScaleToggle } from "@/components/ui/DesktopScaleToggle";
 import { CompactConnectionToast } from "@/components/network/ConnectionToast";
 import { AuthModalSkeleton, ContentFadeReveal } from "@/components/network/SkeletonPulse";
 import { Studently } from "@/constants/theme";
@@ -57,11 +60,13 @@ type Props = {
   onClose: () => void;
   onSuccess?: (userId: string) => void;
   title?: string;
+  trigger?: AnalyticsEvents["auth_screen_viewed"]["trigger"];
 };
 
 type AuthMode = "signIn" | "signUp";
 type SignUpStep = "email" | "verify";
 type SignInStep = "credentials" | "verify";
+type ResetStep = "email" | "code" | "password";
 type SignInCodeFactor = "first" | "second";
 
 type ClerkEmailFactor = { strategy?: string; emailAddressId?: string };
@@ -178,11 +183,28 @@ function verificationAttemptError(err: unknown): { message: string; lock: boolea
   };
 }
 
-function isClerkMinLengthError(err: unknown): boolean {
-  return (
-    clerkErrorCode(err) === "form_password_length_too_short" ||
-    /15 characters or more/i.test(clerkErrorMessage(err, ""))
+function isBreachedPassword(err: unknown): boolean {
+  return clerkErrors(err).some(({ code }) =>
+    code === "form_password_pwned" || code === "form_password_compromised"
   );
+}
+
+function isExistingIdentifier(err: unknown): boolean {
+  return clerkErrors(err).some(({ code }) =>
+    code === "form_identifier_exists" || code === "form_identifier_exists_with_another_account" ||
+    code === "form_already_exists"
+  );
+}
+
+function passwordFieldError(err: unknown): string | null {
+  if (isBreachedPassword(err)) return "This password appeared in a data breach. Choose a different password.";
+  const code = clerkErrorCode(err);
+  const meta = (err as { errors?: { meta?: { paramName?: string; param_name?: string } }[] })?.errors?.[0]?.meta;
+  if (code.startsWith("form_password_") ||
+      code.startsWith("form_param_") && (meta?.paramName ?? meta?.param_name) === "password") {
+    return clerkErrorMessage(err, "Choose a stronger password.");
+  }
+  return null;
 }
 
 function ClerkOAuthSection({
@@ -192,6 +214,7 @@ function ClerkOAuthSection({
   setError,
   onOfflineError,
   onOAuthComplete,
+  signUp,
 }: {
   loading: boolean;
   lastUsedProvider: AuthProvider | null;
@@ -199,6 +222,7 @@ function ClerkOAuthSection({
   setError: (value: string | null) => void;
   onOfflineError: () => void;
   onOAuthComplete: (provider: AuthProvider) => Promise<void>;
+  signUp: boolean;
 }) {
   const clerk = useClerk();
   const { logout } = useAuthSession();
@@ -223,6 +247,7 @@ function ClerkOAuthSection({
   };
 
   const handleOAuth = async (provider: "google" | "facebook" | "apple") => {
+    if (signUp) track("auth_signup_started", { method: provider });
     setLoading(true);
     setError(null);
 
@@ -260,7 +285,6 @@ function ClerkOAuthSection({
         `${provider} authentication did not finish. Try again.`,
       );
     } catch (err: unknown) {
-      console.error("OAuth error:", err);
       const errKind = classifyRequestError(err, isOnline);
       if (errKind === "offline") {
         onOfflineError();
@@ -358,6 +382,7 @@ export function StudentlyAuthModal({
   onClose,
   onSuccess,
   title = "Sign in to Studently",
+  trigger = "direct",
 }: Props) {
   const clerkEnabled = useClerkEnabled();
   const { isOffline, refreshConnectivity } = useNetwork();
@@ -390,6 +415,9 @@ export function StudentlyAuthModal({
             testID="auth-modal-card"
             style={[styles.modalCard, isOffline && styles.modalCardOffline]}
           >
+            <View style={styles.modalScaleToggle}>
+              <DesktopDesignProvider enabled={false}><DesktopScaleToggle showOnMobile /></DesktopDesignProvider>
+            </View>
             <Pressable
               onPress={onClose}
               hitSlop={10}
@@ -432,6 +460,7 @@ export function StudentlyAuthModal({
       onClose={onClose}
       onSuccess={onSuccess}
       title={title}
+      trigger={trigger}
     />
   );
 }
@@ -441,8 +470,10 @@ function StudentlyAuthModalClerk({
   onClose,
   onSuccess,
   title = "Sign in to Studently",
+  trigger = "direct",
 }: Props) {
   const clerk = useClerk();
+  const { isLoaded: clerkReady } = useAuth();
   const { syncWithBackend } = useAuthSession();
   const { isOnline, isOffline, refreshConnectivity, subscribeReconnect } =
     useNetwork();
@@ -459,7 +490,9 @@ function StudentlyAuthModalClerk({
   const [codeNotice, setCodeNotice] = useState<string | null>(null);
   const [rejectedCode, setRejectedCode] = useState<string | null>(null);
   const [codeLocked, setCodeLocked] = useState(false);
-  const [passwordDeferred, setPasswordDeferred] = useState(false);
+  const [resetStep, setResetStep] = useState<ResetStep | null>(null);
+  const [authNotice, setAuthNotice] = useState<"breached" | "existing" | null>(null);
+  const resetPending = useRef(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [modalErrorKind, setModalErrorKind] = useState<
@@ -470,6 +503,15 @@ function StudentlyAuthModalClerk({
   const [lastUsedProvider, setLastUsedProvider] = useState<AuthProvider | null>(
     null,
   );
+  const completed = useRef(false);
+  useEffect(() => {
+    if (!visible) return;
+    completed.current = false;
+    track("auth_screen_viewed", { mode: authMode === "signIn" ? "sign_in" : "sign_up", trigger });
+  }, [visible, authMode, trigger]);
+  useEffect(() => {
+    if (visible && authMode === "signUp" && signUpStep === "verify") track("auth_signup_otp_viewed", { method: "email_otp" });
+  }, [visible, authMode, signUpStep]);
 
   // Auto-recover when the connection returns while the modal is open.
   useEffect(() => {
@@ -495,6 +537,7 @@ function StudentlyAuthModalClerk({
   }, [visible]);
 
   const handleClose = () => {
+    if (!completed.current) track("auth_abandoned", { mode: authMode === "signIn" ? "sign_in" : "sign_up", last_step: resetStep === "code" || resetStep === "password" ? "verify" : authMode === "signUp" ? signUpStep : signInStep, had_error: Boolean(error || Object.keys(fieldErrors).length) });
     setError(null);
     setModalErrorKind(null);
     setRetryingOffline(false);
@@ -505,7 +548,9 @@ function StudentlyAuthModalClerk({
     setVerificationCode("");
     setRejectedCode(null);
     setCodeLocked(false);
-    setPasswordDeferred(false);
+    setResetStep(null);
+    setAuthNotice(null);
+    resetPending.current = false;
     setShowPassword(false);
     setAuthMode("signIn");
     setSignUpStep("email");
@@ -566,9 +611,17 @@ function StudentlyAuthModalClerk({
   const completeSignInAttempt = async (
     result: NonNullable<NonNullable<typeof clerk.client>["signIn"]>,
   ) => {
+    if (result.status === "needs_new_password") {
+      setPassword("");
+      setAuthNotice("breached");
+      return;
+    }
     if (result.status === "complete" && result.createdSessionId) {
+      const completedReset = resetPending.current;
+      await setPendingAuthProvider("email");
       await activateClerkSession(clerk, result.createdSessionId);
       await finishAuth("email");
+      if (completedReset) track("auth_password_reset_completed", {});
       return;
     }
     const opened = await openSignInCodeStep(result);
@@ -592,6 +645,7 @@ function StudentlyAuthModalClerk({
       throw new Error("Could not load your Studently account.");
     }
     onSuccess?.(me.id);
+    completed.current = true;
     handleClose();
   };
 
@@ -631,15 +685,8 @@ function StudentlyAuthModalClerk({
 
   const createSignUpAttempt = async () => {
     const emailAddress = email.trim().toLowerCase();
-    const signUp = clerk.client!.signUp;
-    try {
-      await signUp.create({ emailAddress, password });
-      return false;
-    } catch (err) {
-      if (!isClerkMinLengthError(err)) throw err;
-    }
-    await signUp.create({ emailAddress });
-    return true;
+    // Clerk validates the password here, before we send an email code.
+    await clerk.client!.signUp.create({ emailAddress, password });
   };
 
   const validateEmailPassword = () => {
@@ -665,6 +712,7 @@ function StudentlyAuthModalClerk({
 
     setLoading(true);
     setError(null);
+    setAuthNotice(null);
     try {
       const result = await clerk.client.signIn.create({
         identifier: email.trim().toLowerCase(),
@@ -673,6 +721,11 @@ function StudentlyAuthModalClerk({
       await completeSignInAttempt(result);
     } catch (err) {
       if (handleTransportFailure(err)) return;
+      if (isBreachedPassword(err)) {
+        setPassword("");
+        setAuthNotice("breached");
+        return;
+      }
       if (isAlreadySignedInError(err)) {
         try {
           await finishExistingSession("email");
@@ -690,6 +743,124 @@ function StudentlyAuthModalClerk({
       } else {
         setError(clerkErrorMessage(err, "Could not sign in."));
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openPasswordReset = () => {
+    setAuthMode("signIn");
+    setSignInStep("credentials");
+    setResetStep("email");
+    setAuthNotice(null);
+    setPassword("");
+    setPasswordConfirm("");
+    setVerificationCode("");
+    setShowPassword(false);
+    setCodeLocked(false);
+    setRejectedCode(null);
+    setCodeNotice(null);
+    setFieldErrors({});
+    setError(null);
+    resetPending.current = false;
+  };
+
+  const backToSignIn = () => {
+    setResetStep(null);
+    setAuthNotice(null);
+    setAuthMode("signIn");
+    setSignInStep("credentials");
+    setPassword("");
+    setPasswordConfirm("");
+    setVerificationCode("");
+    setFieldErrors({});
+    setError(null);
+    setCodeNotice(null);
+    setCodeLocked(false);
+    setRejectedCode(null);
+    resetPending.current = false;
+  };
+
+  const sendResetCode = async () => {
+    if (loading || !clerk.loaded || !clerk.client?.signIn) return;
+    const identifier = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(identifier)) {
+      setFieldErrors({ email: "Enter a valid email address." });
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    setFieldErrors({});
+    try {
+      await clerk.client.signIn.create({ strategy: "reset_password_email_code", identifier });
+      if (!resetPending.current) track("auth_password_reset_started", {});
+      resetPending.current = true;
+      setResetStep("code");
+      setVerificationCode("");
+      setRejectedCode(null);
+      setCodeLocked(false);
+      setCodeNotice(null);
+    } catch (err) {
+      if (!handleTransportFailure(err)) setError(clerkErrorMessage(err, "Could not send the reset code."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const advanceResetCode = () => {
+    const code = verificationCode.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setFieldErrors({ code: "Enter the 6-digit verification code." });
+      return;
+    }
+    if (codeLocked || rejectedCode === code) {
+      setFieldErrors({ code: codeLocked ? CODE_LOCKED : CODE_WRONG });
+      return;
+    }
+    setFieldErrors({});
+    setError(null);
+    setCodeNotice(null);
+    setResetStep("password");
+  };
+
+  const submitResetPassword = async () => {
+    if (loading || !clerk.loaded || !clerk.client?.signIn) return;
+    const errors: Record<string, string> = {};
+    if (!passwordMeetsPolicy(password)) errors.password = "Use 8+ characters with upper, lower, number, and a special character.";
+    if (!passwordConfirm || passwordConfirm !== password) errors.passwordConfirm = "Passwords must match.";
+    if (Object.keys(errors).length) { setFieldErrors(errors); return; }
+    setLoading(true);
+    setError(null);
+    setFieldErrors({});
+    let result: NonNullable<NonNullable<typeof clerk.client>["signIn"]>;
+    try {
+      // Clerk verifies the code and sets the password in one first-factor attempt.
+      result = await clerk.client.signIn.attemptFirstFactor({
+        strategy: "reset_password_email_code", code: verificationCode.trim(), password,
+      });
+    } catch (err) {
+      if (handleTransportFailure(err)) return;
+      const passwordError = passwordFieldError(err);
+      if (passwordError) { setFieldErrors({ password: passwordError }); return; }
+      const attempt = verificationAttemptError(err);
+      setResetStep("code");
+      setPassword("");
+      setPasswordConfirm("");
+      setRejectedCode(verificationCode.trim());
+      setCodeLocked(attempt.lock);
+      setFieldErrors({ code: attempt.message });
+      return;
+    } finally {
+      setLoading(false);
+    }
+    setPassword("");
+    setPasswordConfirm("");
+    setResetStep(null);
+    setLoading(true);
+    try {
+      await completeSignInAttempt(result);
+    } catch (err) {
+      if (!handleTransportFailure(err)) setError(clerkErrorMessage(err, "Could not finish signing in."));
     } finally {
       setLoading(false);
     }
@@ -796,15 +967,16 @@ function StudentlyAuthModalClerk({
   const handleEmailSignUp = async () => {
     if (loading || !clerk.loaded || !clerk.client?.signUp) return;
     if (!validateSignUpDetails()) return;
+    track("auth_signup_started", { method: "email_otp" });
 
     setLoading(true);
     setError(null);
     try {
-      const deferred = await createSignUpAttempt();
+      await setPendingAuthProvider("email");
+      await createSignUpAttempt();
       await clerk.client.signUp.prepareEmailAddressVerification({
         strategy: "email_code",
       });
-      setPasswordDeferred(deferred);
       setVerificationCode("");
       setRejectedCode(null);
       setCodeLocked(false);
@@ -812,6 +984,17 @@ function StudentlyAuthModalClerk({
       setSignUpStep("verify");
     } catch (err) {
       if (handleTransportFailure(err)) return;
+      if (isExistingIdentifier(err)) {
+        setPassword("");
+        setPasswordConfirm("");
+        setAuthNotice("existing");
+        return;
+      }
+      const passwordError = passwordFieldError(err);
+      if (passwordError) {
+        setFieldErrors({ password: passwordError });
+        return;
+      }
       setError(clerkErrorMessage(err, "Could not start sign-up."));
     } finally {
       setLoading(false);
@@ -868,10 +1051,8 @@ function StudentlyAuthModalClerk({
       }
       const missing =
         (result as { missingFields?: string[] }).missingFields ?? [];
-      if (passwordDeferred || missing.includes("password")) {
-        await applyDeferredPassword();
-        return;
-      }
+      if (missing.includes("password")) setError("Please start sign-up again with a valid password.");
+      else
       setError("Sign-up is not complete. Try again.");
     } catch (err) {
       if (handleTransportFailure(err)) return;
@@ -905,96 +1086,6 @@ function StudentlyAuthModalClerk({
     }
   };
 
-  const applyDeferredPassword = async () => {
-    if (!clerk.loaded || !clerk.client?.signUp) {
-      setError("Could not finish sign-up. Try again.");
-      return;
-    }
-
-    const signUp = clerk.client.signUp as {
-      update?: (args: { password: string }) => Promise<{
-        status?: string;
-        createdSessionId?: string | null;
-      }>;
-    };
-
-    try {
-      if (signUp.update) {
-        try {
-          const result = await signUp.update({ password });
-          const sessionId = result.createdSessionId;
-          if ((result.status === "complete" || sessionId) && sessionId) {
-            await activateClerkSession(clerk, sessionId);
-            await finishAuth("email");
-            return;
-          }
-          if (result.status === "complete") {
-            await activateClerkSession(clerk);
-            await finishAuth("email");
-            return;
-          }
-        } catch (err) {
-          if (isAlreadySignedInError(err)) {
-            await finishExistingSession("email");
-            return;
-          }
-          if (!isClerkMinLengthError(err)) throw err;
-        }
-      }
-
-      try {
-        await api.post("/api/auth/dev-set-password", {
-          email: email.trim().toLowerCase(),
-          password,
-        });
-      } catch (inner) {
-        const axiosErr = inner as {
-          response?: { data?: { error?: { message?: string } } };
-        };
-        const message = axiosErr.response?.data?.error?.message || "";
-        if (!/already set/i.test(message)) {
-          setError(
-            message ||
-              clerkErrorMessage(
-                inner,
-                "Could not set password. Restart the API if this persists.",
-              ),
-          );
-          return;
-        }
-      }
-
-      if (!clerk.client?.signIn) {
-        setAuthMode("signIn");
-        setSignInStep("credentials");
-        setSignUpStep("email");
-        setError("Account created. Sign in with your email and password.");
-        return;
-      }
-      const signedIn = await clerk.client.signIn.create({
-        identifier: email.trim().toLowerCase(),
-        password,
-      });
-      await completeSignInAttempt(signedIn);
-    } catch (err) {
-      if (handleTransportFailure(err)) return;
-      if (isAlreadySignedInError(err)) {
-        try {
-          await finishExistingSession("email");
-          return;
-        } catch (inner) {
-          setError(
-            inner instanceof UserApiError
-              ? inner.message
-              : clerkErrorMessage(inner, "Could not finish sign-up."),
-          );
-          return;
-        }
-      }
-      setError(clerkErrorMessage(err, "Could not set password."));
-    }
-  };
-
   const handleResendCode = async () => {
     if (loading || !clerk.loaded || !clerk.client?.signUp) return;
     setLoading(true);
@@ -1003,7 +1094,7 @@ function StudentlyAuthModalClerk({
       const signUp = clerk.client.signUp;
       const signupStatus = (signUp as { status?: string | null }).status;
       if (!signUp.id || signupStatus === "abandoned") {
-        setPasswordDeferred(await createSignUpAttempt());
+        await createSignUpAttempt();
       }
       await signUp.prepareEmailAddressVerification({ strategy: "email_code" });
       setVerificationCode("");
@@ -1022,7 +1113,7 @@ function StudentlyAuthModalClerk({
         /abandoned/i.test(clerkErrorMessage(err, ""))
       ) {
         try {
-          setPasswordDeferred(await createSignUpAttempt());
+          await createSignUpAttempt();
           await clerk.client.signUp.prepareEmailAddressVerification({
             strategy: "email_code",
           });
@@ -1055,7 +1146,11 @@ function StudentlyAuthModalClerk({
   const verifyingSignIn = authMode === "signIn" && signInStep === "verify";
   const verifyingSignUp = authMode === "signUp" && signUpStep === "verify";
 
-  const modalTitle = verifyingSignIn
+  const modalTitle = resetStep
+    ? resetStep === "email" ? "Reset your password" : resetStep === "code" ? "Check your email" : "Set a new password"
+    : authNotice === "existing" ? "You already have an account"
+    : authNotice === "breached" ? "Reset your password"
+    : verifyingSignIn
     ? "Check your email"
     : authMode === "signUp"
       ? signUpStep === "verify"
@@ -1063,7 +1158,12 @@ function StudentlyAuthModalClerk({
         : "Create your account"
       : title;
 
-  const modalSubtitle = verifyingSignIn
+  const modalSubtitle = resetStep === "email" ? "Enter your email to receive a password reset code."
+    : resetStep === "code" ? `Enter the code sent to ${email.trim().toLowerCase()}`
+    : resetStep === "password" ? "Choose a new password to finish signing in."
+    : authNotice === "existing" ? "Sign in or reset your password to continue."
+    : authNotice === "breached" ? "This password appeared in a data breach. Let's set a new one."
+    : verifyingSignIn
     ? `Enter the code sent to ${email.trim().toLowerCase()}`
     : authMode === "signUp"
       ? signUpStep === "verify"
@@ -1072,15 +1172,18 @@ function StudentlyAuthModalClerk({
       : "Welcome back! Sign in to continue";
 
   const showOAuth =
-    (authMode === "signIn" && signInStep === "credentials") ||
-    (authMode === "signUp" && signUpStep === "email");
+    !resetStep && !authNotice && ((authMode === "signIn" && signInStep === "credentials") ||
+    (authMode === "signUp" && signUpStep === "email"));
   const passwordReady =
     passwordMeetsPolicy(password) &&
     passwordConfirm.length > 0 &&
     password === passwordConfirm;
   const primaryDisabled =
-    loading ||
-    (authMode === "signIn" &&
+    loading || !clerkReady ||
+    (resetStep === "email" && !email.trim()) ||
+    (resetStep === "code" && (codeLocked || verificationCode.length < 6 || verificationCode.trim() === rejectedCode)) ||
+    (resetStep === "password" && !passwordReady) ||
+    (!resetStep && authMode === "signIn" &&
       signInStep === "credentials" &&
       (!email.trim() || !password)) ||
     (verifyingSignIn &&
@@ -1096,7 +1199,10 @@ function StudentlyAuthModalClerk({
         verificationCode.length < 6 ||
         verificationCode.trim() === rejectedCode));
 
-  const primaryLabel = verifyingSignIn
+  const primaryLabel = resetStep === "email" ? "Send reset code"
+    : resetStep === "code" ? "Continue"
+    : resetStep === "password" ? "Set password and sign in"
+    : verifyingSignIn
     ? "Verify email"
     : authMode === "signUp"
       ? signUpStep === "verify"
@@ -1125,6 +1231,9 @@ function StudentlyAuthModalClerk({
           testID="auth-modal-card"
           style={[styles.modalCard, showOfflineSkeleton && styles.modalCardOffline]}
         >
+          <View style={styles.modalScaleToggle}>
+            <DesktopDesignProvider enabled={false}><DesktopScaleToggle showOnMobile /></DesktopDesignProvider>
+          </View>
           <Pressable
             onPress={handleClose}
             hitSlop={10}
@@ -1154,9 +1263,27 @@ function StudentlyAuthModalClerk({
               <AuthModalSkeleton />
             ) : (
             <ContentFadeReveal style={styles.body}>
+                {authNotice ? (
+                  <>
+                    {authNotice === "existing" ? (
+                      <Pressable accessibilityRole="button" style={styles.primaryBtn} onPress={backToSignIn}>
+                        <Text style={styles.primaryBtnText}>Sign in</Text>
+                      </Pressable>
+                    ) : null}
+                    <Pressable accessibilityRole="button" style={styles.primaryBtn} onPress={openPasswordReset}>
+                      <Text style={styles.primaryBtnText}>Reset password</Text>
+                    </Pressable>
+                    {authNotice === "breached" ? (
+                      <Pressable style={styles.backLinkWrap} onPress={backToSignIn}>
+                        <Text style={styles.backLink}>Back to sign in</Text>
+                      </Pressable>
+                    ) : null}
+                  </>
+                ) : <>
                 {showOAuth ? (
                   <ClerkOAuthSection
-                    loading={loading || showOfflineState}
+                    signUp={authMode === "signUp"}
+                    loading={loading || !clerkReady || showOfflineState}
                     lastUsedProvider={lastUsedProvider}
                     setLoading={setLoading}
                     setError={setError}
@@ -1168,12 +1295,15 @@ function StudentlyAuthModalClerk({
                   />
                 ) : null}
 
-                {verifyingSignIn || verifyingSignUp ? (
+                {verifyingSignIn || verifyingSignUp || resetStep === "code" ? (
                   <View style={styles.inputGroup}>
                     <Text style={styles.inputLabel}>Verification code</Text>
                     <TextInput
                       value={verificationCode}
-                      onChangeText={setVerificationCode}
+                      onChangeText={(value) => {
+                        setVerificationCode(value);
+                        setFieldErrors({});
+                      }}
                       placeholder="6-digit code"
                       placeholderTextColor="#A1A1AA"
                       keyboardType="number-pad"
@@ -1191,8 +1321,43 @@ function StudentlyAuthModalClerk({
                   </View>
                 ) : null}
 
-                {(authMode === "signIn" && signInStep === "credentials") ||
-                (authMode === "signUp" && signUpStep === "email") ? (
+                {resetStep === "email" ? (
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>Email address</Text>
+                    <TextInput value={email} onChangeText={setEmail} placeholder="Enter your email address"
+                      placeholderTextColor="#A1A1AA" keyboardType="email-address" autoCapitalize="none"
+                      autoCorrect={false} style={[styles.input, fieldErrors.email && styles.inputError]} />
+                    {fieldErrors.email ? <Text style={styles.fieldErrorText}>{fieldErrors.email}</Text> : null}
+                  </View>
+                ) : null}
+                {resetStep === "password" ? (
+                  <>
+                    <View style={styles.inputGroup}>
+                      <View style={styles.passwordLabelRow}>
+                        <Text style={styles.inputLabel}>New password</Text>
+                        <Pressable onPress={() => setShowPassword((v) => !v)}>
+                          <Text style={styles.showHideText}>{showPassword ? "HIDE" : "SHOW"}</Text>
+                        </Pressable>
+                      </View>
+                      <TextInput value={password} onChangeText={setPassword} placeholder="Create a password"
+                        placeholderTextColor="#A1A1AA" secureTextEntry={!showPassword} autoCapitalize="none"
+                        autoCorrect={false} textContentType="newPassword"
+                        style={[styles.input, fieldErrors.password && styles.inputError]} />
+                      <PasswordStrengthMeter password={password} />
+                      {fieldErrors.password ? <Text style={styles.fieldErrorText}>{fieldErrors.password}</Text> : null}
+                    </View>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.inputLabel}>Confirm password</Text>
+                      <TextInput value={passwordConfirm} onChangeText={setPasswordConfirm} placeholder="Re-enter your password"
+                        placeholderTextColor="#A1A1AA" secureTextEntry={!showPassword} autoCapitalize="none"
+                        autoCorrect={false} textContentType="newPassword"
+                        style={[styles.input, passwordMismatch(password, passwordConfirm) && styles.inputError]} />
+                      {passwordMismatch(password, passwordConfirm) ? <Text style={styles.fieldErrorText}>Passwords do not match.</Text> : null}
+                    </View>
+                  </>
+                ) : null}
+                {!resetStep && ((authMode === "signIn" && signInStep === "credentials") ||
+                (authMode === "signUp" && signUpStep === "email")) ? (
                   <>
                     <View style={styles.inputGroup}>
                       <Text style={styles.inputLabel}>Email address</Text>
@@ -1339,6 +1504,9 @@ function StudentlyAuthModalClerk({
                 <Pressable
                   onPress={() => {
                     if (showOfflineState) return;
+                    if (resetStep === "email") { void sendResetCode(); return; }
+                    if (resetStep === "code") { advanceResetCode(); return; }
+                    if (resetStep === "password") { void submitResetPassword(); return; }
                     if (verifyingSignIn) {
                       void handleVerifySignIn();
                       return;
@@ -1360,7 +1528,7 @@ function StudentlyAuthModalClerk({
                     pressed && styles.pressed,
                   ]}
                 >
-                  {loading ? (
+                  {loading || !clerkReady ? (
                     <ActivityIndicator color="#FFFFFF" size="small" />
                   ) : (
                     <View style={styles.btnRow}>
@@ -1369,6 +1537,29 @@ function StudentlyAuthModalClerk({
                     </View>
                   )}
                 </Pressable>
+
+                {!resetStep && authMode === "signIn" && signInStep === "credentials" ? (
+                  <Pressable accessibilityRole="button" style={styles.backLinkWrap} onPress={openPasswordReset}>
+                    <Text style={styles.backLink}>Forgot password?</Text>
+                  </Pressable>
+                ) : null}
+                {resetStep === "code" ? (
+                  <Pressable accessibilityRole="button" style={styles.backLinkWrap} onPress={() => void sendResetCode()}>
+                    <Text style={styles.backLink}>Resend code</Text>
+                  </Pressable>
+                ) : null}
+                {resetStep === "password" ? (
+                  <Pressable style={styles.backLinkWrap} onPress={() => {
+                    setResetStep("code"); setPassword(""); setPasswordConfirm(""); setFieldErrors({}); setError(null);
+                  }}>
+                    <Text style={styles.backLink}>Back to code</Text>
+                  </Pressable>
+                ) : null}
+                {resetStep ? (
+                  <Pressable style={styles.backLinkWrap} onPress={backToSignIn}>
+                    <Text style={styles.backLink}>Back to sign in</Text>
+                  </Pressable>
+                ) : null}
 
                 {verifyingSignIn ? (
                   <>
@@ -1422,6 +1613,7 @@ function StudentlyAuthModalClerk({
                     </Pressable>
                   </>
                 ) : null}
+                </>}
               </ContentFadeReveal>
             )}
           </ScrollView>
@@ -1437,7 +1629,7 @@ function StudentlyAuthModalClerk({
             </View>
           ) : null}
 
-          {!showOfflineSkeleton && (authMode === "signIn" || signUpStep === "email") ? (
+          {!showOfflineSkeleton && !resetStep && !authNotice && (authMode === "signIn" || signUpStep === "email") ? (
             <View style={styles.footerCard}>
               <Text style={styles.footerText}>
                 {authMode === "signUp"
@@ -1452,7 +1644,7 @@ function StudentlyAuthModalClerk({
                     setPassword("");
                     setPasswordConfirm("");
                     setVerificationCode("");
-                    setPasswordDeferred(false);
+                    setAuthNotice(null);
                     setSignUpStep("email");
                     setSignInStep("credentials");
                   }}
@@ -1484,6 +1676,7 @@ const styles = StyleSheet.create({
     ...studentlyShadow({ color: "#000000", y: 10, blur: 30, opacity: 0.12, elevation: 14 }),
     overflow: "hidden",
     position: "relative",
+    paddingTop: 44,
     maxHeight: "92%",
   },
   modalCardOffline: {
@@ -1492,14 +1685,20 @@ const styles = StyleSheet.create({
   },
   closeBtn: {
     position: "absolute",
-    top: 20,
+    top: 12,
     right: 20,
     zIndex: 10,
     padding: 4,
   },
+  modalScaleToggle: {
+    position: "absolute",
+    top: 12,
+    left: 16,
+    zIndex: 10,
+  },
   contentPadding: {
     paddingHorizontal: 28,
-    paddingTop: 32,
+    paddingTop: 12,
     paddingBottom: 24,
   },
   contentPaddingOffline: {

@@ -20,6 +20,7 @@ export function SaveAuthPrompt() {
 
   return (
     <StudentlyAuthModal
+      trigger="save_listing"
       visible={open}
       onClose={() => setOpen(false)}
       onSuccess={() => setOpen(false)}
